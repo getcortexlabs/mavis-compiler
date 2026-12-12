@@ -69,6 +69,7 @@ extension Statements on Lower {
         },
       ];
     if (s is ExpressionStatement) return [action(s.expression)];
+    if (s is TryStatement) return [attempt(s)];
     if (s is VariableDeclarationStatement) {
       final list = s.variables;
       if (list.isLate || list.isConst)
@@ -93,11 +94,12 @@ extension Statements on Lower {
     final initial = v.initializer;
     if (initial == null) fail(v, 'Initialize each local when declaring it.');
     final element = v.declaredFragment!.element;
+    final value = expr(initial);
     final declaration = {
       'kind': 'let',
       'name': v.name.lexeme,
       'type': type(element.type, v),
-      'value': expr(initial),
+      'value': value,
       'mutable': false,
       'span': span(v),
     };
@@ -179,6 +181,15 @@ extension Statements on Lower {
         };
       }
     }
+    if (n is AwaitExpression && fetchCall(n.expression) != null)
+      return fetching(fetchCall(n.expression)!, answered: false);
+    if (fetchCall(n) != null)
+      fail(
+        n,
+        'fetchJson finishes later: await it in an async method.',
+        'unsupported-expression',
+      );
+    if (n is ThrowExpression || n is RethrowExpression) return thrown(n);
     if (n is AwaitExpression) return nativeCall(awaitedCall(n), awaited: true);
     if (n is MethodInvocation &&
         n.target == null &&
@@ -237,6 +248,186 @@ extension Statements on Lower {
       'Unsupported action: ${n.toSource()}.',
       'unsupported-statement',
     );
+  }
+
+  /// `try`, with one `catch (error)` that is given the message of what failed,
+  /// and `finally`.
+  Json attempt(TryStatement s) {
+    if (s.catchClauses.length > 1)
+      fail(s.catchClauses[1], 'A try has one catch, for now.');
+    final clause = s.catchClauses.firstOrNull;
+    if (clause != null &&
+        (clause.exceptionType != null || clause.stackTraceParameter != null))
+      fail(
+        clause,
+        'Write catch (error), which is given the message of what failed.',
+        'unsupported-statement',
+      );
+    final outer = catching;
+    catching = clause != null || outer;
+    final tried = statements(s.body);
+    catching = outer;
+    Json? recover;
+    if (clause != null) {
+      final error = clause.exceptionParameter;
+      if (error != null) caught.add(error.declaredFragment!.element);
+      recover = {
+        if (error != null) 'error': error.name.lexeme,
+        'body': statements(clause.body),
+      };
+    }
+    final finished = s.finallyBlock;
+    if (finished != null) {
+      final leaving = _Leaving();
+      finished.accept(leaving);
+      if (leaving.found)
+        fail(
+          finished,
+          'finally cannot return, throw or await, for now.',
+          'unsupported-statement',
+        );
+    }
+    return {
+      'kind': 'try',
+      'body': tried,
+      if (recover != null) 'recover': recover,
+      if (finished != null) 'always': statements(finished),
+      'span': span(s),
+    };
+  }
+
+  /// `throw Exception(message)`, or the error that a `catch` was given, thrown
+  /// again.
+  Json thrown(Expression n) {
+    if (!awaits && !catching)
+      fail(
+        n,
+        'throw is written inside a try that catches, or in an async method, for now.',
+        'unsupported-statement',
+      );
+    Json again(SimpleIdentifier error) => {
+      'kind': 'throw',
+      'message': reference(error),
+      'span': span(n),
+    };
+    if (n is RethrowExpression) {
+      final name = n.thisOrAncestorOfType<CatchClause>()?.exceptionParameter;
+      if (name == null)
+        fail(n, 'Name the error that catch is given, as in catch (error).');
+      return {
+        'kind': 'throw',
+        'message': {'kind': 'local', 'name': name.name.lexeme, 'type': string},
+        'span': span(n),
+      };
+    }
+    final value = (n as ThrowExpression).expression;
+    if (value is SimpleIdentifier && caught.contains(identifierElement(value)))
+      return again(value);
+    final args = value is InstanceCreationExpression
+        ? value.argumentList.arguments
+        : null;
+    if (value is! InstanceCreationExpression ||
+        value.constructorName.type.name.lexeme != 'Exception' ||
+        value.constructorName.name != null ||
+        args!.length != 1)
+      fail(
+        value,
+        'Throw Exception(message), or the error that catch was given.',
+        'unsupported-statement',
+      );
+    final message = expr(args.single);
+    if (message['type']['kind'] != 'string')
+      fail(args.single, 'An Exception is given a String.');
+    return {'kind': 'throw', 'message': message, 'span': span(n)};
+  }
+
+  /// The call to `fetchJson` that a node is.
+  MethodInvocation? fetchCall(Expression n) {
+    while (n is ParenthesizedExpression) n = n.expression;
+    return n is MethodInvocation &&
+            n.methodName.name == 'fetchJson' &&
+            fromVocabulary(n.methodName.element)
+        ? n
+        : null;
+  }
+
+  /// `await fetchJson<T>(url, …)`: a value when its answer is read, and a
+  /// statement that only fails or succeeds otherwise.
+  Json fetching(MethodInvocation n, {required bool answered}) {
+    if (!awaits)
+      fail(n, 'await is written in an async method.', 'unsupported-expression');
+    final args = n.argumentList.arguments;
+    final options = {
+      for (final arg in args.whereType<NamedExpression>())
+        arg.name.label.name: arg.expression,
+    };
+    Never wrong(AstNode at, String message) =>
+        fail(at, message, 'invalid-request');
+    final method = options['method'];
+    final verb = method == null
+        ? 'GET'
+        : (method is SimpleStringLiteral ? method.value : '');
+    if (!{'GET', 'POST', 'PATCH', 'DELETE'}.contains(verb))
+      wrong(
+        method ?? n,
+        'Write GET, POST, PATCH or DELETE as a literal method.',
+      );
+    final sends = verb == 'POST' || verb == 'PATCH';
+    if (options.containsKey('body') != sends ||
+        (verb != 'GET' && options.containsKey('query')))
+      wrong(n, 'Only GET takes query, and POST and PATCH need body.');
+    final offline = options['offline'];
+    if (offline != null && offline is! BooleanLiteral)
+      wrong(
+        offline,
+        'Write offline: true, so that the source shows which requests are kept.',
+      );
+    final kept = offline is BooleanLiteral && offline.value;
+    if (kept && verb != 'GET')
+      wrong(
+        offline,
+        'Only a GET answers from what it kept when the network fails.',
+      );
+    final fields = <String, Object>{
+      'method': verb,
+      'url': expr(args.firstWhere((a) => a is! NamedExpression)),
+      if (options['query'] case final query?) 'query': expr(query),
+      if (options['body'] case final body?) 'body': expr(body),
+      if (options['headers'] case final headers?) 'headers': record(headers),
+      if (kept) 'offline': true,
+    };
+    if (!answered) return {'kind': 'send', ...fields, 'span': span(n)};
+    final answer = n.typeArgumentTypes!.single;
+    if (answer is DynamicType || answer is VoidType)
+      wrong(
+        n,
+        'Say what the answer holds, as in await fetchJson<List<Task>>(url).',
+      );
+    return {'kind': 'fetch', ...fields, 'type': type(answer, n)};
+  }
+
+  /// Headers written out, as `{'Authorization': 'Bearer $token'}`.
+  Json record(Expression n) {
+    if (n is! SetOrMapLiteral || !n.isMap)
+      fail(
+        n,
+        "Write the headers out, as {'Authorization': 'Bearer \$token'}.",
+        'invalid-request',
+      );
+    final entries = <Json>[];
+    for (final entry in n.elements) {
+      if (entry is! MapLiteralEntry)
+        fail(entry, 'Write each header as a name and its value.');
+      final key = expr(entry.key), value = expr(entry.value);
+      if (key['type']['kind'] != 'string' || value['type']['kind'] != 'string')
+        fail(entry, 'A header is a String with a String value.');
+      entries.add({'key': key, 'value': value});
+    }
+    return {
+      'kind': 'record',
+      'entries': entries,
+      'type': {'kind': 'map', 'value': string},
+    };
   }
 
   Json httpCall(MethodInvocation n) {
@@ -626,4 +817,20 @@ extension Statements on Lower {
     }
     return total ?? literal(0, integer);
   }
+}
+
+class _Leaving extends RecursiveAstVisitor<void> {
+  bool found = false;
+
+  @override
+  void visitReturnStatement(ReturnStatement node) => found = true;
+
+  @override
+  void visitThrowExpression(ThrowExpression node) => found = true;
+
+  @override
+  void visitRethrowExpression(RethrowExpression node) => found = true;
+
+  @override
+  void visitAwaitExpression(AwaitExpression node) => found = true;
 }

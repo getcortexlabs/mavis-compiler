@@ -188,6 +188,12 @@ class Sheet extends View {
   });
 }
 
+/// Animates the views of the condition it holds as they come and go: [name]
+/// is fade, slide or scale.
+class Transition extends View {
+  const Transition({String? name, required List<View> children});
+}
+
 class Column extends View {
   const Column({
     num? spacing,
@@ -508,6 +514,19 @@ class Image extends View {
   });
 }
 
+/// A request whose JSON answer is [T], awaited in an async method: a model, a
+/// list or a scalar. It fails where it is awaited when the network fails or
+/// the server answers with an error, and with [offline] a GET answers with the
+/// last answer it kept instead.
+external Future<T> fetchJson<T>(
+  String url, {
+  String? method,
+  String? query,
+  Object? body,
+  Map<String, String>? headers,
+  bool offline = false,
+});
+
 /// Start a typed HTTP exchange when this method or event runs.
 void request<T>(
   String url, {
@@ -643,6 +662,15 @@ class Icon extends View {
     super.key,
   });
 }
+
+/// A date as the locale of the person, or [locale], writes it: [dateStyle]
+/// and [timeStyle] are full, long, medium or short.
+external String formatDate(
+  DateTime date, {
+  String? locale,
+  String? dateStyle,
+  String? timeStyle,
+});
 
 /// Portable operations with the same meaning across Mavis Compiler frontends.
 external T stored<T>(String key, T initial);
