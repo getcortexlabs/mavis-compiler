@@ -3,7 +3,7 @@ import type { DefaultTheme } from 'vitepress'
 type Status = 'new' | 'updated'
 
 /** The latest release on npm. A page is marked for what that release brought to it. */
-export const RELEASE = '0.5.0'
+export const RELEASE = '0.6.0'
 
 /** What changed in what Mavis Compiler compiles, by page. Reviewed at each release, not at each edit. */
 const marks: Record<string, { status: Status; release: string; what: string }> = {
@@ -23,14 +23,14 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
     what: 'Composables and hooks with state of their own',
   },
   'async-and-errors': {
-    status: 'new',
-    release: '0.4.0',
-    what: 'async functions, await, Promise.all, try and catch',
+    status: 'updated',
+    release: '0.6.0',
+    what: 'then, catch and finally, and fetch',
   },
   optionals: { status: 'new', release: '0.4.0', what: 'Values that may be missing' },
   records: { status: 'new', release: '0.4.0', what: 'Record<string, T>' },
   'dates-and-times': { status: 'new', release: '0.4.0', what: 'Date as JavaScript keeps it' },
-  transitions: { status: 'new', release: '0.4.0', what: 'Transition and screens that slide in' },
+  transitions: { status: 'updated', release: '0.6.0', what: 'Transition in Dart' },
   flows: {
     status: 'updated',
     release: '0.5.0',
@@ -98,8 +98,8 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   },
   dart: {
     status: 'updated',
-    release: '0.5.0',
-    what: 'onLink, onBackgroundRefresh and requestPushToken',
+    release: '0.6.0',
+    what: 'fetchJson, try and catch, DateTime and Transition',
   },
   background: {
     status: 'new',
@@ -130,15 +130,15 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   storage: { status: 'updated', release: '0.4.0', what: 'Stored stores and secrets' },
   'objects-and-functions': {
     status: 'updated',
-    release: '0.4.0',
-    what: 'Functions that components share',
+    release: '0.6.0',
+    what: 'Interfaces that extend others, generic types and spreading an object',
   },
-  components: {
+  components: { status: 'updated', release: '0.6.0', what: 'Scoped slots' },
+  'native-components': {
     status: 'updated',
-    release: '0.4.0',
-    what: 'Components of the same name in different folders',
+    release: '0.6.0',
+    what: 'ListItem, TimePicker, Slider, Menu, WebView, Video and Map',
   },
-  'native-components': { status: 'updated', release: '0.4.0', what: 'Transition' },
   'strings-and-numbers': {
     status: 'updated',
     release: '0.4.0',
@@ -146,10 +146,35 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   },
   'variables-and-arrays': {
     status: 'updated',
-    release: '0.4.0',
-    what: 'Elements of an array, while, break and continue',
+    release: '0.6.0',
+    what: 'The rest of an array and rest parameters',
   },
-  status: { status: 'updated', release: '0.4.0', what: 'What 0.4.0 brought' },
+  status: { status: 'updated', release: '0.6.0', what: 'What 0.6.0 brought' },
+  timers: {
+    status: 'new',
+    release: '0.6.0',
+    what: 'setTimeout, setInterval, waits and onMounted, and Timer in Dart',
+  },
+  'list-actions': {
+    status: 'new',
+    release: '0.6.0',
+    what: 'Swipe to delete, a menu on a held row, reorder and load more',
+  },
+  controls: {
+    status: 'new',
+    release: '0.6.0',
+    what: 'Slider, TimePicker, Menu, WebView, Video and Map',
+  },
+  'native-apis': {
+    status: 'new',
+    release: '0.6.0',
+    what: 'Links, sharing, the clipboard, haptics, biometrics, location and toasts',
+  },
+  'layout-and-style': {
+    status: 'updated',
+    release: '0.6.0',
+    what: 'Classes and style values chosen by a condition',
+  },
 }
 
 type Language = 'en' | 'pt'
@@ -163,26 +188,20 @@ const releasedIn: Record<Language, string> = { en: 'in', pt: 'na versão' }
 
 /** What the marks of the latest release say, in Portuguese. */
 const inPortuguese: Record<string, string> = {
-  stores: 'Stores de setup do Pinia e stores do Zustand',
-  flows: 'Uma sessão de teste do StoreKit para compras num fluxo',
-  logs: 'console.log no log da plataforma, e falhas no terminal',
-  previews: 'Previews de cada view, e recargas que mantêm o estado',
-  themes: 'Propriedades customizadas, um tema e cores para o modo escuro',
-  translations: 'Textos no idioma da pessoa, com valores e plurais',
-  photos: 'Escolher e tirar fotos, e enviá-las como multipart',
-  'adaptive-layouts': 'windowWidth para layouts de iPad, tablet e desktop',
-  purchases: 'StoreKit 2 e Google Play Billing',
-  sentry: 'Falhas e reportError enviados a um projeto do Sentry',
-  'sign-in': 'Páginas OAuth, Sign in with Apple e Google, com o token que um servidor confere',
-  screens: 'vue-router e React Router sobre uma Navigation nativa',
-  links: 'onLink em Dart',
-  push: 'requestPushToken em Dart',
-  dart: 'onLink, onBackgroundRefresh e requestPushToken',
-  background: 'Trabalho que o sistema roda em segundo plano, sem tela',
-  notifications: 'Notificações agendadas no dispositivo, cujos links abrem no app',
-  sockets: 'Um WebSocket que a tela mantém aberto, com as mensagens como eventos',
-  release: 'sentry e ios.storekit no mavis.json',
-  app: '--device escolhe um simulador, um emulador ou um dispositivo pelo nome',
+  timers: 'setTimeout, setInterval, esperas e onMounted, e Timer em Dart',
+  'list-actions': 'Deslizar para apagar, um menu ao segurar a linha, reordenar e carregar mais',
+  controls: 'Slider, TimePicker, Menu, WebView, Video e Map',
+  'native-apis':
+    'Links, compartilhamento, área de transferência, vibração, biometria, localização e toasts',
+  'layout-and-style': 'Classes e valores de estilo escolhidos por uma condição',
+  components: 'Slots com escopo',
+  'objects-and-functions': 'Interfaces que estendem outras, tipos genéricos e spread de objetos',
+  'variables-and-arrays': 'O resto de um array e parâmetros rest',
+  'async-and-errors': 'then, catch e finally, e fetch',
+  dart: 'fetchJson, try e catch, DateTime e Transition',
+  transitions: 'Transition em Dart',
+  'native-components': 'ListItem, TimePicker, Slider, Menu, WebView, Video e Map',
+  status: 'O que a 0.6.0 trouxe',
 }
 
 const escape = (value: string) =>
