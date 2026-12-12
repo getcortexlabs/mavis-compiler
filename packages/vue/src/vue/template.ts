@@ -4,6 +4,7 @@ import {
   declareLocal,
   describeType,
   lowerBody,
+  lowerClasses,
   lowerCondition,
   lowerExpression,
   lowerPlace,
@@ -433,8 +434,29 @@ export function lowerTemplate(
         if (prop.kind === 'static') {
           attributes.push({ name, value: ir.text(prop.value), span })
         } else if (prop.kind === 'bound') {
-          const value = lowerExpression(expression(prop.written, span), context)
-          attributes.push({ name, value, span })
+          const written = expression(prop.written, span)
+          if (name === 'class') {
+            attributes.push({ name, value: lowerClasses(written, context), span })
+          } else if (name === 'style' && ts.isObjectLiteralExpression(written)) {
+            for (const entry of written.properties) {
+              if (
+                !ts.isPropertyAssignment(entry) ||
+                !(ts.isIdentifier(entry.name) || ts.isStringLiteralLike(entry.name))
+              ) {
+                throw refuse(
+                  context,
+                  entry,
+                  'unsupported-style',
+                  'Name each style of the object, as in { color: done ? "gray" : "black" }',
+                )
+              }
+              const value = lowerExpression(entry.initializer, context)
+              attributes.push({ name: camelize(entry.name.text), value, span })
+            }
+          } else {
+            const value = lowerExpression(written, context)
+            attributes.push({ name, value, span })
+          }
         } else if (prop.kind === 'model') {
           model = { place: undefined, span }
           if (prop.name !== 'modelValue') {

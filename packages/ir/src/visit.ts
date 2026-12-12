@@ -490,6 +490,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
   for (const node of nodes) {
     visitor.view?.(node)
     const read = (value: Expression) => visitExpression(value, node.span, visitor)
+    if ('style' in node) for (const { condition } of node.style.when ?? []) read(condition)
     const binding = (value: ControlValue, span = node.span) => {
       if (value.kind !== 'binding') visitor.write?.(value)
       visitExpression(controlRead(value), span, visitor)

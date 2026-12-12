@@ -97,8 +97,31 @@ function constant(ctx: Context, kind: string, code: string): string {
  */
 function shows(node: ir.View): boolean {
   if (node.kind === 'stack' || node.kind === 'layers' || node.kind === 'scroll') return true
-  return 'style' in node && (node.style.background !== undefined || node.style.glass !== undefined)
+  return 'style' in node && ir.paintsBehind(node.style)
 }
+
+/**
+ * A value that the cases of a style change, as a choice made as the app runs: the last case that
+ * holds, or else what the style is without them. Undefined when no case changes it.
+ */
+function chosen<K extends ir.StyleField>(
+  s: ir.Style,
+  field: K,
+  ctx: Context,
+  write: (value: NonNullable<ir.Style[K]> | undefined) => string,
+): string | undefined {
+  const { value, cases } = ir.changes(s, field)
+  if (cases.length === 0) return undefined
+  return cases.reduce(
+    (otherwise, c) => `(if (${expr(c.condition, ctx)}) ${write(c.value)} else ${otherwise})`,
+    write(value ?? undefined),
+  )
+}
+
+const padded = (e: ir.Edges | undefined) =>
+  e
+    ? `PaddingValues(start = ${dp(e.leading)}, top = ${dp(e.top)}, end = ${dp(e.trailing)}, bottom = ${dp(e.bottom)})`
+    : 'PaddingValues(0.dp)'
 
 function modifier(
   s: ir.Style,
@@ -108,13 +131,17 @@ function modifier(
   stretches = true,
 ): string {
   let m = base + inParent(s, parent)
-  if (s.margin) m += pad(s.margin)
+  const margin = chosen(s, 'margin', ctx, padded)
+  if (margin) m += `.padding(${margin})`
+  else if (s.margin) m += pad(s.margin)
   if (s.maxWidth !== undefined) m += `.mvMaxWidth(${s.maxWidth}f)`
   if (s.width === 'fill') m += '.fillMaxWidth()'
   else if (typeof s.width === 'number') m += `.width(${dp(s.width)})`
   if (s.height === 'fill' && stretches) m += '.fillMaxHeight()'
   else if (typeof s.height === 'number') m += `.height(${dp(s.height)})`
-  if (s.opacity !== undefined) m += `.alpha(${s.opacity}f)`
+  const opacity = chosen(s, 'opacity', ctx, (o) => `${o ?? 1}f`)
+  if (opacity) m += `.alpha(${opacity})`
+  else if (s.opacity !== undefined) m += `.alpha(${s.opacity}f)`
   if (s.glass) {
     const shape =
       s.glass.cornerRadius === undefined
@@ -127,25 +154,52 @@ function modifier(
         : 'MvGlass.copy(alpha = 0.90f)'
     m += `.clip(${shape}).background(${surface})`
   } else {
-    if (s.cornerRadius !== undefined)
+    const corners = chosen(s, 'cornerRadius', ctx, (r) => dp(r ?? 0))
+    if (corners) m += `.clip(RoundedCornerShape(${corners}))`
+    else if (s.cornerRadius !== undefined)
       m += `.clip(${constant(ctx, 'Shape', `RoundedCornerShape(${dp(s.cornerRadius)})`)})`
-    if (s.background) m += `.background(${color(s.background)})`
+    const behind = chosen(s, 'background', ctx, (c) => (c ? color(c) : 'Color.Transparent'))
+    if (behind) m += `.background(${behind})`
+    else if (s.background) m += `.background(${color(s.background)})`
   }
-  if (s.padding) m += pad(s.padding)
+  const padding = chosen(s, 'padding', ctx, padded)
+  if (padding) m += `.padding(${padding})`
+  else if (s.padding) m += pad(s.padding)
   return m
+}
+
+/** Whether the text of a view, or of what it holds, has a color or a font of its own. */
+function inks(s: ir.Style): boolean {
+  return (
+    s.color !== undefined ||
+    s.fontSize !== undefined ||
+    s.fontWeight !== undefined ||
+    (s.when ?? []).some(
+      ({ style }) =>
+        style.color !== undefined || style.fontSize !== undefined || style.fontWeight !== undefined,
+    )
+  )
 }
 function textStyle(s: ir.Style, ctx: Context, alignment?: ir.Placement): string {
   const props: string[] = []
-  if (s.color) props.push(`color = ${color(s.color)}`)
-  if (s.fontSize !== undefined) props.push(`fontSize = ${s.fontSize}.sp`)
-  if (s.fontWeight) props.push(`fontWeight = FontWeight(${s.fontWeight})`)
+  const ink = chosen(s, 'color', ctx, (c) => (c ? color(c) : 'Color.Unspecified'))
+  const size = chosen(s, 'fontSize', ctx, (points) =>
+    points === undefined ? 'TextUnit.Unspecified' : `${points}.sp`,
+  )
+  const weight = chosen(s, 'fontWeight', ctx, (w) => (w ? `FontWeight(${w})` : 'null'))
+  if (ink) props.push(`color = ${ink}`)
+  else if (s.color) props.push(`color = ${color(s.color)}`)
+  if (size) props.push(`fontSize = ${size}`)
+  else if (s.fontSize !== undefined) props.push(`fontSize = ${s.fontSize}.sp`)
+  if (weight) props.push(`fontWeight = ${weight}`)
+  else if (s.fontWeight) props.push(`fontWeight = FontWeight(${s.fontWeight})`)
   if (alignment)
     props.push(
       `textAlign = TextAlign.${{ start: 'Start', center: 'Center', end: 'End' }[alignment]}`,
     )
-  return props.length
-    ? `MvTextStyle.current.merge(${constant(ctx, 'TextStyle', `TextStyle(${props.join(', ')})`)})`
-    : 'MvTextStyle.current'
+  if (!props.length) return 'MvTextStyle.current'
+  const made = `TextStyle(${props.join(', ')})`
+  return `MvTextStyle.current.merge(${ink || size || weight ? made : constant(ctx, 'TextStyle', made)})`
 }
 
 interface Scope extends Context {
@@ -499,7 +553,7 @@ export function view(
           )
         }
       }
-      if (node.style.color || node.style.fontWeight || node.style.fontSize)
+      if (inks(node.style))
         out.block(
           `CompositionLocalProvider(MvTextStyle provides ${textStyle(node.style, ctx)}) {`,
           body,

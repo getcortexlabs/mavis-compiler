@@ -540,6 +540,13 @@ class Narrowing {
   }
 
   private view(node: ir.View): ir.View {
+    const viewed = this.shown(node)
+    if (!('style' in viewed) || !viewed.style.when) return viewed
+    const when = viewed.style.when.map((c) => ({ ...c, condition: this.retype(c.condition) }))
+    return { ...viewed, style: { ...viewed.style, when } } as ir.View
+  }
+
+  private shown(node: ir.View): ir.View {
     switch (node.kind) {
       case 'progress':
         return { ...node, label: this.retype(node.label) }

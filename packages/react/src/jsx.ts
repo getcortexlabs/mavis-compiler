@@ -5,6 +5,7 @@ import {
   declareLocal,
   inlineFunction,
   lowerBody,
+  lowerClasses,
   lowerCondition,
   lowerExpression,
   refuse,
@@ -73,6 +74,7 @@ export function render(
     const v = attrValue(p)
     if (!v) return { kind: 'literal', value: true, type: { kind: 'boolean' } }
     if (ts.isStringLiteral(p.initializer!)) return ir.text(decodeHTML(p.initializer!.text))
+    if (propName(p) === 'className') return lowerClasses(v, c)
     return lowerExpression(v, c)
   }
   function action(

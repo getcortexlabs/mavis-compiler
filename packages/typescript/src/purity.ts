@@ -61,6 +61,11 @@ export function changingReads(
 }
 
 function shown(node: ir.View): ir.Expression[] {
+  const styled = 'style' in node ? (node.style.when ?? []).map((c) => c.condition) : []
+  return [...styled, ...read(node)]
+}
+
+function read(node: ir.View): ir.Expression[] {
   switch (node.kind) {
     case 'text':
       return [node.content]

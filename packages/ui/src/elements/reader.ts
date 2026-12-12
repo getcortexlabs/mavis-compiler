@@ -1,7 +1,7 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import { describeType } from '@rafaelaugusto/mavis-compiler-ir'
 import type { Attribute, Element, Event, Model, Node } from '../element.js'
-import { cascade } from '../style/cascade.js'
+import { cascade, type Case } from '../style/cascade.js'
 import { propertyOf, type Alignment, type Declared } from '../style/declared.js'
 import { CODE, type Sheet } from '../style/sheet.js'
 import type { Room } from './room.js'
@@ -32,6 +32,24 @@ const BOX = [
   'fontWeight',
 ] as const satisfies (keyof Declared)[]
 
+/** What a case can change, as the app runs: what is drawn, and not where it stands. */
+const CHANGES = new Set<keyof Declared>([
+  'backgroundColor',
+  'color',
+  'opacity',
+  'fontSize',
+  'fontWeight',
+  'borderRadius',
+  'marginTop',
+  'marginRight',
+  'marginBottom',
+  'marginLeft',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+])
+
 const AXES = {
   width: { alignment: 'horizontalAlignment', track: 'column' },
   height: { alignment: 'verticalAlignment', track: 'row' },
@@ -56,6 +74,9 @@ export interface Reading {
 export class ElementReader {
   /** What the styles of the element come to, whatever the definition makes of them. */
   readonly declared: Declared
+  /** What its styles come to while a condition holds. */
+  private readonly cases: Case[]
+  private tookCases = false
   private readonly unread: Set<Attribute | Event | Model>
   private readonly untaken: Set<keyof Declared>
   private readChildren = false
@@ -64,8 +85,9 @@ export class ElementReader {
     private readonly element: Element,
     private readonly reading: Reading,
   ) {
-    const { declared, read } = cascade(element, reading.sheet, reading.diagnostics)
+    const { declared, cases, read } = cascade(element, reading.sheet, reading.diagnostics)
     this.declared = declared
+    this.cases = cases
     this.untaken = new Set(Object.keys(declared) as (keyof Declared)[])
     this.unread = new Set([...element.attributes, ...element.events])
     for (const attribute of read) this.unread.delete(attribute)
@@ -242,7 +264,49 @@ export class ElementReader {
       fontSize: declared.fontSize,
       fontWeight: declared.fontWeight,
     }
+    const when = this.changing(edges)
+    if (when.length > 0) style.when = when
     return Object.fromEntries(Object.entries(style).filter(([, value]) => value !== undefined))
+  }
+
+  /** What the box changes to while each condition holds. */
+  private changing(base: (of: 'margin' | 'padding') => ir.Edges | undefined): ir.StyleCase[] {
+    this.tookCases = true
+    return this.cases.flatMap(({ condition, declared: changed, span }) => {
+      for (const field of Object.keys(changed) as (keyof Declared)[]) {
+        if (CHANGES.has(field)) continue
+        const { css } = propertyOf(field)
+        this.report({
+          code: CODE,
+          message: `${css} is the same whatever holds, for now: what changes with a condition is colors, opacity, the font, corners, padding and margins`,
+          span,
+        })
+      }
+      const edges = (of: 'margin' | 'padding'): ir.Edges | undefined => {
+        const sides = ['Top', 'Right', 'Bottom', 'Left'] as const
+        if (!sides.some((side) => changed[`${of}${side}`] !== undefined)) return undefined
+        const before = base(of) ?? { top: 0, trailing: 0, bottom: 0, leading: 0 }
+        return {
+          top: changed[`${of}Top`] ?? before.top,
+          trailing: changed[`${of}Right`] ?? before.trailing,
+          bottom: changed[`${of}Bottom`] ?? before.bottom,
+          leading: changed[`${of}Left`] ?? before.leading,
+        }
+      }
+      const style: ir.Changing = Object.fromEntries(
+        Object.entries({
+          background: changed.backgroundColor,
+          color: changed.color,
+          opacity: changed.opacity,
+          fontSize: changed.fontSize,
+          fontWeight: changed.fontWeight,
+          cornerRadius: changed.borderRadius,
+          padding: edges('padding'),
+          margin: edges('margin'),
+        }).filter(([, value]) => value !== undefined),
+      )
+      return Object.keys(style).length > 0 ? [{ condition, style }] : []
+    })
   }
 
   /** The one style of an element that has no box of its own: what is drawn behind it. */
@@ -315,6 +379,14 @@ export class ElementReader {
         code: 'unknown-event',
         message: `The ${event.name} event is not supported on ${tag} yet`,
         span: event.span,
+      })
+    }
+    const [changes] = this.cases
+    if (changes && !this.tookCases) {
+      this.report({
+        code: CODE,
+        message: `${tag} looks the same whatever holds, for now: a class or a style with a condition is not supported on it`,
+        span: changes.span,
       })
     }
     for (const field of this.untaken) {

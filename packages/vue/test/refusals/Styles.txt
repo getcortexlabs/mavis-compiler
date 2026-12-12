@@ -1,7 +1,7 @@
 9:3 unsupported-style: textAlignment is not supported on Stack yet
 9:10 unsupported-style: There is no .wide in the styles of this component, and the styles of other files are not read yet
-10:24 unsupported-style: class has to be written out for now: a style that changes is not supported yet
-10:38 unsupported-style: fontSize has to be written out for now: a style that changes is not supported yet
+10:24 unsupported-style: class is names written out, each there always or while a condition holds, as in { active: isActive } or isActive ? 'tab active' : 'tab'
+10:38 unsupported-style: fontSize is one value or another that is written out, as in done ? 'gray' : '#336699'
 11:24 unsupported-style: width takes a number of points, as in 16, or auto
 11:36 unsupported-style: height takes a number of points, as in 16, or auto
 11:50 unsupported-style: margin takes one to four numbers of points, as in 8 16
