@@ -1,6 +1,6 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
-import { sharedCalled } from '../functions.js'
+import { namedFunction, sharedCalled } from '../functions.js'
 import { nativeCalled } from '../native.js'
 import { recover } from '../refusal.js'
 import { declareLocal, refuse, type Context, type Emission } from './context.js'
@@ -72,7 +72,10 @@ export function isEffect(node: ts.Expression): boolean {
   return ts.isCallExpression(node) && inPlace(node.expression) !== undefined
 }
 
-function lowerStatements(statements: readonly ts.Statement[], context: Context): ir.Statement[] {
+export function lowerStatements(
+  statements: readonly ts.Statement[],
+  context: Context,
+): ir.Statement[] {
   return statements.flatMap(
     (statement) => recover(context.diagnostics, () => lowerStatement(statement, context)) ?? [],
   )
@@ -627,7 +630,9 @@ function lowerVariables(node: ts.VariableStatement, context: Context): ir.Statem
           ? destructure(declaration, declaration.name, context)
           : ts.isArrayBindingPattern(declaration.name)
             ? positions(declaration, declaration.name, context)
-            : [lowerVariable(declaration, context)],
+            : timerCalled(declaration.initializer, context)
+              ? timerVariable(declaration, context)
+              : [lowerVariable(declaration, context)],
       ) ?? [],
   )
 }
@@ -1043,6 +1048,9 @@ function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
   if (ts.isParenthesizedExpression(node)) return lowerEffect(node.expression, context)
   const log = lowerLog(node, context)
   if (log) return log
+  const timed =
+    lowerTimer(node, context) ?? lowerStopTimer(node, context) ?? lowerSleep(node, context)
+  if (timed) return timed
   if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
     const operator = steps.get(node.operator)
     if (operator && ts.isElementAccessExpression(node.operand))
@@ -1064,6 +1072,9 @@ function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
       const { value: type } = record.type
       const value = conform(lowerExpression(node.right, context, type), type, node.right, context)
       return { kind: 'put', target: record.place, key, value, span: context.span(node) }
+    }
+    if (operator === '=' && timerCalled(node.right, context)) {
+      return lowerTimer(node.right, context, lowerPlace(node.left, context))!
     }
     if (operator) {
       const place = lowerPlace(node.left, context)
@@ -1362,4 +1373,161 @@ function unsupported(node: ts.Node, context: Context) {
     'unsupported-statement',
     `This statement is not supported yet (${ts.SyntaxKind[node.kind]})`,
   )
+}
+
+const TIMERS: Readonly<Record<string, boolean>> = { setTimeout: false, setInterval: true }
+
+/** A function of the platform, as the standard library or Node's types declare it. */
+export function isPlatform(
+  node: ts.Expression,
+  names: readonly string[],
+  context: Context,
+): boolean {
+  if (!ts.isIdentifier(node) || !names.includes(node.text)) return false
+  const declarations = context.checker.getSymbolAtLocation(node)?.declarations ?? []
+  return (
+    isGlobal(node, context) ||
+    (declarations.length > 0 &&
+      declarations.every((declaration) => {
+        const file = declaration.getSourceFile()
+        return file.isDeclarationFile && /[\\/]node_modules[\\/]/.test(file.fileName)
+      }))
+  )
+}
+
+/** Whether this calls `setTimeout` or `setInterval`. */
+function timerCalled(node: ts.Expression | undefined, context: Context): node is ts.CallExpression {
+  while (node && ts.isParenthesizedExpression(node)) node = node.expression
+  return (
+    !!node && ts.isCallExpression(node) && isPlatform(node.expression, Object.keys(TIMERS), context)
+  )
+}
+
+/** What a timer runs: a function written in place, or one of the component's, by its name. */
+function timerBody(work: ts.Expression, context: Context): ir.Statement[] {
+  const span = context.span(work)
+  if (ts.isArrowFunction(work) || ts.isFunctionExpression(work)) {
+    if (work.parameters.length > 0) {
+      throw refuse(
+        context,
+        work.parameters[0]!,
+        'unsupported-timer',
+        'A timer gives what it runs nothing: write a function without parameters',
+      )
+    }
+    const async = (ts.getCombinedModifierFlags(work) & ts.ModifierFlags.Async) !== 0
+    return lowerBody(work.body, { ...context, result: undefined, async })
+  }
+  const called = namedFunction(work, context)
+  if (!called || called.parameters.length > 0 || called.result) {
+    throw refuse(
+      context,
+      work,
+      'unsupported-timer',
+      'A timer runs a function written in place, or a function of the component that takes nothing and gives nothing back',
+    )
+  }
+  return [
+    {
+      kind: 'call',
+      function: called.name,
+      ...(called.shared && { shared: true as const }),
+      arguments: [],
+      span,
+    },
+  ]
+}
+
+/** `setTimeout(work, ms)` and `setInterval(work, ms)`, with where their number goes. */
+function lowerTimer(
+  node: ts.Expression,
+  context: Context,
+  id?: ir.Place,
+): ir.StartTimer | undefined {
+  if (!timerCalled(node, context)) return undefined
+  while (ts.isParenthesizedExpression(node)) node = node.expression
+  const call = node as ts.CallExpression
+  const name = (call.expression as ts.Identifier).text
+  const [work, delay, ...rest] = call.arguments
+  if (!work || rest.length > 0) {
+    throw refuse(
+      context,
+      call,
+      'unsupported-timer',
+      `${name} takes what to run and how many milliseconds to wait, as in ${name}(save, 500)`,
+    )
+  }
+  const waited = delay
+    ? conform(lowerExpression(delay, context), { kind: 'double' }, delay, context)
+    : ({ kind: 'literal', value: 0, type: { kind: 'double' } } as const)
+  return {
+    kind: 'startTimer',
+    repeats: TIMERS[name]!,
+    delay: waited,
+    body: timerBody(work, context),
+    ...(id && { id }),
+    span: context.span(call),
+  }
+}
+
+/** `const id = setTimeout(…)`: a variable for the number, which the timer is started into. */
+function timerVariable(node: ts.VariableDeclaration, context: Context): ir.Statement[] {
+  const { name, initializer } = node
+  if (!ts.isIdentifier(name) || !initializer) return [lowerVariable(node, context)]
+  const zero: ir.Literal = { kind: 'literal', value: 0, type: { kind: 'double' } }
+  const declared = declareVariable(name, () => zero, initializer, node, context)
+  declared.mutable = true
+  const id: ir.LocalReference = { kind: 'local', name: declared.name, type: declared.type }
+  return [declared, lowerTimer(initializer, context, id)!]
+}
+
+/** `clearTimeout(id)` and `clearInterval(id)`. */
+function lowerStopTimer(node: ts.Expression, context: Context): ir.StopTimer | undefined {
+  if (!ts.isCallExpression(node)) return undefined
+  if (!isPlatform(node.expression, ['clearTimeout', 'clearInterval'], context)) return undefined
+  const [id, ...rest] = node.arguments
+  if (!id || rest.length > 0) {
+    throw refuse(
+      context,
+      node,
+      'unsupported-timer',
+      `${node.expression.getText()} takes the number of the timer to stop`,
+    )
+  }
+  return { kind: 'stopTimer', id: lowerExpression(id, context), span: context.span(node) }
+}
+
+/** `await new Promise((resolve) => setTimeout(resolve, ms))`, which waits. */
+function lowerSleep(node: ts.Expression, context: Context): ir.Sleep | undefined {
+  if (!ts.isAwaitExpression(node)) return undefined
+  let promise: ts.Expression = node.expression
+  while (ts.isParenthesizedExpression(promise)) promise = promise.expression
+  if (!ts.isNewExpression(promise) || !isPlatform(promise.expression, ['Promise'], context))
+    return undefined
+  const [executor] = promise.arguments ?? []
+  if (!executor || !(ts.isArrowFunction(executor) || ts.isFunctionExpression(executor)))
+    return undefined
+  const [resolve] = executor.parameters
+  if (!resolve || !ts.isIdentifier(resolve.name)) return undefined
+  let body: ts.Node = executor.body
+  if (ts.isBlock(body) && body.statements.length === 1) {
+    const [only] = body.statements
+    if (only && ts.isExpressionStatement(only)) body = only.expression
+  }
+  if (!ts.isCallExpression(body) || !isPlatform(body.expression, ['setTimeout'], context))
+    return undefined
+  const [work, delay] = body.arguments
+  const resolved = resolve.name.text
+  const resolves =
+    !!work &&
+    ((ts.isIdentifier(work) && work.text === resolved) ||
+      ((ts.isArrowFunction(work) || ts.isFunctionExpression(work)) &&
+        work.parameters.length === 0 &&
+        /^\(?\s*\w+\s*\(\s*\)\s*\)?;?$/.test(work.body.getText()) &&
+        work.body.getText().includes(resolved)))
+  if (!resolves) return undefined
+  const waited = delay
+    ? conform(lowerExpression(delay, context), { kind: 'double' }, delay, context)
+    : ({ kind: 'literal', value: 0, type: { kind: 'double' } } as const)
+  return { kind: 'sleep', delay: waited, span: context.span(node) }
 }

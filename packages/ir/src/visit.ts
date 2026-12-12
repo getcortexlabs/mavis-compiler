@@ -82,7 +82,12 @@ export function mayFail(body: Statement[]): boolean {
       case 'http':
         return reads(node.url, node.query, node.body)
       case 'jump':
+      case 'startTimer':
         return false
+      case 'stopTimer':
+        return reads(node.id)
+      case 'sleep':
+        return reads(node.delay)
     }
   })
 }
@@ -429,6 +434,20 @@ export function visitStatements(body: Statement[], visitor: Visitor): void {
         break
       case 'log':
         read(node.message)
+        break
+      case 'startTimer':
+        read(node.delay)
+        if (node.id) {
+          visitor.write?.(node.id)
+          read(node.id)
+        }
+        visitStatements(node.body, visitor)
+        break
+      case 'stopTimer':
+        read(node.id)
+        break
+      case 'sleep':
+        read(node.delay)
         break
       case 'send':
         read(node.url)

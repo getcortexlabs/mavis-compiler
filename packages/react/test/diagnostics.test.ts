@@ -32,7 +32,10 @@ it.each([
     'unsupported-hook',
   ],
   ['useEffect(() => {}); return <Text />', 'unsupported-watch'],
-  ['useEffect(() => { return () => {} }, []); return <Text />', 'unsupported-effect-cleanup'],
+  [
+    'useEffect(() => { return () => console.log("gone") }, []); return <Text />',
+    'unsupported-effect-cleanup',
+  ],
   ['const r = useRef(5); return <Text>{r.current}</Text>', 'unsupported-ref'],
   [
     'const [person] = useState({name:"A"}); const old = useRef(person); return <Text />',

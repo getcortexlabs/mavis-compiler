@@ -752,6 +752,17 @@ class Narrowing {
         return { ...node, message: this.retype(node.message) }
       case 'log':
         return { ...node, message: this.retype(node.message) }
+      case 'startTimer':
+        return {
+          ...node,
+          delay: this.retype(node.delay),
+          body: this.statements(node.body),
+          ...(node.id && { id: this.place(node.id) }),
+        }
+      case 'stopTimer':
+        return { ...node, id: this.retype(node.id) }
+      case 'sleep':
+        return { ...node, delay: this.retype(node.delay) }
       case 'put':
         return {
           ...node,

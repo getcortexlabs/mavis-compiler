@@ -106,6 +106,26 @@ function statement(node: ir.Statement, out: Writer, site: Site): void {
         `MvLog.${node.level}("${escaped(node.category)}", ${expression(node.message, site)})`,
       )
       break
+    case 'startTimer': {
+      const delay = milliseconds(node.delay, site)
+      const bag = site.component ? ', in: __mvTimers' : ''
+      const start = `MvTimers.start(after: ${delay}, repeats: ${node.repeats}${bag}) {`
+      const id = node.id
+      if (!id) out.line(`_ = ${start}`)
+      else {
+        const fraction = ir.present(id.type).kind === 'double'
+        out.line(`${expression(id, site)} = ${fraction ? 'Double(' : ''}${start}`)
+      }
+      out.indent(() => statements(node.body, out, site))
+      out.line(id && ir.present(id.type).kind === 'double' ? '})' : '}')
+      break
+    }
+    case 'stopTimer':
+      out.line(`MvTimers.stop(${expression(node.id, site)})`)
+      break
+    case 'sleep':
+      out.line(`await MvTimers.sleep(${milliseconds(node.delay, site)})`)
+      break
     case 'throw':
       site.needs.add('error')
       out.line(`throw MvError(message: ${expression(node.message, site)})`)
@@ -213,4 +233,10 @@ function attempt(node: ir.Attempt, out: Writer, site: Site): void {
     out.block('defer {', () => statements(node.always!, out, site))
     tried()
   })
+}
+
+/** A number of milliseconds as the timers take it, which is a Double. */
+function milliseconds(delay: ir.Expression, site: Site): string {
+  if (delay.type.kind !== 'integer' || delay.kind === 'literal') return expression(delay, site)
+  return `Double(${expression(delay, site)})`
 }

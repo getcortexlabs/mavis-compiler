@@ -269,6 +269,9 @@ export const asksForNotifications = (natives: readonly Native[] | undefined): bo
 /** The async function of the root component that the app runs in the background. */
 export const BACKGROUND = '__mvBackground'
 
+/** The start of the names of what `onMounted` runs, a function of the component each. */
+export const MOUNTED = '__mvMounted'
+
 /** Whether a module shows notifications, pushed or scheduled, whose links open in the app. */
 export const notifies = (natives: readonly Native[] | undefined): boolean =>
   asksForPush(natives) || asksForNotifications(natives)

@@ -94,6 +94,7 @@ export default defineConfig({
           { text: 'List position and anchors', link: '/guide/list-position' },
           { text: 'Images', link: '/guide/images' },
           { text: 'Computed, watchers, effects', link: '/guide/reactivity' },
+          { text: 'Timers and lifecycle', link: '/guide/timers' },
         ],
       },
       {

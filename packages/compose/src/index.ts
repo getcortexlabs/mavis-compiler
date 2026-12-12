@@ -162,7 +162,8 @@ function component(
   }
   const stored = c.state.filter((s) => s.storageKey)
   const slots = ir.httpSlots(c)
-  const launches = c.functions.some((f) => f.async)
+  const timers = startsTimers(c)
+  const launches = c.functions.some((f) => f.async) || timers
   const awaitable = ctx.awaitable ?? new Set<string>()
   const launching =
     awaitable.size > 0 ||
@@ -199,7 +200,9 @@ function component(
     for (const run of early) run.early = false
   const given = [
     ...(slots.size || launches
-      ? [`${launches ? 'private val ' : ''}__mvScope: kotlinx.coroutines.CoroutineScope`]
+      ? [
+          `${timers ? 'val ' : launches ? 'private val ' : ''}__mvScope: kotlinx.coroutines.CoroutineScope`,
+        ]
       : []),
     ...(stored.length ? ['__mvStore: MvStore'] : []),
     ...params.map((p, i) => `private val __mvArg${i}: State<${p.type}>`),
@@ -405,6 +408,17 @@ function component(
     )
   }
   return out.toString()
+}
+
+/** Whether a component starts a timer, which runs in the scope of the component. */
+function startsTimers(c: ir.Component): boolean {
+  let found = false
+  ir.visit(c, {
+    statement(node) {
+      if (node.kind === 'startTimer') found = true
+    },
+  })
+  return found
 }
 
 type Capture = NonNullable<ir.Component['captures']>[number]
@@ -679,7 +693,12 @@ export const compose: ir.Backend = {
         awaitable: awaitableFunctions(c),
       }
       const names = [...c.props, ...c.functions, ...c.computed, ...c.state, ...c.models]
-      if (names.some((n) => n.name.startsWith('__mv') && n.name !== ir.BACKGROUND))
+      if (
+        names.some(
+          (n) =>
+            n.name.startsWith('__mv') && n.name !== ir.BACKGROUND && !n.name.startsWith(ir.MOUNTED),
+        )
+      )
         reject(
           ctx,
           'reserved-name',
@@ -923,6 +942,7 @@ export const compose: ir.Backend = {
         'Log.kt',
         template(platform === 'mobile' ? 'MavisLogAndroid.kt' : 'MavisLogDesktop.kt'),
       )
+    if (helpers.delete('timers')) own('util', 'Timers.kt', template('MavisTimers.kt'))
     if (helpers.delete('i18n')) {
       own('util', 'I18n.kt', template('MavisI18n.kt'))
       own('util', 'Translations.kt', translationTable(`${base}.util`, translations, platform))

@@ -1,6 +1,8 @@
 /// Native view declarations read by the Mavis Compiler compiler.
 library;
 
+export 'dart:async' show Timer;
+
 abstract class View {
   const View({
     String? className,

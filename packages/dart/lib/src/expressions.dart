@@ -245,7 +245,10 @@ extension Expressions on Lower {
     final kind = elem is LocalVariableElement || elem is FormalParameterElement
         ? 'local'
         : fields(owner).containsKey(name)
-        ? (fields(owner)[name]!.initializer == null ? 'prop' : 'state')
+        ? (fields(owner)[name]!.initializer == null &&
+                  parameters(owner).contains(name)
+              ? 'prop'
+              : 'state')
         : methods[name]?.isGetter == true
         ? 'computed'
         : fail(n, 'Unknown native value $name.');

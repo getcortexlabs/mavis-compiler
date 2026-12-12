@@ -73,7 +73,14 @@ extension Statements on Lower {
       final list = s.variables;
       if (list.isLate || list.isConst)
         fail(s, 'Use initialized final or var locals.');
-      return [for (final v in list.variables) local(v)];
+      return [
+        for (final v in list.variables)
+          if (v.initializer is InstanceCreationExpression &&
+              isTimer(v.initializer!.staticType))
+            ...timerLocal(v)
+          else
+            local(v),
+      ];
     }
     return fail(
       s,
@@ -125,6 +132,27 @@ extension Statements on Lower {
       'span': span(n),
     };
     if (n is ParenthesizedExpression) return action(n.expression);
+    if (n is InstanceCreationExpression && isTimer(n.staticType))
+      return timer(n);
+    if (n is AssignmentExpression &&
+        n.operator.lexeme == '=' &&
+        n.rightHandSide is InstanceCreationExpression &&
+        isTimer(n.rightHandSide.staticType))
+      return timer(
+        n.rightHandSide as InstanceCreationExpression,
+        place(n.leftHandSide),
+      );
+    if (n is MethodInvocation &&
+        n.methodName.name == 'cancel' &&
+        n.target != null &&
+        isTimer(n.target!.staticType))
+      return {'kind': 'stopTimer', 'id': expr(n.target!), 'span': span(n)};
+    if (n is AwaitExpression && delayed(n.expression) != null)
+      return {
+        'kind': 'sleep',
+        'delay': delayed(n.expression)!,
+        'span': span(n),
+      };
     if (n is AssignmentExpression &&
         {'=', '+=', '-=', '*=', '/='}.contains(n.operator.lexeme))
       return write(n.leftHandSide, n.operator.lexeme, expr(n.rightHandSide));
@@ -451,5 +479,151 @@ extension Statements on Lower {
         'span': span(s),
       });
     }
+  }
+
+  /// `Timer(duration, work)` and `Timer.periodic(duration, work)`, with where its number goes.
+  Json timer(InstanceCreationExpression n, [Json? id]) {
+    final args = n.argumentList.arguments;
+    if (args.length != 2)
+      fail(n, 'A Timer takes a Duration and what to run.', 'unsupported-timer');
+    final repeats = n.constructorName.name?.name == 'periodic';
+    final work = args[1];
+    List<Json> run;
+    if (work is FunctionExpression) {
+      final given = work.parameters?.parameters ?? [];
+      if (given.length > (repeats ? 1 : 0))
+        fail(
+          work,
+          'A Timer gives what it runs nothing to use.',
+          'unsupported-timer',
+        );
+      if (given.isNotEmpty) {
+        final name = given.single.name?.lexeme ?? '_';
+        if (name != '_' &&
+            RegExp(
+              '\\b${RegExp.escape(name)}\\b',
+            ).hasMatch(work.body.toSource()))
+          fail(
+            work,
+            'Stop a periodic Timer by the field that keeps it, as in ticker?.cancel().',
+            'unsupported-timer',
+          );
+      }
+      final before = awaits;
+      awaits = work.body.isAsynchronous;
+      run = body(work.body, asynchronous: true);
+      awaits = before;
+    } else if (work is SimpleIdentifier && callable(work.name)) {
+      run = [
+        {
+          'kind': 'call',
+          'function': work.name,
+          'arguments': <Json>[],
+          'span': span(work),
+        },
+      ];
+    } else {
+      return fail(
+        work,
+        'A Timer runs a function written in place, or a method of the component by its name.',
+        'unsupported-timer',
+      );
+    }
+    return {
+      'kind': 'startTimer',
+      'repeats': repeats,
+      'delay': duration(args[0]),
+      'body': run,
+      if (id != null) 'id': id,
+      'span': span(n),
+    };
+  }
+
+  /// `final ticker = Timer(…)`: a local for the number, which the timer is started into.
+  List<Json> timerLocal(VariableDeclaration v) {
+    final element = v.declaredFragment!.element;
+    final declaration = {
+      'kind': 'let',
+      'name': v.name.lexeme,
+      'type': type(element.type, v),
+      'value': literal(0, integer),
+      'mutable': true,
+      'span': span(v),
+    };
+    localDeclarations[element] = declaration;
+    final id = {
+      'kind': 'local',
+      'name': v.name.lexeme,
+      'type': declaration['type'],
+    };
+    return [
+      declaration,
+      timer(v.initializer as InstanceCreationExpression, id),
+    ];
+  }
+
+  /// `Future.delayed(duration)`, which an async method awaits to wait.
+  Json? delayed(Expression n) {
+    while (n is ParenthesizedExpression) n = n.expression;
+    if (n is! InstanceCreationExpression ||
+        n.constructorName.name?.name != 'delayed' ||
+        n.staticType is! InterfaceType ||
+        !(n.staticType as InterfaceType).isDartAsyncFuture)
+      return null;
+    final args = n.argumentList.arguments;
+    if (args.length != 1)
+      fail(n, 'Future.delayed takes a Duration alone.', 'unsupported-timer');
+    if (!awaits)
+      fail(n, 'await is written in an async method.', 'unsupported-expression');
+    return duration(args.single);
+  }
+
+  /// The milliseconds of a `Duration(…)`, from its named parts.
+  Json duration(Expression n) {
+    if (n is! InstanceCreationExpression ||
+        n.staticType?.element?.name != 'Duration')
+      fail(
+        n,
+        'Write the time as Duration(milliseconds: …), with seconds, minutes or hours.',
+        'unsupported-timer',
+      );
+    const scale = {
+      'milliseconds': 1,
+      'seconds': 1000,
+      'minutes': 60000,
+      'hours': 3600000,
+    };
+    Json? total;
+    for (final a in n.argumentList.arguments) {
+      if (a is! NamedExpression || !scale.containsKey(a.name.label.name))
+        fail(
+          a,
+          'A Duration is milliseconds, seconds, minutes or hours.',
+          'unsupported-timer',
+        );
+      final value = expr(a.expression);
+      final factor = scale[a.name.label.name]!;
+      final part = factor == 1
+          ? value
+          : {
+              'kind': 'arithmetic',
+              'operator': '*',
+              'left': value,
+              'right': literal(factor, integer),
+              'type': value['type'],
+            };
+      total = total == null
+          ? part
+          : {
+              'kind': 'arithmetic',
+              'operator': '+',
+              'left': total,
+              'right': part,
+              'type': total['type']['kind'] == 'double'
+                  ? decimal
+                  : part['type'],
+            };
+    }
+    return total ?? literal(0, integer);
   }
 }

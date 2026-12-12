@@ -163,6 +163,16 @@ export function staleReads(component: ir.Component): ir.Diagnostic[] {
         case 'log':
           reads(node.message)
           break
+        case 'startTimer':
+          reads(node.delay)
+          run(node.body, new Set(), writes, reading)
+          break
+        case 'stopTimer':
+          reads(node.id)
+          break
+        case 'sleep':
+          reads(node.delay)
+          break
         case 'send':
           reads(node.url)
           if (node.query) reads(node.query)

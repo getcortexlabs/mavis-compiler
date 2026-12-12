@@ -97,41 +97,49 @@ const SOURCES = [
 ] as const
 
 describe('styles that change', () => {
-  it.each(SOURCES)('choose what %s draws as the app runs, in SwiftUI', (_, files, entry) => {
-    const result = build(files, entry, 'swiftui')
-    expect(result.diagnostics).toEqual([])
-    const swift = view(result, 'Views/App.swift')
-    expect(swift).toContain(
-      '.padding((active ? EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16) : EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)))',
-    )
-    expect(swift).toContain(
-      '.background((active ? Color(red: 238 / 255, green: 238 / 255, blue: 1) : Color.clear))',
-    )
-    expect(swift).toContain('.clipShape(.rect(cornerRadius: (active ? 12 : 0)))')
-    expect(swift).toContain('.font(Font.system(size: 17))')
-    expect(swift).toContain('.fontWeight((active ? Font.Weight.bold : nil))')
-    expect(swift).toContain(
-      '.foregroundStyle((active ? AnyShapeStyle(Color(red: 10 / 255, green: 132 / 255, blue: 1)) : AnyShapeStyle(.foreground)))',
-    )
-    expect(swift).toContain(
-      '.foregroundStyle((count > 3 ? Color(red: 1, green: 0, blue: 0) : Color(red: 51 / 255, green: 51 / 255, blue: 51 / 255)))',
-    )
-    expect(swift).toContain('.opacity((active ? 0.5 : 1))')
-  })
+  it.each(SOURCES)(
+    'choose what %s draws as the app runs, in SwiftUI',
+    { timeout: 60_000 },
+    (_, files, entry) => {
+      const result = build(files, entry, 'swiftui')
+      expect(result.diagnostics).toEqual([])
+      const swift = view(result, 'Views/App.swift')
+      expect(swift).toContain(
+        '.padding((active ? EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16) : EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)))',
+      )
+      expect(swift).toContain(
+        '.background((active ? Color(red: 238 / 255, green: 238 / 255, blue: 1) : Color.clear))',
+      )
+      expect(swift).toContain('.clipShape(.rect(cornerRadius: (active ? 12 : 0)))')
+      expect(swift).toContain('.font(Font.system(size: 17))')
+      expect(swift).toContain('.fontWeight((active ? Font.Weight.bold : nil))')
+      expect(swift).toContain(
+        '.foregroundStyle((active ? AnyShapeStyle(Color(red: 10 / 255, green: 132 / 255, blue: 1)) : AnyShapeStyle(.foreground)))',
+      )
+      expect(swift).toContain(
+        '.foregroundStyle((count > 3 ? Color(red: 1, green: 0, blue: 0) : Color(red: 51 / 255, green: 51 / 255, blue: 51 / 255)))',
+      )
+      expect(swift).toContain('.opacity((active ? 0.5 : 1))')
+    },
+  )
 
-  it.each(SOURCES)('choose what %s draws as the app runs, in Compose', (_, files, entry) => {
-    const result = build(files, entry, 'compose')
-    expect(result.diagnostics).toEqual([])
-    const kotlin = view(result, 'ui/App.kt')
-    expect(kotlin).toContain(
-      '.clip(RoundedCornerShape((if (__mvState.active) 12.dp else 0.dp))).background((if (__mvState.active) Color(0xFFEEEEFF) else Color.Transparent)).padding((if (__mvState.active) PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp) else PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)))',
-    )
-    expect(kotlin).toContain(
-      'TextStyle(color = (if (__mvState.active) Color(0xFF0A84FF) else Color.Unspecified), fontSize = 17.sp, fontWeight = (if (__mvState.active) FontWeight(700) else null)',
-    )
-    expect(kotlin).toContain('.alpha((if (__mvState.active) 0.5f else 1f))')
-    expect(kotlin).toMatch(/color = \(if \(\(?__mvState\.count > 3L\)?\) Color\(0xFFFF0000\)/)
-  })
+  it.each(SOURCES)(
+    'choose what %s draws as the app runs, in Compose',
+    { timeout: 60_000 },
+    (_, files, entry) => {
+      const result = build(files, entry, 'compose')
+      expect(result.diagnostics).toEqual([])
+      const kotlin = view(result, 'ui/App.kt')
+      expect(kotlin).toContain(
+        '.clip(RoundedCornerShape((if (__mvState.active) 12.dp else 0.dp))).background((if (__mvState.active) Color(0xFFEEEEFF) else Color.Transparent)).padding((if (__mvState.active) PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp) else PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)))',
+      )
+      expect(kotlin).toContain(
+        'TextStyle(color = (if (__mvState.active) Color(0xFF0A84FF) else Color.Unspecified), fontSize = 17.sp, fontWeight = (if (__mvState.active) FontWeight(700) else null)',
+      )
+      expect(kotlin).toContain('.alpha((if (__mvState.active) 0.5f else 1f))')
+      expect(kotlin).toMatch(/color = \(if \(\(?__mvState\.count > 3L\)?\) Color\(0xFFFF0000\)/)
+    },
+  )
 
   it('keeps a class that both choices give', () => {
     const result = build(

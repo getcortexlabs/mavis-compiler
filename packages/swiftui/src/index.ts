@@ -94,6 +94,10 @@ export const swiftui: Backend = {
     if (storage.models.size) native.add('MvJSONField')
     if (sources.some((source) => /\bMvMap\b/.test(source.contents))) native.add('MvMap')
     if (sources.some((source) => /\bMvDate\b/.test(source.contents))) native.add('MvDate')
+    if (sources.some((source) => /\bMvTimers\b/.test(source.contents))) {
+      native.add('MvTimers')
+      native.add('MvLog')
+    }
     if (sources.some((source) => /\bMvLog\b/.test(source.contents))) native.add('MvLog')
     if (sources.some((source) => /\bColor\(light: /.test(source.contents))) native.add('MvColor')
     if (asksForPhotos(module.natives)) native.add('MvPhotos')
