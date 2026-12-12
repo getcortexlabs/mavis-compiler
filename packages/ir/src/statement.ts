@@ -25,6 +25,37 @@ export type Statement =
   | Delete
   | Together
   | Log
+  | StartTimer
+  | StopTimer
+  | Sleep
+
+/**
+ * `setTimeout` and `setInterval`: runs `body` once after `delay` milliseconds, or every `delay`
+ * milliseconds until it is stopped. The number that stops it goes to `id`, where there is one. A
+ * timer that a component starts stops when the component leaves the screen.
+ */
+export interface StartTimer {
+  kind: 'startTimer'
+  repeats: boolean
+  delay: Expression
+  body: Statement[]
+  id?: Place
+  span: Span
+}
+
+/** `clearTimeout` and `clearInterval`: the timer of that number does not run again. */
+export interface StopTimer {
+  kind: 'stopTimer'
+  id: Expression
+  span: Span
+}
+
+/** Waits `delay` milliseconds in an async function, as `await new Promise((r) => setTimeout(r, ms))`. */
+export interface Sleep {
+  kind: 'sleep'
+  delay: Expression
+  span: Span
+}
 
 /** `console.log` and its levels, which the platform's log keeps. */
 export interface Log {

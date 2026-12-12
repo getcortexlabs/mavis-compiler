@@ -61,6 +61,11 @@ export function changingReads(
 }
 
 function shown(node: ir.View): ir.Expression[] {
+  const styled = 'style' in node ? (node.style.when ?? []).map((c) => c.condition) : []
+  return [...styled, ...read(node)]
+}
+
+function read(node: ir.View): ir.Expression[] {
   switch (node.kind) {
     case 'text':
       return [node.content]
@@ -78,6 +83,20 @@ function shown(node: ir.View): ir.Expression[] {
       return node.source.kind !== 'asset' ? [node.alt, node.source.value] : [node.alt]
     case 'datePicker':
       return [node.label, ir.controlRead(node.value)]
+    case 'slider':
+      return [ir.controlRead(node.value), node.min, node.max, ...(node.step ? [node.step] : [])]
+    case 'menu':
+      return [node.label, node.actions.names]
+    case 'web':
+    case 'video':
+      return [node.source]
+    case 'map':
+      return [
+        node.latitude,
+        node.longitude,
+        ...(node.zoom ? [node.zoom] : []),
+        ...(node.title ? [node.title] : []),
+      ]
     case 'tabs':
       return [
         ...(node.selection ? [ir.controlRead(node.selection)] : []),
@@ -93,10 +112,14 @@ function shown(node: ir.View): ir.Expression[] {
       return [
         ...(node.scrollTo ? [node.scrollTo] : []),
         ...(node.scrollTrigger ? [node.scrollTrigger] : []),
+        ...(node.reorder ? [node.reorder] : []),
       ]
+    case 'listItem':
+      return node.actions ? [node.actions.names] : []
     case 'form':
-    case 'slot':
       return []
+    case 'slot':
+      return (node.arguments ?? []).map(({ value }) => value)
     case 'instance':
       return [
         ...node.props.map(({ value }) => value),

@@ -82,7 +82,12 @@ export function mayFail(body: Statement[]): boolean {
       case 'http':
         return reads(node.url, node.query, node.body)
       case 'jump':
+      case 'startTimer':
         return false
+      case 'stopTimer':
+        return reads(node.id)
+      case 'sleep':
+        return reads(node.delay)
     }
   })
 }
@@ -328,6 +333,12 @@ export function bodies(component: Component): Statement[][] {
   visitViews([component.view], {
     view(node) {
       if (node.kind === 'button' || node.kind === 'pressable') found.push(node.action)
+      if (node.kind === 'list' && node.endReached) found.push(node.endReached)
+      if (node.kind === 'menu') found.push(node.actions.body)
+      if (node.kind === 'listItem') {
+        if (node.delete) found.push(node.delete)
+        if (node.actions) found.push(node.actions.body)
+      }
       switch (node.kind) {
         case 'tabs':
         case 'picker':
@@ -346,6 +357,7 @@ export function bodies(component: Component): Statement[][] {
           record(node.destination?.path)
           break
         case 'datePicker':
+        case 'slider':
           record(node.value)
           break
         case 'screen':
@@ -430,6 +442,20 @@ export function visitStatements(body: Statement[], visitor: Visitor): void {
       case 'log':
         read(node.message)
         break
+      case 'startTimer':
+        read(node.delay)
+        if (node.id) {
+          visitor.write?.(node.id)
+          read(node.id)
+        }
+        visitStatements(node.body, visitor)
+        break
+      case 'stopTimer':
+        read(node.id)
+        break
+      case 'sleep':
+        read(node.delay)
+        break
       case 'send':
         read(node.url)
         if (node.query) read(node.query)
@@ -490,6 +516,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
   for (const node of nodes) {
     visitor.view?.(node)
     const read = (value: Expression) => visitExpression(value, node.span, visitor)
+    if ('style' in node) for (const { condition } of node.style.when ?? []) read(condition)
     const binding = (value: ControlValue, span = node.span) => {
       if (value.kind !== 'binding') visitor.write?.(value)
       visitExpression(controlRead(value), span, visitor)
@@ -506,6 +533,27 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
       case 'datePicker':
         binding(node.value)
         read(node.label)
+        break
+      case 'slider':
+        binding(node.value)
+        read(node.min)
+        read(node.max)
+        if (node.step) read(node.step)
+        break
+      case 'menu':
+        read(node.label)
+        read(node.actions.names)
+        visitStatements(node.actions.body, visitor)
+        break
+      case 'web':
+      case 'video':
+        read(node.source)
+        break
+      case 'map':
+        read(node.latitude)
+        read(node.longitude)
+        if (node.zoom) read(node.zoom)
+        if (node.title) read(node.title)
         break
       case 'picture':
         read(node.alt)
@@ -531,7 +579,17 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
       case 'list':
         if (node.scrollTo) read(node.scrollTo)
         if (node.scrollTrigger) read(node.scrollTrigger)
+        if (node.reorder) binding(node.reorder)
         visitViews([node.rows], visitor)
+        if (node.endReached) visitStatements(node.endReached, visitor)
+        break
+      case 'listItem':
+        visitViews([node.content], visitor)
+        if (node.delete) visitStatements(node.delete, visitor)
+        if (node.actions) {
+          read(node.actions.names)
+          visitStatements(node.actions.body, visitor)
+        }
         break
       case 'scroll':
         visitViews([node.content], visitor)
@@ -615,6 +673,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         for (const content of node.slots ?? []) visitViews(content.children, visitor)
         break
       case 'slot':
+        for (const { value } of node.arguments ?? []) read(value)
         visitViews(node.fallback, visitor)
         break
       case 'when':

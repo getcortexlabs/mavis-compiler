@@ -214,6 +214,7 @@ export function packaged(
     'designsystem/Fields.kt',
     'designsystem/Tabs.kt',
     'designsystem/Forms.kt',
+    'designsystem/ListItems.kt',
     'data/Http.kt',
   ].some(has)
   if (material3)
@@ -225,6 +226,10 @@ export function packaged(
   if (presentations && (!android || !material3))
     extra.push(android ? '"androidx.compose.material3:material3:1.4.0"' : 'compose.material')
   if (has('data/Http.kt')) extra.push('"com.squareup.okhttp3:okhttp:4.12.0"')
+  if (android && has('designsystem/Video.kt'))
+    extra.push('"androidx.media3:media3-exoplayer:1.8.0"', '"androidx.media3:media3-ui:1.8.0"')
+  if (android && has('designsystem/Map.kt'))
+    extra.push('"com.google.maps.android:maps-compose:6.7.2"')
   if (has('util/Lists.kt'))
     extra.push('"org.jetbrains.kotlinx:kotlinx-collections-immutable:0.4.0"')
   if (has('data/Json.kt')) extra.push('"org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1"')
@@ -254,6 +259,14 @@ export function packaged(
     )
     .join('')
   const src = `src/main/kotlin/${folder(base)}/`
+  const toasts = files.some(
+    ({ path, contents }) =>
+      path === 'platform/MavisDevice.kt' && contents.includes('fun MvToastHost('),
+  )
+  const toasted = (root: string) =>
+    toasts
+      ? `androidx.compose.foundation.layout.Box { ${root}; ${base}.platform.MvToastHost() }`
+      : root
   const asks = android && has('platform/MavisPermissions.kt')
   const keeps = has('data/StoragePlatform.kt')
   const caches = has('data/Http.kt')
@@ -414,11 +427,11 @@ ${
           : ''
       }${caches ? `\n    MvOffline.directory = mvUserCache(${quote(app.identifier)})` : ''}
     application {
-        Window(onCloseRequest = ::exitApplication, title = ${quote(app.name)}) { MvTheme { ${shown(name(app.root))} } }
+        Window(onCloseRequest = ::exitApplication, title = ${quote(app.name)}) { MvTheme { ${toasted(shown(name(app.root)))} } }
     }
 }`
     : `fun main() = application {
-    Window(onCloseRequest = ::exitApplication, title = ${quote(app.name)}) { MvTheme { ${shown(name(app.root))} } }
+    Window(onCloseRequest = ::exitApplication, title = ${quote(app.name)}) { MvTheme { ${toasted(shown(name(app.root)))} } }
 }`
 }
 `,

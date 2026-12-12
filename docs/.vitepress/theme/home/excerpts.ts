@@ -19,31 +19,6 @@ export const filenames = {
   swift: 'Expenses.swift',
   kotlin: 'Expenses.kt',
 }
-export const parts: Record<Part, string> = {
-  bar: 'Bar',
-  list: 'List',
-  filter: 'Filter',
-  form: 'Form',
-  totals: 'Totals',
-}
-
-export function note(part: Part, source: Language) {
-  switch (part) {
-    case 'bar':
-      return 'The toolbar switches from Add to Close and Save while the form is open.'
-    case 'list':
-      return 'Each row opens the detail screen for its expense.'
-    case 'filter':
-      return 'The switch filters the list to expenses still to pay.'
-    case 'form':
-      return 'The form binds two fields to the expense name and amount.'
-    case 'totals':
-      return source === 'dart'
-        ? 'fold() sums the amounts and fixed() formats both totals on glass.'
-        : 'reduce() sums the amounts and toFixed() formats both totals on glass.'
-  }
-}
-
 export const source: Record<Language, Record<Part, string>> = {
   vue: {
     bar: through(vue, '<Toolbar title="Expenses"', '</Toolbar>'),

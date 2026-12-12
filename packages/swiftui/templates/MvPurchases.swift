@@ -5,12 +5,12 @@ import StoreKit
 @MainActor
 enum MvPurchases {
     private static var products: [String: Product] = [:]
-    private static var listening: Task<Void, Never>?
+    private static var listening: _Concurrency.Task<Void, Never>?
 
     /// Finishes each transaction that comes while the app runs, as one bought on another device.
     static func listen() {
         guard listening == nil else { return }
-        listening = Task.detached {
+        listening = _Concurrency.Task.detached {
             for await update in Transaction.updates {
                 if case .verified(let transaction) = update { await transaction.finish() }
             }

@@ -3,7 +3,7 @@ import type { Span } from './span.js'
 import type { Statement } from './statement.js'
 import type { Color, Placement, Style } from './style.js'
 
-export type View = Boxed | Screen | Navigation | Tabs | Instance | Slot | When | Each
+export type View = Boxed | Screen | Navigation | Tabs | Instance | Slot | When | Each | ListItem
 
 /** A view that takes up room of its own, with a `style` that says how. */
 export type Boxed =
@@ -23,6 +23,11 @@ export type Boxed =
   | Pressable
   | TextInput
   | Toggle
+  | Slider
+  | Menu
+  | WebPage
+  | Video
+  | MapView
 
 export interface Form {
   kind: 'form'
@@ -119,8 +124,34 @@ export interface NativeList {
   scrollTo?: Expression
   scrollAlign?: Placement
   scrollTrigger?: Expression
+  /**
+   * The array the rows come from, when holding a row and dragging it moves it there: the row goes
+   * out of where it was and in where it is dropped.
+   */
+  reorder?: Place
+  /** What runs when the last row comes into view, as to load the rows that come after it. */
+  endReached?: Statement[]
   style: Style
   span: Span
+}
+
+/**
+ * The row of a List, which is swiped away to delete it and held for a menu of what can be done
+ * with it. What runs reads the element of its row.
+ */
+export interface ListItem {
+  kind: 'listItem'
+  content: View
+  delete?: Statement[]
+  actions?: RowActions
+  span: Span
+}
+
+/** The names of what holding a row offers, and what runs with the one chosen in `parameter`. */
+export interface RowActions {
+  names: Expression
+  parameter: string
+  body: Statement[]
 }
 
 export interface Picker {
@@ -134,8 +165,60 @@ export interface Picker {
 
 export interface DatePicker {
   kind: 'datePicker'
+  /** A day as `2026-12-31`, or with `time` a time of day as `09:30`. */
   value: ControlValue
   label: Expression
+  time?: true
+  style: Style
+  span: Span
+}
+
+/** A number between `min` and `max` that is dragged, by `step` when one is given. */
+export interface Slider {
+  kind: 'slider'
+  value: ControlValue
+  min: Expression
+  max: Expression
+  step?: Expression
+  style: Style
+  span: Span
+}
+
+/** A button that opens a menu of the names given, and runs what is chosen with its name. */
+export interface Menu {
+  kind: 'menu'
+  label: Expression
+  actions: RowActions
+  style: Style
+  span: Span
+}
+
+/** A web page, loaded from `source` and loaded again when it changes. */
+export interface WebPage {
+  kind: 'web'
+  source: Expression
+  style: Style
+  span: Span
+}
+
+/** A video from `source`, with the controls of the platform to play it. */
+export interface Video {
+  kind: 'video'
+  source: Expression
+  style: Style
+  span: Span
+}
+
+/**
+ * A map around a place, with a pin on it when it has a title. `zoom` is the zoom level of web maps,
+ * from 1 for the whole world to 20 for a building.
+ */
+export interface MapView {
+  kind: 'map'
+  latitude: Expression
+  longitude: Expression
+  zoom?: Expression
+  title?: Expression
   style: Style
   span: Span
 }
@@ -378,8 +461,16 @@ export interface Instance {
  */
 export interface SlotContent {
   slot: string
+  /** The locals it gives the values that a scoped slot hands it, each by the name it is handed. */
+  values?: SlotValue[]
   children: View[]
   span: Span
+}
+
+/** A value that a scoped slot hands, and the local that what it is given reads it as. */
+export interface SlotValue {
+  name: string
+  local: string
 }
 
 /** The slot that what is written between the tags of a component fills. */
@@ -392,6 +483,8 @@ export const DEFAULT_SLOT = 'default'
 export interface Slot {
   kind: 'slot'
   name: string
+  /** What a scoped slot hands to what it is given, by name. */
+  arguments?: Argument[]
   fallback: View[]
   span: Span
 }

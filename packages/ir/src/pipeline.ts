@@ -72,6 +72,8 @@ export interface App {
   push?: { firebase?: FirebaseProject }
   /** Where crashes and reported errors are sent: the DSN of a Sentry project, and its environment. */
   sentry?: { dsn: string; environment?: string }
+  /** The key of the Google Maps SDK that a Map shows on Android with. */
+  maps?: { androidKey: string }
 }
 
 /** What google-services.json says of a Firebase project, and of each Android app in it. */

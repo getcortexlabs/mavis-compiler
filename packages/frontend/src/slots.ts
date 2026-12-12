@@ -68,6 +68,9 @@ export function misplacedSlots(component: ir.Component, diagnostics: ir.Diagnost
         case 'each':
           walk(node.children, holder)
           break
+        case 'listItem':
+          walk([node.content], holder)
+          break
         case 'instance':
           for (const content of node.slots ?? []) walk(content.children, 'given')
           break

@@ -1,6 +1,8 @@
 /// Native view declarations read by the Mavis Compiler compiler.
 library;
 
+export 'dart:async' show Timer;
+
 abstract class View {
   const View({
     String? className,
@@ -130,11 +132,24 @@ class ListView extends View {
     Object? scrollTo,
     String? scrollAlign,
     num? scrollTrigger,
+    bool? reorder,
+    void Function()? onEndReached,
     required List<View> children,
     super.className,
     super.style,
     super.row,
     super.col,
+    super.key,
+  });
+}
+
+/// The row of a [ListView]: swiped away to delete it, and held for its actions.
+class ListItem extends View {
+  const ListItem({
+    List<String>? actions,
+    void Function(String name)? onAction,
+    void Function()? onDelete,
+    required View child,
     super.key,
   });
 }
@@ -171,6 +186,12 @@ class Sheet extends View {
     required void Function(bool) onChange,
     required List<View> children,
   });
+}
+
+/// Animates the views of the condition it holds as they come and go: [name]
+/// is fade, slide or scale.
+class Transition extends View {
+  const Transition({String? name, required List<View> children});
 }
 
 class Column extends View {
@@ -396,6 +417,89 @@ class DatePicker extends View {
   });
 }
 
+/// A time of day kept as `09:30`.
+class TimePicker extends View {
+  const TimePicker({
+    required String value,
+    required void Function(String) onChange,
+    required String label,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
+/// A number dragged between [min] and [max], by [step] when one is given.
+class Slider<T extends num> extends View {
+  const Slider({
+    required T value,
+    required void Function(T) onChange,
+    num? min,
+    num? max,
+    num? step,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
+/// A button that opens a menu of [actions], and gives [onAction] the one chosen.
+class Menu extends View {
+  const Menu({
+    required String label,
+    required List<String> actions,
+    required void Function(String name) onAction,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
+/// A web page, loaded again when [src] changes.
+class WebView extends View {
+  const WebView({
+    required String src,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
+/// A video, with the controls of the platform to play it.
+class Video extends View {
+  const Video({
+    required String src,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
+/// A map around a place, with a pin on it when it has a [title].
+class GeoMap extends View {
+  const GeoMap({
+    required num latitude,
+    required num longitude,
+    num? zoom,
+    String? title,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
 class Image extends View {
   const Image({
     required String src,
@@ -409,6 +513,19 @@ class Image extends View {
     super.className,
   });
 }
+
+/// A request whose JSON answer is [T], awaited in an async method: a model, a
+/// list or a scalar. It fails where it is awaited when the network fails or
+/// the server answers with an error, and with [offline] a GET answers with the
+/// last answer it kept instead.
+external Future<T> fetchJson<T>(
+  String url, {
+  String? method,
+  String? query,
+  Object? body,
+  Map<String, String>? headers,
+  bool offline = false,
+});
 
 /// Start a typed HTTP exchange when this method or event runs.
 void request<T>(
@@ -545,6 +662,15 @@ class Icon extends View {
     super.key,
   });
 }
+
+/// A date as the locale of the person, or [locale], writes it: [dateStyle]
+/// and [timeStyle] are full, long, medium or short.
+external String formatDate(
+  DateTime date, {
+  String? locale,
+  String? dateStyle,
+  String? timeStyle,
+});
 
 /// Portable operations with the same meaning across Mavis Compiler frontends.
 external T stored<T>(String key, T initial);
@@ -691,6 +817,36 @@ external Future<String?> pickPhoto();
 /// Lets the person take a photo with the camera, and gives the `file:` URL of
 /// it, or null. The reason is the one iOS shows when it asks for the camera.
 external Future<String?> takePhoto(String reason);
+
+/// Opens a link in the app that handles it, as the browser does a web address,
+/// and gives whether it opened.
+external Future<bool> openUrl(String url);
+
+/// Offers a text to the apps and people the platform shares with. A computer
+/// puts it on the clipboard.
+external void share(String text);
+
+/// Puts a text on the clipboard.
+external void copyToClipboard(String text);
+
+/// The text on the clipboard, when there is one.
+external Future<String?> readClipboard();
+
+/// A tap that is felt: `light`, `medium`, `heavy`, `success`, `warning`,
+/// `error` or `selection`.
+external void haptic(String kind);
+
+/// Asks the person to show it is them, with their face, a fingerprint or the
+/// lock of the screen, and gives whether they did. The reason is the one iOS
+/// shows, written as a literal.
+external Future<bool> confirmWithBiometrics(String reason);
+
+/// Where the device is, as `[latitude, longitude]`, once the person allows it,
+/// or null. The reason is the one iOS shows when it asks, written as a literal.
+external Future<List<double>?> currentLocation(String reason);
+
+/// Shows a short message over the app, which goes away by itself.
+external void showToast(String message);
 
 /// Shows a notification [seconds] from now, even when the app is closed, after
 /// asking the person to allow notifications. One scheduled with the same [id]

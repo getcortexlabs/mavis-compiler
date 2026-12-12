@@ -7,7 +7,7 @@ import type { Writer } from '@rafaelaugusto/mavis-compiler-ir'
 import { branches, shownBy } from './branch.js'
 import { expression, range } from './expression.js'
 import { projected } from './place.js'
-import { slotHolder, slotMember } from './slot.js'
+import { slotArguments, slotHolder, slotMember, slotOpening } from './slot.js'
 import { statements } from './statement.js'
 import { alone, color, isBoxed, modifiers } from './style.js'
 
@@ -86,7 +86,53 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
     case 'datePicker': {
       const { inner, outer } = modifiers(node, site)
       out.line(
-        `MvCivilDatePicker(value: ${control(node.value, site)}, label: ${expression(node.label, site)})`,
+        `${node.time ? 'MvTimePicker' : 'MvCivilDatePicker'}(value: ${control(node.value, site)}, label: ${expression(node.label, site)})`,
+      )
+      modified([...inner, ...outer], true)
+      break
+    }
+    case 'slider': {
+      const { inner, outer } = modifiers(node, site)
+      const number = (value: ir.Expression) => `Double(${expression(value, site)})`
+      const step = node.step ? `, step: ${number(node.step)}` : ''
+      out.line(
+        `SwiftUI.Slider(value: mvDoubles(${control(node.value, site)}), in: ${number(node.min)}...${number(node.max)}${step})`,
+      )
+      modified([...inner, ...outer], true)
+      break
+    }
+    case 'menu': {
+      const { inner, outer } = modifiers(node, site)
+      const { names, parameter, body } = node.actions
+      const chosen = binding(site, [parameter])
+      const name = local(parameter, chosen)
+      out.line('SwiftUI.Menu {')
+      out.indent(() =>
+        out.block(`ForEach(${expression(names, site)}, id: \\.self) { ${name} in`, () => {
+          out.line(`Button(${name}) {`)
+          out.indent(() => statements(body, out, chosen))
+          out.line('}')
+        }),
+      )
+      out.block('} label: {', () => out.line(text(node.label, site)))
+      modified([...inner, ...outer], false)
+      break
+    }
+    case 'web':
+    case 'video': {
+      const { inner, outer } = modifiers(node, site)
+      const view = node.kind === 'web' ? 'MvWebView' : 'MvVideo'
+      out.line(`${view}(source: ${expression(node.source, site)})`)
+      modified([...inner, ...outer], true)
+      break
+    }
+    case 'map': {
+      const { inner, outer } = modifiers(node, site)
+      const number = (value: ir.Expression) => `Double(${expression(value, site)})`
+      const zoom = node.zoom ? number(node.zoom) : '14'
+      const title = node.title ? expression(node.title, site) : 'nil'
+      out.line(
+        `MvMapView(latitude: ${number(node.latitude)}, longitude: ${number(node.longitude)}, zoom: ${zoom}, title: ${title})`,
       )
       modified([...inner, ...outer], true)
       break
@@ -185,18 +231,28 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         const align = { start: 'top', center: 'center', end: 'bottom' }[node.scrollAlign ?? 'start']
         out.block(
           `MvAnchoredList(items: ${data}, id: \\.${path}, initialEnd: ${node.initialAnchor === 'end'}, followEnd: ${!!node.followEnd}, target: ${target}, alignment: .${align}, trigger: ${node.scrollTrigger ? `Double(${expression(node.scrollTrigger, site)})` : '0'}) { ${args} in`,
-          () =>
-            row(
-              rows.items,
-              rows.children,
-              out,
-              binding({ ...site, within: 'vertical' }, [rows.item, rows.index]),
-            ),
+          () => {
+            const inside = binding({ ...site, within: 'vertical' }, [rows.item, rows.index])
+            reaching(node, out, inside, () => row(rows.items, rows.children, out, inside))
+          },
         )
         modified([...inner, ...outer], false)
         break
       }
-      out.block('SwiftUI.List {', () => view(node.rows, out, { ...site, within: 'vertical' }))
+      out.block('SwiftUI.List {', () => {
+        const rows = node.rows
+        const inside = { ...site, within: 'vertical' as const }
+        if (node.endReached) {
+          const each = binding(inside, [rows.item, rows.index])
+          out.block(repetition(rows, inside), () =>
+            reaching(node, out, each, () => row(rows.items, rows.children, out, each)),
+          )
+        } else view(rows, out, inside)
+        if (node.reorder)
+          out.line(
+            `.onMove { ${expression(node.reorder, site)}.move(fromOffsets: $0, toOffset: $1) }`,
+          )
+      })
       // Automatic buttons inside one SwiftUI row share the row-wide tap target.
       modified(['.buttonStyle(.borderless)', ...inner, ...outer], false)
       break
@@ -354,12 +410,16 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
     case 'slot': {
       const name = slotMember(node.name)
       const kept = owned(name, site)
+      const declared = site.components
+        .get(site.component ?? '')
+        ?.slots?.find((slot) => slot.name === node.name)
+      const values = slotArguments(node, declared, (value) => expression(value, site))
       if (node.fallback.length === 0) {
-        out.line(kept)
+        out.line(kept + values)
         break
       }
       out.line(`if let ${name}${kept === name ? '' : ` = ${kept}`} {`)
-      out.indent(() => out.line(name))
+      out.indent(() => out.line(name + values))
       out.line('} else {')
       out.indent(() => views(node.fallback))
       out.line('}')
@@ -385,7 +445,57 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         row(node.items, node.children, out, binding(site, [node.item, node.index])),
       )
       break
+    case 'listItem':
+      listItem(node, out, site, () => view(node.content, out, site))
+      break
   }
+}
+
+/** The row of a list, with what swiping it and holding it does. */
+function listItem(node: ir.ListItem, out: Writer, site: Site, content: () => void): void {
+  out.block('Group {', content)
+  if (node.delete) {
+    out.block('.swipeActions(edge: .trailing, allowsFullSwipe: true) {', () => {
+      out.line('Button(role: .destructive) {')
+      out.indent(() => statements(node.delete!, out, site))
+      out.line('} label: {')
+      out.indent(() => out.line('Label("Delete", systemImage: "trash")'))
+      out.line('}')
+    })
+  }
+  if (node.actions) {
+    const { names, parameter, body } = node.actions
+    const chosen = binding(site, [parameter])
+    const name = local(parameter, chosen)
+    out.block('.contextMenu {', () =>
+      out.block(`ForEach(${expression(names, site)}, id: \\.self) { ${name} in`, () => {
+        out.line(`Button(${name}) {`)
+        out.indent(() => statements(body, out, chosen))
+        out.line('}')
+      }),
+    )
+  }
+}
+
+/**
+ * The views of a row, and when the list loads more as its end comes into view, what does it
+ * when the row shown is the last.
+ */
+function reaching(list: ir.NativeList, out: Writer, site: Site, views: () => void): void {
+  if (!list.endReached) return views()
+  const rows = list.rows
+  const key = identityOf(rows, site)
+  const items = expression(rows.items, site)
+  const last =
+    key === undefined && rows.index !== undefined
+      ? `${local(rows.index, site)} == ${items}.count - 1`
+      : `${items}.last?.${key ?? 'self'} == ${local(rows.item, site)}.${key ?? 'self'}`
+  out.block('Group {', views)
+  out.block('.onAppear {', () => {
+    out.line(`if ${last} {`)
+    out.indent(() => statements(list.endReached!, out, site))
+    out.line('}')
+  })
 }
 
 const TRANSITIONS: Record<ir.Transition, string> = {
@@ -421,6 +531,8 @@ function animated(node: ir.When, out: Writer, site: Site, barVisibility?: string
  */
 function row(items: ir.Expression, children: ir.View[], out: Writer, site: Site): void {
   const [only, ...others] = children
+  if (only?.kind === 'listItem' && others.length === 0)
+    return listItem(only, out, site, () => row(items, [only.content], out, site))
   const isOwn = only?.kind === 'instance' && others.length === 0
   const views = () => children.forEach((child) => view(child, out, site))
   if (isOwn || items.type.kind !== 'array' || items.type.element.kind !== 'object') return views()
@@ -684,8 +796,15 @@ function instance(node: ir.Instance, out: Writer, site: Site, pushed: boolean): 
   const order = (slot: string) =>
     slot === ir.DEFAULT_SLOT ? -1 : (shown.slots ?? []).findIndex(({ name }) => name === slot)
   const given = (node.slots ?? []).toSorted((one, other) => order(one.slot) - order(other.slot))
+  const declared = (filled: ir.SlotContent) => shown.slots?.find(({ name }) => name === filled.slot)
+  const opening = (filled: ir.SlotContent) =>
+    slotOpening(declared(filled), filled, (name) => local(name, site))
   const content = (filled: ir.SlotContent) => () => {
-    const inside = { ...site, within: slotHolder(shown.name, filled.slot, site) }
+    const locals = (filled.values ?? []).map(({ local }) => local)
+    const inside = {
+      ...binding(site, locals),
+      within: slotHolder(shown.name, filled.slot, site),
+    }
     for (const child of filled.children) view(child, out, inside)
   }
   const [first] = given
@@ -693,7 +812,11 @@ function instance(node: ir.Instance, out: Writer, site: Site, pushed: boolean): 
   const labeled = trailing.length > 0 ? [] : given
   const closures = (call: string) => {
     trailing.forEach((filled, position) => {
-      out.line(position === 0 ? `${call} {` : `} ${slotMember(filled.slot)}: {`)
+      out.line(
+        position === 0
+          ? `${call} ${opening(filled)}`
+          : `} ${slotMember(filled.slot)}: ${opening(filled)}`,
+      )
       out.indent(content(filled))
     })
     out.line(trailing.length > 0 ? '}' : call)
@@ -716,7 +839,7 @@ function instance(node: ir.Instance, out: Writer, site: Site, pushed: boolean): 
       out.line(position === count - 1 ? '}' : '},')
     })
     labeled.forEach((filled, position) => {
-      out.line(`${slotMember(filled.slot)}: {`)
+      out.line(`${slotMember(filled.slot)}: ${opening(filled)}`)
       out.indent(content(filled))
       out.line(handlers.length + position === count - 1 ? '}' : '},')
     })

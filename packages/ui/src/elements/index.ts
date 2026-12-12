@@ -1,7 +1,16 @@
 import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import type { Given, Node } from '../element.js'
 import type { Sheet } from '../style/sheet.js'
-import { datePicker, nativeList, picker } from './collections.js'
+import {
+  datePicker,
+  mapView,
+  media,
+  menu,
+  misplacedListItem,
+  nativeList,
+  picker,
+  slider,
+} from './collections.js'
 import { button, pressable } from './button.js'
 import { tabs } from './tabs.js'
 import { frame } from './frame.js'
@@ -27,6 +36,7 @@ const definitions = new Map<string, Definition>([
   ['Screen', page],
   ['Scroll', scrollView],
   ['List', nativeList],
+  ['ListItem', misplacedListItem],
   ['Form', form],
   ['Progress', progress],
   ['Picker', picker],
@@ -44,6 +54,12 @@ const definitions = new Map<string, Definition>([
   ['Icon', image],
   ['Image', picture],
   ['DatePicker', datePicker],
+  ['TimePicker', datePicker],
+  ['Slider', slider],
+  ['Menu', menu],
+  ['WebView', (el) => media(el, 'web')],
+  ['Video', (el) => media(el, 'video')],
+  ['Map', mapView],
   ['TextArea', textField],
   ['Button', button],
   ['Pressable', pressable],
@@ -95,7 +111,12 @@ export function resolveView(
     }
     const given = (node.slots ?? []).map((content) => ({
       content,
-      filled: { slot: content.slot, children: [] as ir.View[], span: content.span },
+      filled: {
+        slot: content.slot,
+        ...(content.values && { values: content.values }),
+        children: [] as ir.View[],
+        span: content.span,
+      },
     }))
     const shown: ir.Instance = given.length
       ? { ...node.shown, slots: given.map(({ filled }) => filled) }

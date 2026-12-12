@@ -11,7 +11,7 @@ import { ComponentBindings } from './bindings.js'
 import { lowerScript, type Script } from './script.js'
 import { TemplateScope } from './scope.js'
 import type { Source } from './source.js'
-import { lowerTemplate, slotsOf, type Imported } from './template.js'
+import { lowerTemplate, slotParameters, slotsOf, type Imported } from './template.js'
 
 export interface VueComponent extends Script {
   slots: ir.SlotDeclaration[]
@@ -64,5 +64,11 @@ export function lowerSource(
     context,
   )
   const root = lowerTemplate(source, scope, context, imported)
-  return root && { ...script, slots: slotsOf(source.template), root }
+  return (
+    root && {
+      ...script,
+      slots: slotParameters(slotsOf(source.template), root, diagnostics),
+      root,
+    }
+  )
 }

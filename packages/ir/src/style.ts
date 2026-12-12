@@ -1,3 +1,5 @@
+import type { Expression } from './expression.js'
+
 /**
  * How a view is sized, placed and drawn. Lengths are in points.
  *
@@ -30,6 +32,50 @@ export interface Style {
   color?: Color
   fontSize?: number
   fontWeight?: FontWeight
+  /** What it changes to while a condition holds, each case over the ones before it. */
+  when?: StyleCase[]
+}
+
+/** What of a style changes as the app runs. */
+export type Changing = Pick<Style, StyleField>
+
+export type StyleField = (typeof CHANGING)[number]
+
+export const CHANGING = [
+  'background',
+  'color',
+  'opacity',
+  'fontSize',
+  'fontWeight',
+  'cornerRadius',
+  'padding',
+  'margin',
+] as const satisfies (keyof Style)[]
+
+export interface StyleCase {
+  condition: Expression
+  style: Changing
+}
+
+/** A style's value with the cases that change it, the last of them over the others. */
+export function changes<K extends StyleField>(
+  style: Style,
+  field: K,
+): { value: Style[K]; cases: { condition: Expression; value: NonNullable<Style[K]> }[] } {
+  const cases = (style.when ?? []).flatMap(({ condition, style: changed }) => {
+    const value = changed[field]
+    return value === undefined ? [] : [{ condition, value: value as NonNullable<Style[K]> }]
+  })
+  return { value: style[field], cases }
+}
+
+/** Whether something is drawn behind a view, always or while a condition holds. */
+export function paintsBehind(style: Style): boolean {
+  return (
+    style.background !== undefined ||
+    style.glass !== undefined ||
+    (style.when ?? []).some((c) => c.style.background !== undefined)
+  )
 }
 
 export type Extent = number | 'fill'

@@ -20,6 +20,8 @@ import {
   BACKGROUND_MODULE,
   isOnBackground,
   lowerBackground,
+  lowerMounted,
+  onlyStopsTimers,
   I18N_MODULE,
   STORAGE_MODULE,
   isOnLink,
@@ -108,6 +110,7 @@ export function lowerScript(
   const functions: PendingFunction[] = []
   const watchers: { call: ts.CallExpression; scope?: Scope }[] = []
   const effects: { call: ts.CallExpression; scope?: Scope }[] = []
+  const mounted: { call: ts.CallExpression; scope?: Scope }[] = []
   /** The call of a composable whose declarations are being read. */
   let scope: Scope | undefined
   let link: { call: ts.CallExpression; scope: Scope | undefined } | undefined
@@ -178,10 +181,11 @@ export function lowerScript(
       )
     }
     const isAsync = isAsyncFunction(node)
-    const parameters = node.parameters.map((parameter): ir.Parameter => {
+    const parameters = node.parameters.map((parameter, position): ir.Parameter => {
       const written = parameter.name
+      const isLast = position === node.parameters.length - 1
       const isPlain =
-        !parameter.initializer && !parameter.questionToken && !parameter.dotDotDotToken
+        !parameter.initializer && !parameter.questionToken && (!parameter.dotDotDotToken || isLast)
       if (!ts.isIdentifier(written) || !isPlain) {
         throw refuse(
           context,
@@ -602,6 +606,19 @@ export function lowerScript(
     }
     if (readsSlots(call)) throw refuse(context, statement, 'unsupported-slot', SLOTS)
     const called = ts.isCallExpression(call) ? importedFromVue(call.expression, checker) : undefined
+    if (ts.isCallExpression(call) && called === 'onMounted') {
+      mounted.push({ call, scope })
+      return
+    }
+    if (ts.isCallExpression(call) && (called === 'onUnmounted' || called === 'onBeforeUnmount')) {
+      if (call.arguments.length === 1 && onlyStopsTimers(call.arguments[0], context)) return
+      throw refuse(
+        context,
+        statement,
+        'unsupported-lifecycle',
+        `${called} stops timers, which stop by themselves when the component leaves the screen: anything else it does is not supported yet`,
+      )
+    }
     const calls = called === 'watch' ? watchers : called === 'watchEffect' ? effects : undefined
     if (!calls || !ts.isCallExpression(call)) {
       throw refuse(context, statement, 'unsupported-declaration', TOP_LEVEL)
@@ -743,6 +760,12 @@ export function lowerScript(
     }
   }
 
+  const onMount = mounted.flatMap(
+    ({ call, scope }, index) =>
+      recover(context.diagnostics, () => [
+        inScope(scope, () => lowerMounted(call, index, context)),
+      ]) ?? [],
+  )
   const refreshed =
     background &&
     recover(context.diagnostics, () =>
@@ -777,14 +800,18 @@ export function lowerScript(
     functions: [
       ...functions.map((pending) => inScope(pending.scope, () => declared(pending))),
       ...(refreshed ? [refreshed.declaration] : []),
+      ...onMount.flatMap(({ declaration }) => (declaration ? [declaration] : [])),
     ],
     ...(refreshed && { background: { minutes: refreshed.minutes } }),
-    watchers: watchers.flatMap(
-      ({ call, scope }) =>
-        recover(context.diagnostics, () => [
-          inScope(scope, () => lowerWatcher(call, bindings, context)),
-        ]) ?? [],
-    ),
+    watchers: [
+      ...watchers.flatMap(
+        ({ call, scope }) =>
+          recover(context.diagnostics, () => [
+            inScope(scope, () => lowerWatcher(call, bindings, context)),
+          ]) ?? [],
+      ),
+      ...onMount.map(({ watcher }) => watcher),
+    ],
     effects: effects.flatMap(
       ({ call, scope }) =>
         recover(context.diagnostics, () => [

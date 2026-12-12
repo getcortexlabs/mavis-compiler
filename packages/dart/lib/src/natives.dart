@@ -39,6 +39,13 @@ class NativeTable {
 
   List<Json> lower(Map<String, ClassDeclaration> classes) {
     final photo = {'kind': 'optional', 'of': string};
+    final location = {
+      'kind': 'optional',
+      'of': {
+        'kind': 'array',
+        'element': {'kind': 'double'},
+      },
+    };
     final natives = <Json>[
       for (final MapEntry(key: name, value: span) in builtIns.entries)
         {
@@ -84,16 +91,34 @@ class NativeTable {
               {'name': 'iosClientId', 'type': string},
               {'name': 'webClientId', 'type': string},
             ],
+            'openUrl' => [
+              {'name': 'url', 'type': string},
+            ],
+            'share' || 'copyToClipboard' => [
+              {'name': 'text', 'type': string},
+            ],
+            'haptic' => [
+              {'name': 'kind', 'type': string},
+            ],
+            'confirmWithBiometrics' || 'currentLocation' => [
+              {'name': 'reason', 'type': string},
+            ],
+            'showToast' => [
+              {'name': 'message', 'type': string},
+            ],
             _ => <Json>[],
           },
-          if (name != 'cancelNotification' && name != 'reportError')
+          if (!voidBuiltIns.contains(name))
             'result': switch (name) {
               'windowWidth' => {'kind': 'double'},
               'requestPermission' ||
               'scheduleNotification' ||
               'purchase' ||
               'isPurchased' ||
-              'restorePurchases' => boolean,
+              'restorePurchases' ||
+              'openUrl' ||
+              'confirmWithBiometrics' => boolean,
+              'currentLocation' => location,
               _ => photo,
             },
           'span': span,
@@ -412,7 +437,31 @@ bool isBuiltIn(Expression n) =>
       'restorePurchases',
       'windowWidth',
       'requestPushToken',
+      ...deviceBuiltIns,
     }.contains(n.methodName.name);
+
+/// The built-ins that reach the device: its links, clipboard, haptics,
+/// biometrics, place and toasts.
+const deviceBuiltIns = {
+  'openUrl',
+  'share',
+  'copyToClipboard',
+  'readClipboard',
+  'haptic',
+  'confirmWithBiometrics',
+  'currentLocation',
+  'showToast',
+};
+
+/// The built-ins that give nothing back.
+const voidBuiltIns = {
+  'cancelNotification',
+  'reportError',
+  'share',
+  'copyToClipboard',
+  'haptic',
+  'showToast',
+};
 
 /// What a push token asks of Android: Firebase Cloud Messaging, and showing
 /// notifications from Android 13.
@@ -432,7 +481,54 @@ void askedPush(Unit unit, MethodInvocation n, NativeTable natives) {
 }
 
 /// The built-ins that give their result at once, and are not awaited.
-const settledBuiltIns = {'cancelNotification', 'reportError', 'windowWidth'};
+const settledBuiltIns = {
+  'cancelNotification',
+  'reportError',
+  'windowWidth',
+  'share',
+  'copyToClipboard',
+  'haptic',
+  'showToast',
+};
+
+/// What a built-in that asks the person for something asks, with an example
+/// of the reason it gives.
+const askingBuiltIns = {
+  'confirmWithBiometrics': (
+    'biometrics',
+    "confirmWithBiometrics('Shows your balance')",
+  ),
+  'currentLocation': (
+    'location',
+    "currentLocation('Finds the stores near you')",
+  ),
+};
+
+/// The permission a built-in asks for, kept with the reason it gives.
+void askedReason(Unit unit, MethodInvocation n, NativeTable natives) {
+  final name = n.methodName.name;
+  final asked = askingBuiltIns[name];
+  if (asked == null) return;
+  final arguments = n.argumentList.arguments;
+  final reason = arguments.isEmpty ? null : arguments.first;
+  if (reason is! SimpleStringLiteral || reason.value.trim().isEmpty)
+    unit.refuse(
+      n,
+      'Give $name the reason iOS shows when it asks, as a literal: ${asked.$2}.',
+      'invalid-requirement',
+    );
+  natives.asked.add({
+    'permissions': [
+      {'name': asked.$1, 'reason': reason.value.trim()},
+    ],
+    'swiftPackages': <Json>[],
+    'dependencies': {'android': <String>[], 'desktop': <String>[]},
+    'repositories': <String>[],
+    'androidPermissions': <String>[],
+    'androidMetadata': <Json>[],
+    'span': unit.span(n),
+  });
+}
 
 /// What selling in the app asks of Android: Google Play Billing.
 void askedPurchases(Unit unit, MethodInvocation n, NativeTable natives) {

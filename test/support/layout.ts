@@ -57,6 +57,8 @@ export function layout(view: View): unknown {
       ]
     case 'slot':
       return [view.kind, view.name, view.fallback.map(layout)]
+    case 'listItem':
+      return [view.kind, layout(view.content)]
     case 'image':
       return [view.kind, view.source, view.style]
     case 'text':

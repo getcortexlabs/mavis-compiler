@@ -3,10 +3,12 @@ import { withBase } from 'vitepress'
 import { ref } from 'vue'
 import compiler from '../../../../packages/compiler/package.json'
 import { useMotion } from '../motion'
+import { useText } from './text'
 
 const npm = `https://www.npmjs.com/package/${compiler.name}`
 
 const root = ref<HTMLElement>()
+const text = useText()
 
 useMotion((motion) => {
   const all = <T extends HTMLElement>(selector: string) => [
@@ -54,26 +56,27 @@ useMotion((motion) => {
     <span class="hero-glow violet" aria-hidden="true"></span>
     <p class="hero-chip">
       <span class="chip-dot"></span>Experimental ·
-      <a :href="npm">npm packages</a>
+      <a :href="npm">{{ text.hero.packages }}</a>
     </p>
     <h1>
-      <span>Write it in Vue, React or Dart.</span>
-      <span class="hero-accent">SwiftUI and Compose.</span>
+      <span>{{ text.hero.write }}</span>
+      <span class="hero-accent">{{ text.hero.get }}</span>
     </h1>
-    <p class="hero-lede">
-      Build for iOS, macOS, Android and desktop from one component. Mavis Compiler turns state,
-      layouts and events into native Swift and Kotlin.
-    </p>
+    <p class="hero-lede">{{ text.hero.lede }}</p>
     <div class="hero-actions">
-      <a class="hero-button primary" :href="withBase('/guide/quick-start')">Quick start</a>
-      <a class="hero-button" :href="withBase('/guide/example')">The example app</a>
+      <a class="hero-button primary" :href="withBase(`${text.prefix}/guide/quick-start`)">{{
+        text.hero.start
+      }}</a>
+      <a class="hero-button" :href="withBase(`${text.prefix}/guide/example`)">{{
+        text.hero.example
+      }}</a>
     </div>
     <p class="hero-command">
       <span aria-hidden="true">$</span>
       <code>pnpm create @rafaelaugusto/mavis-compiler</code>
     </p>
     <details class="hero-options">
-      <summary>Vue for iOS and Android</summary>
+      <summary>{{ text.hero.options }}</summary>
       <pre><code>pnpm create @rafaelaugusto/mavis-compiler my-app --framework vue --platforms mobile,android --yes</code></pre>
     </details>
   </section>

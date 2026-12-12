@@ -6,6 +6,20 @@ interface Declared {
   type: ts.Type
 }
 
+/** An interface or an object type with type parameters, a model for each set of types given. */
+export interface GenericModel {
+  name: string
+  declaration: ts.Node
+  /** How the file that declares it is read. */
+  typing: { checker: ts.TypeChecker; models: Models; span: (node: ts.Node) => ir.Span }
+}
+
+/** A model made of a generic one for the types it was given, as `PageOfTask` of `Page<Task>`. */
+export interface InstanceModel {
+  model: ir.Model
+  diagnostics: ir.Diagnostic[]
+}
+
 /**
  * The models declared in one place: by a component, or by the files that components import
  * their types from, which are the ones they share. TypeScript's types are structural and a
@@ -15,6 +29,8 @@ interface Declared {
 export class Models {
   private readonly declared = new Map<ts.Node, Declared>()
   private readonly found = new Map<ts.Type, ir.Model | undefined>()
+  private readonly generics = new Map<ts.Node, GenericModel>()
+  private readonly instances = new Map<string, InstanceModel>()
 
   constructor(
     private readonly checker: ts.TypeChecker,
@@ -36,7 +52,37 @@ export class Models {
   }
 
   named(name: string): ir.Model | undefined {
-    return this.all.find((model) => model.name === name) ?? this.shared?.named(name)
+    return (
+      this.all.find((model) => model.name === name) ??
+      this.instances.get(name)?.model ??
+      this.shared?.named(name)
+    )
+  }
+
+  /** The models that every component knows, which hold the generic ones and what they make. */
+  get root(): Models {
+    return this.shared ?? this
+  }
+
+  declareGeneric(owner: ts.Node, generic: GenericModel): void {
+    this.generics.set(owner, generic)
+  }
+
+  generic(owner: ts.Node): GenericModel | undefined {
+    return this.generics.get(owner)
+  }
+
+  instance(name: string): ir.Model | undefined {
+    return this.instances.get(name)?.model
+  }
+
+  addInstance(instance: InstanceModel): void {
+    this.instances.set(instance.model.name, instance)
+  }
+
+  /** The models made of generic ones, for the types each was given. */
+  get instantiated(): InstanceModel[] {
+    return [...this.instances.values()]
   }
 
   /** A shared model is out of reach where one of these has its name, which is all a type says. */
@@ -54,17 +100,23 @@ export class Models {
     return name !== undefined && this.owns(name) ? name : undefined
   }
 
+  /**
+   * An interface that extends others has fields written in each of them, so the model is the one
+   * among their owners that takes the same values.
+   */
   private find(type: ts.Type): ir.Model | undefined {
     const properties = this.checker.getPropertiesOfType(type)
     const owners = new Set(properties.map((property) => property.declarations?.[0]?.parent))
-    const [owner] = owners
-    const declared = owner && owners.size === 1 ? this.declared.get(owner) : undefined
-    if (!declared) return undefined
     const { checker } = this
-    const same =
-      type === declared.type ||
-      (checker.isTypeAssignableTo(type, declared.type) &&
-        checker.isTypeAssignableTo(declared.type, type))
-    return same ? declared.model : undefined
+    for (const owner of owners) {
+      const declared = owner && this.declared.get(owner)
+      if (!declared) continue
+      const same =
+        type === declared.type ||
+        (checker.isTypeAssignableTo(type, declared.type) &&
+          checker.isTypeAssignableTo(declared.type, type))
+      if (same) return declared.model
+    }
+    return undefined
   }
 }

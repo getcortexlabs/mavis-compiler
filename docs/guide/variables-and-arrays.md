@@ -207,6 +207,12 @@ The fallback is only worked out when nothing is found. A `find` without `??` giv
 
 `slice(start, end)` gives a new array with the elements from `start` up to `end`, as JavaScript does. A fraction is dropped, a position below zero counts from the end, `NaN` is 0, and what falls outside the array is left out. Without `end` it goes to the end, and without either it is a copy.
 
+Destructuring takes the rest of an array as `slice` does: `const [first = '', ...others] = titles` gives `others` the elements after the first.
+
+## Any number of values
+
+A function takes any number of values in its last parameter, as `function total(...prices: number[])`. A call gives them one by one, `total(1, 2, 3)`, or spreads an array on its own, `total(...prices)`.
+
 ## Sorting
 
 `toSorted` gives a new array in order, and `sort` puts the array itself in order. Each takes a function that compares two elements and returns a number:

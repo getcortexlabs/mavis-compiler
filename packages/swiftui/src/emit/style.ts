@@ -1,6 +1,7 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import { refuse, type Holder, type Site } from '../site.js'
 import { shownBy } from './branch.js'
+import { expression } from './expression.js'
 
 /** What is written after a view to size it, place it and draw it, one modifier to a line. */
 export interface Modifiers {
@@ -47,24 +48,38 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
   const filled = AXES.filter((axis) => fills(node, axis, site.within) && !fillsAlone(node, axis))
   const fixed = AXES.filter((axis) => typeof style[EXTENT[axis]] === 'number')
   const slots = AXES.filter((axis) => stands(node, axis, site.within) !== undefined)
+  const changes = (field: ir.StyleField) => ir.changes(style, field).cases.length > 0
+  const choose = chooser(style, site)
   const inner = [
     ...fitted(node, site),
-    ...text(node),
-    ...padding(style.padding),
+    ...text(node, site),
+    ...(changes('padding') ? [`.padding(${choose('padding', insets)})`] : padding(style.padding)),
     ...frame(
       fixed.map((axis) => `${EXTENT[axis]}: ${style[EXTENT[axis]]}`),
       only(inside, fixed),
     ),
     ...frame(filled.map(infinite), only(inside, filled)),
-    ...(style.background ? [`.background(${color(style.background)})`] : []),
+    ...(changes('background')
+      ? [`.background(${choose('background', (c) => (c ? qualified(color(c)) : 'Color.clear'))})`]
+      : style.background
+        ? [`.background(${color(style.background)})`]
+        : []),
     ...(style.glass ? [glass(style.glass)] : []),
-    ...(style.cornerRadius ? [`.clipShape(.rect(cornerRadius: ${style.cornerRadius}))`] : []),
+    ...(changes('cornerRadius')
+      ? [`.clipShape(.rect(cornerRadius: ${choose('cornerRadius', (r) => String(r ?? 0))}))`]
+      : style.cornerRadius
+        ? [`.clipShape(.rect(cornerRadius: ${style.cornerRadius}))`]
+        : []),
   ]
   const outer = [
     ...animations(node, site),
     ...(style.maxWidth === undefined ? [] : [`.modifier(MvMaxWidth(fraction: ${style.maxWidth}))`]),
-    ...(style.opacity === undefined ? [] : [`.opacity(${style.opacity})`]),
-    ...padding(style.margin),
+    ...(changes('opacity')
+      ? [`.opacity(${choose('opacity', (o) => String(o ?? 1))})`]
+      : style.opacity === undefined
+        ? []
+        : [`.opacity(${style.opacity})`]),
+    ...(changes('margin') ? [`.padding(${choose('margin', insets)})`] : padding(style.margin)),
     ...frame(slots.map(infinite), only(style, slots)),
   ]
   return { inner, outer }
@@ -77,7 +92,7 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
 function fills(node: ir.Boxed, axis: ir.Axis, within: Holder | undefined): boolean {
   if (node.style[EXTENT[axis]] !== 'fill') return false
   const holds = node.kind === 'stack' || node.kind === 'layers' || node.kind === 'scroll'
-  const shows = holds || node.style.background !== undefined || node.style.glass !== undefined
+  const shows = holds || ir.paintsBehind(node.style)
   return shows || within !== 'horizontal' || axis !== 'vertical'
 }
 
@@ -116,6 +131,8 @@ function placed(node: ir.View, site: Site): [ir.Boxed, Holder | undefined][] {
       return all([...node.then, ...node.else])
     case 'each':
       return all(node.children)
+    case 'listItem':
+      return all([node.content])
     case 'tabs':
       return all(node.items.map((t) => t.content))
     case 'navigation':
@@ -234,7 +251,36 @@ function glass({ variant, tint, isInteractive, cornerRadius }: ir.Glass): string
   return `.glass(${given.join(', ')})`
 }
 
-function text(node: ir.Boxed): string[] {
+/**
+ * A value that the cases of a style change, as a choice that SwiftUI makes as the app runs: the
+ * last case that holds, or else what the style is without them.
+ */
+function chooser(style: ir.Style, site: Site) {
+  return <K extends ir.StyleField>(
+    field: K,
+    write: (value: NonNullable<ir.Style[K]> | undefined) => string,
+  ): string => {
+    const { value, cases } = ir.changes(style, field)
+    return cases.reduce(
+      (otherwise, { condition, value }) =>
+        `(${expression(condition, site)} ? ${write(value)} : ${otherwise})`,
+      write(value ?? undefined),
+    )
+  }
+}
+
+/** A color where Swift has no type to infer it from, as in a choice. */
+function qualified(written: string): string {
+  return written.startsWith('.') ? `Color${written}` : written
+}
+
+function insets(edges: ir.Edges | undefined): string {
+  if (!edges) return 'EdgeInsets()'
+  const { top, leading, bottom, trailing } = edges
+  return `EdgeInsets(top: ${top}, leading: ${leading}, bottom: ${bottom}, trailing: ${trailing})`
+}
+
+function text(node: ir.Boxed, site: Site): string[] {
   if (node.kind === 'image') {
     const ink = node.tint ? color(node.tint) : '.tint'
     return ['.resizable()', '.scaledToFit()', `.foregroundStyle(${ink})`]
@@ -242,12 +288,33 @@ function text(node: ir.Boxed): string[] {
   const { fontSize, fontWeight, color: ink } = node.style
   const weight = fontWeight && `.${WEIGHTS[fontWeight]}`
   const lines: string[] = []
-  if (fontSize !== undefined) {
+  const choose = chooser(node.style, site)
+  const changes = (field: ir.StyleField) => ir.changes(node.style, field).cases.length > 0
+  if (changes('fontSize') || changes('fontWeight')) {
+    const size = choose('fontSize', (points) =>
+      points === undefined ? 'nil' : `Font.system(size: ${points})`,
+    )
+    const weighs = choose('fontWeight', (weight) =>
+      weight === undefined ? 'nil' : `Font.Weight.${WEIGHTS[weight]}`,
+    )
+    if (size !== 'nil') lines.push(`.font(${size})`)
+    if (weighs !== 'nil') lines.push(`.fontWeight(${weighs})`)
+  } else if (fontSize !== undefined) {
     lines.push(`.font(.system(size: ${fontSize}${weight ? `, weight: ${weight}` : ''}))`)
   } else if (weight) {
     lines.push(`.fontWeight(${weight})`)
   }
-  if (ink) lines.push(`.foregroundStyle(${color(ink)})`)
+  if (changes('color')) {
+    const plain = ink !== undefined
+    const inked = choose('color', (shade) =>
+      shade === undefined
+        ? 'AnyShapeStyle(.foreground)'
+        : plain
+          ? qualified(color(shade))
+          : `AnyShapeStyle(${qualified(color(shade))})`,
+    )
+    lines.push(`.foregroundStyle(${inked})`)
+  } else if (ink) lines.push(`.foregroundStyle(${color(ink)})`)
   if (node.kind !== 'text') return lines
   if (!node.wraps) lines.push('.lineLimit(1)')
   else if (node.alignment !== 'start') {

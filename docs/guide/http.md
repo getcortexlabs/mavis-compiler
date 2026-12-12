@@ -99,6 +99,8 @@ function saveTitle(id: string, draft: Draft) {
 
 Calling the same source location twice in one component instance supersedes the earlier response. Separate call sites and component instances run independently. Superseding a write cannot undo work the server already accepted. The declarative `Request` remains convenient for automatic loads, reactive search and native pull to refresh. The Catalog uses it for browsing and calls `request()` from its create form. [Catalog sources](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/catalog)
 
+In an async function, `await fetchJson<T>(url, options)` gives the answer itself, and fails where it is awaited, as [async functions and errors](/guide/async-and-errors) describe. Dart writes it `await fetchJson<List<Book>>(url, method: 'POST', body: book)`, with its options as named arguments.
+
 ## Methods and responses
 
 | Method          | Starts when                                         | JSON body | Response binding |

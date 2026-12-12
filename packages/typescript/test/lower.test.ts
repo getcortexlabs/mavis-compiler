@@ -631,9 +631,9 @@ function run(place: Place) { origin = place }`
   })
 
   it('refuses what it cannot take for an object or one of its fields', () => {
-    expect(
-      refusals(`${POINT}let origin: Point = { x: 0, y: 0 }\nlet copy: Point = { ...origin }`),
-    ).toEqual(['3:21 unsupported-expression'])
+    expect(refusals(`${POINT}let copy: Point = { ...{ x: 0, y: 0 }, y: 1 }`)).toEqual([
+      '2:21 unsupported-expression',
+    ])
     expect(refusals('let loose = { x: 0 }')).toEqual(['1:5 unsupported-type'])
     expect(refusals(`${POINT}let origin: Point = { x: 0, y: 0 }\nlet size = origin.z`)).toEqual([
       '3:19 typescript',

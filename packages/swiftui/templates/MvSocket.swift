@@ -30,7 +30,7 @@ struct MvSocket: ViewModifier {
 
         func run(url: String, headers: [(String, String)]) async {
             var wait: Double = 1
-            while !Task.isCancelled {
+            while !_Concurrency.Task.isCancelled {
                 guard let address = URL(string: url), ["ws", "wss"].contains(address.scheme?.lowercased() ?? "") else {
                     latest?.error("\(url) is not a ws:// or wss:// URL")
                     return
@@ -60,7 +60,7 @@ struct MvSocket: ViewModifier {
                 }
                 session.invalidateAndCancel()
                 task = nil
-                if Task.isCancelled { return }
+                if _Concurrency.Task.isCancelled { return }
                 let wasOpen = opened
                 opened = false
                 if let failure, socket.closeCode == .invalid { latest?.error(failure.localizedDescription) }
@@ -68,7 +68,7 @@ struct MvSocket: ViewModifier {
                     wait = 1
                     latest?.close()
                 }
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                try? await _Concurrency.Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 wait = min(wait * 2, 30)
             }
         }
@@ -81,13 +81,13 @@ struct MvSocket: ViewModifier {
             }
             task.send(.string(text)) { failure in
                 guard let failure else { return }
-                Task { @MainActor in self.latest?.error(failure.localizedDescription) }
+                _Concurrency.Task { @MainActor in self.latest?.error(failure.localizedDescription) }
             }
         }
 
         nonisolated func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
                                     didOpenWithProtocol protocol: String?) {
-            Task { @MainActor in
+            _Concurrency.Task { @MainActor in
                 guard webSocketTask === self.task else { return }
                 self.opened = true
                 self.latest?.open()

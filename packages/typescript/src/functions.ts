@@ -249,10 +249,11 @@ export class SharedFunctions {
     if (!node.body || node.asteriskToken || node.typeParameters) {
       throw unsupported(name, 'Generators and generic functions are not supported yet')
     }
-    const parameters = node.parameters.map((parameter): ir.Parameter => {
+    const parameters = node.parameters.map((parameter, position): ir.Parameter => {
       const written = parameter.name
+      const isLast = position === node.parameters.length - 1
       const isPlain =
-        !parameter.initializer && !parameter.questionToken && !parameter.dotDotDotToken
+        !parameter.initializer && !parameter.questionToken && (!parameter.dotDotDotToken || isLast)
       if (!ts.isIdentifier(written) || !isPlain) {
         throw unsupported(parameter, 'A parameter is a name with a type, always given, for now')
       }

@@ -162,7 +162,8 @@ function component(
   }
   const stored = c.state.filter((s) => s.storageKey)
   const slots = ir.httpSlots(c)
-  const launches = c.functions.some((f) => f.async)
+  const timers = startsTimers(c)
+  const launches = c.functions.some((f) => f.async) || timers
   const awaitable = ctx.awaitable ?? new Set<string>()
   const launching =
     awaitable.size > 0 ||
@@ -199,7 +200,9 @@ function component(
     for (const run of early) run.early = false
   const given = [
     ...(slots.size || launches
-      ? [`${launches ? 'private val ' : ''}__mvScope: kotlinx.coroutines.CoroutineScope`]
+      ? [
+          `${timers ? 'val ' : launches ? 'private val ' : ''}__mvScope: kotlinx.coroutines.CoroutineScope`,
+        ]
       : []),
     ...(stored.length ? ['__mvStore: MvStore'] : []),
     ...params.map((p, i) => `private val __mvArg${i}: State<${p.type}>`),
@@ -407,6 +410,17 @@ function component(
   return out.toString()
 }
 
+/** Whether a component starts a timer, which runs in the scope of the component. */
+function startsTimers(c: ir.Component): boolean {
+  let found = false
+  ir.visit(c, {
+    statement(node) {
+      if (node.kind === 'startTimer') found = true
+    },
+  })
+  return found
+}
+
 type Capture = NonNullable<ir.Component['captures']>[number]
 
 /**
@@ -599,6 +613,7 @@ export const compose: ir.Backend = {
     let forms = false
     let hasDestinations = false
     let presentations = false
+    const media = new Set<'web' | 'video' | 'map'>()
     for (const c of module.components)
       ir.visitViews([c.view], {
         view(n) {
@@ -618,7 +633,14 @@ export const compose: ir.Backend = {
           if (n.kind === 'list' && (n.initialAnchor || n.followEnd || n.scrollTo))
             anchoredLists = true
           if (n.kind === 'tabs') tabs = true
-          if (n.kind === 'datePicker' || (n.kind === 'screen' && n.search)) advancedFields = true
+          if (
+            n.kind === 'datePicker' ||
+            n.kind === 'slider' ||
+            n.kind === 'menu' ||
+            (n.kind === 'screen' && n.search)
+          )
+            advancedFields = true
+          if (n.kind === 'web' || n.kind === 'video' || n.kind === 'map') media.add(n.kind)
           if (n.kind === 'picture') {
             pictures = true
             if (
@@ -679,7 +701,12 @@ export const compose: ir.Backend = {
         awaitable: awaitableFunctions(c),
       }
       const names = [...c.props, ...c.functions, ...c.computed, ...c.state, ...c.models]
-      if (names.some((n) => n.name.startsWith('__mv') && n.name !== ir.BACKGROUND))
+      if (
+        names.some(
+          (n) =>
+            n.name.startsWith('__mv') && n.name !== ir.BACKGROUND && !n.name.startsWith(ir.MOUNTED),
+        )
+      )
         reject(
           ctx,
           'reserved-name',
@@ -786,6 +813,13 @@ export const compose: ir.Backend = {
           )
           .join('')}`,
       })
+    if (ir.usesDevice(module.natives))
+      files.push({
+        path: 'platform/MavisDevice.kt',
+        contents: template(
+          platform === 'mobile' ? 'MavisDeviceAndroid.kt' : 'MavisDeviceDesktop.kt',
+        ).replace(/^package mavis\.generated$/m, `package ${base}.platform`),
+      })
     if (ir.asksForNotifications(module.natives))
       files.push({
         path: 'platform/MavisNotifications.kt',
@@ -881,6 +915,22 @@ export const compose: ir.Backend = {
       own('designsystem', 'Presentations.kt', controls + '\n' + sheet)
     }
     if (interactions) own('designsystem', 'Interaction.kt', template('MavisInteraction.kt'))
+    const mobile = platform === 'mobile'
+    if (!mobile && media.size) own('designsystem', 'Media.kt', template('MavisMediaDesktop.kt'))
+    if (mobile && media.has('web'))
+      own('designsystem', 'WebView.kt', template('MavisMediaAndroid.kt'))
+    if (mobile && media.has('video'))
+      own('designsystem', 'Video.kt', template('MavisVideoAndroid.kt'))
+    if (mobile && media.has('map')) {
+      own('designsystem', 'Map.kt', template('MavisMapAndroid.kt'))
+      if (app && !app.maps?.androidKey)
+        diagnostics.push({
+          code: 'missing-maps-key',
+          message:
+            'A Map on Android shows Google Maps, which needs a key: give it in mavis.json, as "maps": { "androidKey": "…" }',
+          span: module.components[0]!.span,
+        })
+    }
     if (anchoredLists) own('designsystem', 'AnchoredList.kt', template('MavisAnchoredList.kt'))
     if (forms) own('designsystem', 'Forms.kt', template('MavisForms.kt'))
     if (data) own('data', 'Json.kt', template('MavisJSON.kt'))
@@ -923,6 +973,9 @@ export const compose: ir.Backend = {
         'Log.kt',
         template(platform === 'mobile' ? 'MavisLogAndroid.kt' : 'MavisLogDesktop.kt'),
       )
+    if (helpers.delete('timers')) own('util', 'Timers.kt', template('MavisTimers.kt'))
+    if (helpers.delete('listItems'))
+      own('designsystem', 'ListItems.kt', template('MavisListItems.kt'))
     if (helpers.delete('i18n')) {
       own('util', 'I18n.kt', template('MavisI18n.kt'))
       own('util', 'Translations.kt', translationTable(`${base}.util`, translations, platform))
@@ -965,8 +1018,16 @@ export const compose: ir.Backend = {
               base,
               platform,
               [...resources.values()],
-              networkImages || storage.http,
-              needed,
+              networkImages || storage.http || media.size > 0,
+              app.maps?.androidKey && media.has('map')
+                ? {
+                    ...needed,
+                    androidMetadata: [
+                      ...needed.androidMetadata,
+                      { name: 'com.google.android.geo.API_KEY', value: app.maps.androidKey },
+                    ],
+                  }
+                : needed,
               translations && files.some(({ path }) => path === 'util/Translations.kt')
                 ? [...translations.languages.keys()]
                 : [],

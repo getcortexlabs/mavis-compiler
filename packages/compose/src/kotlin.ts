@@ -34,6 +34,8 @@ export type Helper =
   | 'dates'
   | 'log'
   | 'i18n'
+  | 'timers'
+  | 'listItems'
 
 export function reject(ctx: Context, code: string, message: string): void {
   ctx.diagnostics.push({ code, message, span: ctx.span })
@@ -599,6 +601,31 @@ export function statements(nodes: ir.Statement[], out: ir.Writer, ctx: Context, 
           out.indent(() => statements(always, out, here, label))
         }
         out.line('}')
+        break
+      case 'startTimer': {
+        ctx.helpers.add('timers')
+        ctx.helpers.add('log')
+        const delay =
+          node.delay.type.kind === 'integer' ? `${read(node.delay)}.toDouble()` : read(node.delay)
+        const start = `MvTimers.start(${ctx.owner}.__mvScope, ${delay}, ${node.repeats}) mvTimer@{`
+        const id = node.id
+        const fraction = id && ir.present(id.type).kind === 'double'
+        if (!id) out.line(start)
+        else if (id.kind === 'prop') out.line(assigned(id, start, here))
+        else out.line(`${read(id)} = ${start}`)
+        out.indent(() => statements(node.body, out, here, 'mvTimer'))
+        out.line(fraction ? '}.toDouble()' : '}')
+        break
+      }
+      case 'stopTimer':
+        ctx.helpers.add('timers')
+        out.line(`MvTimers.stop(${read(node.id)})`)
+        break
+      case 'sleep':
+        ctx.helpers.add('timers')
+        out.line(
+          `MvTimers.sleep(${node.delay.type.kind === 'integer' ? `${read(node.delay)}.toDouble()` : read(node.delay)})`,
+        )
         break
       case 'log':
         out.line(

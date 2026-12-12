@@ -2,7 +2,7 @@ import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
 import { recover } from '../refusal.js'
 import { refuse, type Typing } from './context.js'
-import { lowerType } from './type.js'
+import { lowerType, supportedType } from './type.js'
 
 export type TypeDeclaration = ts.InterfaceDeclaration | ts.TypeAliasDeclaration
 
@@ -37,16 +37,169 @@ export function declareModel(
 export function declareType(statement: TypeDeclaration, context: Typing): PendingModel | undefined {
   const unsupported = (message: string) =>
     refuse(context, statement.name, 'unsupported-type', message)
-  if (statement.typeParameters) throw unsupported('Generic types are not supported yet')
+  if (statement.typeParameters) {
+    if (context.models.root !== context.models) {
+      throw unsupported('A generic type is declared in a .ts file that components import, for now')
+    }
+    const owner = ts.isTypeAliasDeclaration(statement) ? statement.type : statement
+    if (ts.isTypeAliasDeclaration(statement) && !ts.isTypeLiteralNode(statement.type)) {
+      throw unsupported('A generic type is an interface or an object type, for now')
+    }
+    context.models.declareGeneric(owner, {
+      name: statement.name.text,
+      declaration: statement,
+      typing: context,
+    })
+    return undefined
+  }
   const type = context.checker.getTypeAtLocation(statement.name)
   if (ts.isTypeAliasDeclaration(statement)) {
     if (!ts.isTypeLiteralNode(statement.type)) return undefined
     return declareModel(statement.name.text, statement.type, type, statement, context)
   }
-  if (statement.heritageClauses) {
-    throw unsupported('An interface that extends another is not supported yet')
+  for (const base of statement.heritageClauses?.flatMap(({ types }) => types) ?? []) {
+    const symbol = context.checker.getSymbolAtLocation(base.expression)
+    const target =
+      symbol && symbol.flags & ts.SymbolFlags.Alias
+        ? context.checker.getAliasedSymbol(symbol)
+        : symbol
+    const [written] = target?.declarations ?? []
+    const isModel =
+      written &&
+      (ts.isInterfaceDeclaration(written) ||
+        (ts.isTypeAliasDeclaration(written) && ts.isTypeLiteralNode(written.type)))
+    if (base.typeArguments || !isModel) {
+      throw refuse(
+        context,
+        base,
+        'unsupported-type',
+        'An interface extends interfaces or object types of the app, written by name',
+      )
+    }
   }
   return declareModel(statement.name.text, statement, type, statement, context)
+}
+
+/**
+ * The model that a generic one makes for the types it is given, as `PageOfTask` for
+ * `Page<Task>`, read once for each set of types.
+ */
+export function instantiate(type: ts.Type, context: Typing): ir.Model | undefined {
+  const root = context.models.root
+  const { checker } = context
+  const owners = new Set(
+    checker.getPropertiesOfType(type).map((property) => property.declarations?.[0]?.parent),
+  )
+  for (const owner of owners) {
+    const generic = owner && root.generic(owner)
+    if (!generic) continue
+    const isReference =
+      type.flags & ts.TypeFlags.Object &&
+      (type as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference
+    const given =
+      type.aliasTypeArguments ??
+      (isReference ? checker.getTypeArguments(type as ts.TypeReference) : undefined) ??
+      inferred(generic.declaration, type, checker)
+    if (!given?.length) return undefined
+    const words = given.map((argument) => typeWord(supportedType(argument, context)))
+    if (words.some((word) => word === undefined)) return undefined
+    const name = `${generic.name}Of${words.join('And')}`
+    const known = root.instance(name)
+    if (known) return known
+    const model: ir.Model = { name, fields: [], span: generic.typing.span(generic.declaration) }
+    const diagnostics: ir.Diagnostic[] = []
+    root.addInstance({ model, diagnostics })
+    model.fields = readFields(
+      { model, type, declaration: generic.declaration },
+      generic.typing,
+      diagnostics,
+    )
+    return model
+  }
+  return undefined
+}
+
+/**
+ * The types a generic model was given, read from a type that a framework rewrote without them:
+ * each from a field the declaration writes as `T`, `T[]` or `T | undefined`.
+ */
+function inferred(
+  declaration: ts.Node,
+  type: ts.Type,
+  checker: ts.TypeChecker,
+): ts.Type[] | undefined {
+  const written = ts.isTypeAliasDeclaration(declaration)
+    ? declaration
+    : ts.isInterfaceDeclaration(declaration)
+      ? declaration
+      : undefined
+  if (!written?.typeParameters) return undefined
+  const members = ts.isInterfaceDeclaration(written)
+    ? written.members
+    : ts.isTypeLiteralNode(written.type)
+      ? written.type.members
+      : []
+  const found = written.typeParameters.map((parameter) => {
+    for (const member of members) {
+      if (!ts.isPropertySignature(member) || !member.type || !ts.isIdentifier(member.name)) continue
+      const place = placeOf(member.type, parameter.name.text)
+      const property = place && checker.getPropertyOfType(type, member.name.text)
+      if (!property) continue
+      const held = checker.getNonNullableType(checker.getTypeOfSymbol(property))
+      if (place === 'itself') return held
+      if (checker.isArrayType(held)) return checker.getTypeArguments(held as ts.TypeReference)[0]
+    }
+    return undefined
+  })
+  return found.every((each) => each !== undefined) ? (found as ts.Type[]) : undefined
+}
+
+/** Where a field written with a type parameter holds what it was given. */
+function placeOf(node: ts.TypeNode, name: string): 'itself' | 'element' | undefined {
+  if (ts.isParenthesizedTypeNode(node)) return placeOf(node.type, name)
+  if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+    return node.typeName.text === name && !node.typeArguments ? 'itself' : undefined
+  }
+  if (ts.isArrayTypeNode(node)) {
+    return placeOf(node.elementType, name) === 'itself' ? 'element' : undefined
+  }
+  if (ts.isUnionTypeNode(node)) {
+    const kept = node.types.filter(
+      (member) =>
+        member.kind !== ts.SyntaxKind.UndefinedKeyword &&
+        !(ts.isLiteralTypeNode(member) && member.literal.kind === ts.SyntaxKind.NullKeyword),
+    )
+    const [only] = kept
+    return only && kept.length === 1 ? placeOf(only, name) : undefined
+  }
+  return undefined
+}
+
+/** The word a type gives the name of a model made for it: `Task`, `String` or `TaskList`. */
+function typeWord(type: ir.Type | undefined): string | undefined {
+  switch (type?.kind) {
+    case 'string':
+      return 'String'
+    case 'double':
+    case 'integer':
+      return 'Number'
+    case 'boolean':
+      return 'Boolean'
+    case 'object':
+      return type.name
+    case 'array': {
+      const element = typeWord(type.element)
+      return element && `${element}List`
+    }
+    case 'optional':
+      return typeWord(type.of)
+    case 'map': {
+      const value = typeWord(type.value)
+      return value && `${value}Record`
+    }
+    default:
+      return undefined
+  }
 }
 
 export function readFields(

@@ -213,6 +213,13 @@ export function trace(body: ir.Statement[], component: ir.Component): Trace {
         case 'log':
           reads(node.message)
           break
+        case 'startTimer':
+        case 'sleep':
+          reads(node.delay)
+          break
+        case 'stopTimer':
+          reads(node.id)
+          break
         case 'send':
           reads(node.url)
           if (node.query) reads(node.query)

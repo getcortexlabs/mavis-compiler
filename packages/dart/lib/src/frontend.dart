@@ -3,6 +3,7 @@ import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/analysis/session.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/constant/value.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
@@ -10,6 +11,7 @@ import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/diagnostic/diagnostic.dart' show Severity;
 import 'package:path/path.dart' as p;
 
+part 'dates.dart';
 part 'expressions.dart';
 part 'natives.dart';
 part 'statements.dart';
@@ -111,6 +113,19 @@ Map<String, String> qualifiedNames(List<(String path, String name)> files) {
 }
 
 bool fromVocabulary(Element? e) => e?.library?.uri.toString() == vocabulary;
+
+/// The `DateTime` of `dart:core`, which is a date of the other frontends.
+bool isDate(DartType? t) =>
+    t is InterfaceType &&
+    t.element.name == 'DateTime' &&
+    t.element.library.isDartCore;
+const date = {'kind': 'date'};
+
+/// The `Timer` of `dart:async`, which is kept as the number that stops it.
+bool isTimer(DartType? t) =>
+    t is InterfaceType &&
+    t.element.name == 'Timer' &&
+    t.element.library.uri.toString() == 'dart:async';
 bool isComponent(ClassDeclaration c) =>
     fromVocabulary(c.extendsClause?.superclass.element) &&
     c.extendsClause!.superclass.name.lexeme == 'Component';
@@ -158,6 +173,8 @@ Json? plainType(
         'element': dartType(unit, classes, t.typeArguments.single, site),
       };
     final name = t.element.name;
+    if (isTimer(t)) return integer;
+    if (isDate(t)) return date;
     final declared = classes[name];
     if (declared != null && !isComponent(declared) && !isNativeView(declared))
       return {'kind': 'object', 'name': name};
@@ -353,6 +370,12 @@ class Lower {
 
   /// Whether the method being lowered is async, which is where natives are awaited.
   bool awaits = false;
+
+  /// Whether a `try` that catches is around the statements being lowered.
+  bool catching = false;
+
+  /// The errors that a `catch` names, which are read as their message.
+  final caught = <Element>{};
   Lower(this.unit, this.owner, this.classes, this.natives);
   Json span(AstNode node) => unit.span(node);
   Never fail(
@@ -437,7 +460,14 @@ class Lower {
               v,
               'Give every model field a required named constructor parameter.',
             );
+          final optional =
+              !parameter &&
+              v.initializer == null &&
+              !member.fields.isFinal &&
+              v.declaredFragment?.element.type.nullabilitySuffix ==
+                  NullabilitySuffix.question;
           if (isComponent(owner) &&
+              !optional &&
               (parameter ? !member.fields.isFinal : v.initializer == null))
             fail(
               v,
@@ -460,6 +490,16 @@ class Lower {
   }
 
   String eventName(String field, AstNode site) => eventOf(unit, field, site);
+
+  /// The fields that the constructor of a class takes, which are props.
+  Set<String> parameters(ClassDeclaration c) => {
+    for (final member in members(c))
+      if (member is ConstructorDeclaration)
+        for (final arg in member.parameters.parameters)
+          if ((arg is DefaultFormalParameter ? arg.parameter : arg)
+              is FieldFormalParameter)
+            arg.name!.lexeme,
+  };
 
   Json model() => {
     'name': className(owner),
@@ -524,6 +564,13 @@ class Lower {
               {'name': a.name ?? 'value$i', 'type': type(a.type, v)},
           ],
         });
+      } else if (init == null && !parameters(owner).contains(e.key)) {
+        final held = type(t, v);
+        state.add({
+          ...base,
+          'type': held,
+          'initial': {'kind': 'nothing', 'type': held},
+        });
       } else if (init == null) {
         props.add({...base, 'type': type(t, v)});
       } else {
@@ -552,7 +599,7 @@ class Lower {
         if (!constantInitial(initial))
           fail(
             init,
-            'Initialize state with literal values, lists, or model constructors.',
+            'Initialize state with literal values, lists, model constructors or a DateTime.',
           );
         state.add({
           ...base,
@@ -639,6 +686,13 @@ class Lower {
   bool constantInitial(Json e) => switch (e['kind']) {
     'literal' || 'nothing' => true,
     'negation' => constantInitial(e['operand']),
+    'makeDate' => switch (e['from']['kind']) {
+      'now' => true,
+      'time' => constantInitial(e['from']['time']),
+      _ => (e['from']['parts'] as List).every((v) => constantInitial(v)),
+    },
+    'arithmetic' => constantInitial(e['left']) && constantInitial(e['right']),
+    'convert' => constantInitial(e['value']),
     'array' => (e['elements'] as List).every((v) => constantInitial(v)),
     'object' => (e['fields'] as List).every((v) => constantInitial(v['value'])),
     _ => false,

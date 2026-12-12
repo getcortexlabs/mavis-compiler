@@ -151,7 +151,7 @@ describe('mavis.json', () => {
     )
     expect(config).toBeUndefined()
     expect(diagnostics.map(({ span, message }) => `${span.start.line}: ${message}`)).toEqual([
-      '11: name is not a setting of mavis.json: it takes identifier, version, build, icon, splash, ios, links, push, theme, translations, sentry',
+      '11: name is not a setting of mavis.json: it takes identifier, version, build, icon, splash, ios, links, push, theme, translations, sentry, maps',
       '2: version is one to three numbers with dots between them, as in "1.2.0"',
       '3: build is a whole number from 1, which grows with each upload',
       '4: The icon is a PNG of 1024 by 1024 pixels, and assets/small.png is 512 by 512',

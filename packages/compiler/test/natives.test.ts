@@ -456,7 +456,7 @@ async function scan() {
     const result = build(dir, 'Scan.vue', 'swiftui')
     expect(result.diagnostics).toEqual([])
     expect(file(result, 'Sources/Views/Scan.swift')).toContain(`    private func scan() {
-        Task {
+        _Concurrency.Task {
             busy = true
             await pause(seconds: 0.5)
             let found = await scanBarcode()
@@ -789,7 +789,7 @@ class Scan extends Component {
     expect(result.diagnostics).toEqual([])
     const view = file(result, 'Sources/Views/Scan.swift')
     expect(view).toContain(`    private func scan() {
-        Task {
+        _Concurrency.Task {
             let found = await scanBarcode()
             code = found
         }
@@ -872,7 +872,7 @@ async function ask() {
     const dir = project(ask())
     const result = build(dir, 'Ask.vue', 'swiftui')
     expect(result.diagnostics).toEqual([])
-    expect(file(result, 'Sources/Views/Ask.swift')).toContain(`        Task {
+    expect(file(result, 'Sources/Views/Ask.swift')).toContain(`        _Concurrency.Task {
             let camera = await requestPermission(permission: "camera")`)
     expect(file(result, 'Sources/Views/Ask.swift')).toContain(
       '_ = await requestPermission(permission: "location")',

@@ -12,6 +12,7 @@ import {
   mergeRequirements,
   asksForNotifications,
   notifies,
+  usesDevice,
   signsIn,
   reportsErrors,
   sells,
@@ -94,10 +95,19 @@ export const swiftui: Backend = {
     if (storage.models.size) native.add('MvJSONField')
     if (sources.some((source) => /\bMvMap\b/.test(source.contents))) native.add('MvMap')
     if (sources.some((source) => /\bMvDate\b/.test(source.contents))) native.add('MvDate')
+    if (sources.some((source) => /\bMvTimers\b/.test(source.contents))) {
+      native.add('MvTimers')
+      native.add('MvLog')
+    }
     if (sources.some((source) => /\bMvLog\b/.test(source.contents))) native.add('MvLog')
+    for (const control of ['MvTimePicker', 'MvWebView', 'MvVideo', 'MvMapView'])
+      if (sources.some((source) => new RegExp(`\\b${control}\\(`).test(source.contents)))
+        native.add(control)
+    if (sources.some((source) => /\bmvDoubles\(/.test(source.contents))) native.add('MvSlider')
     if (sources.some((source) => /\bColor\(light: /.test(source.contents))) native.add('MvColor')
     if (asksForPhotos(module.natives)) native.add('MvPhotos')
     if (asksForNotifications(module.natives)) native.add('MvNotifications')
+    if (usesDevice(module.natives)) native.add('MvDevice')
     if (signsIn(module.natives).size) native.add('MvSignIn')
     if (reportsErrors(module.natives)) native.add('MvSentry')
     if (sells(module.natives)) native.add('MvPurchases')
@@ -126,7 +136,7 @@ export const swiftui: Backend = {
           if (node.kind === 'list' && (node.initialAnchor || node.followEnd || node.scrollTo))
             native.add('MvAnchoredList')
           if (node.kind === 'picture') native.add('MvPicture')
-          if (node.kind === 'datePicker') native.add('MvCivilDatePicker')
+          if (node.kind === 'datePicker' && !node.time) native.add('MvCivilDatePicker')
           if (node.kind === 'input' && node.multiline && !node.minLines && !node.maxLines)
             native.add('MvTextArea')
         },

@@ -74,7 +74,7 @@ struct MvRequest: ViewModifier {
     final class Owner {
         private var key: Key?
         private var generation = 0
-        private var task: Task<Void, Never>?
+        private var task: _Concurrency.Task<Void, Never>?
 
         deinit { task?.cancel() }
 
@@ -92,7 +92,7 @@ struct MvRequest: ViewModifier {
         }
 
         @discardableResult
-        func run(_ request: Operation) -> Task<Void, Never>? {
+        func run(_ request: Operation) -> _Concurrency.Task<Void, Never>? {
             generation += 1
             task?.cancel()
             let issued = generation
@@ -109,10 +109,10 @@ struct MvRequest: ViewModifier {
             // Capture callbacks, not the modifier and its @State owner, for the lifetime of I/O.
             let receive = request.receive, success = request.success
             let fieldError = request.fieldError, failure = request.error
-            task = Task { [weak self] in
+            task = _Concurrency.Task { [weak self] in
                 do {
                     let (data, response) = try await URLSession.shared.data(for: message)
-                    guard self?.generation == issued, !Task.isCancelled else { return }
+                    guard self?.generation == issued, !_Concurrency.Task.isCancelled else { return }
                     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
                     guard (200..<300).contains(http.statusCode) else {
                         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -132,7 +132,7 @@ struct MvRequest: ViewModifier {
                     guard self?.generation == issued else { return }
                     success()
                 } catch {
-                    guard self?.generation == issued, !Task.isCancelled else { return }
+                    guard self?.generation == issued, !_Concurrency.Task.isCancelled else { return }
                     failure(error.localizedDescription)
                 }
             }

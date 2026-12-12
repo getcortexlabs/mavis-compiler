@@ -52,6 +52,12 @@ extension Expressions on Lower {
         }
         if (piece is InterpolationExpression) {
           final value = expr(piece.expression);
+          if (value['type']['kind'] == 'date')
+            fail(
+              piece,
+              'Write a date as text with formatDate(date) or date.toUtc().toIso8601String().',
+              'unsupported-date',
+            );
           if (!{'integer', 'string', 'boolean'}.contains(value['type']['kind']))
             fail(
               piece,
@@ -88,6 +94,8 @@ extension Expressions on Lower {
       flush();
       return {'kind': 'concat', 'parts': parts, 'type': ty};
     }
+    if (n is InstanceCreationExpression && isDate(n.staticType))
+      return makeDate(n);
     if (n is InstanceCreationExpression) {
       final name = n.constructorName.type.name.lexeme, c = classes[name];
       if (c == null ||
@@ -150,6 +158,17 @@ extension Expressions on Lower {
       };
       if (op == '+' && n.staticType!.isDartCoreString)
         return interpolation([a, b]);
+      if (a['type']['kind'] == 'date' || b['type']['kind'] == 'date') {
+        if (!{'==', '!='}.contains(op) ||
+            a['type']['kind'] != b['type']['kind'])
+          fail(
+            n,
+            'Compare dates with isBefore, isAfter or ==.',
+            'unsupported-date',
+          );
+        a = timeOf(a);
+        b = timeOf(b);
+      }
       if (a['type']['kind'] == 'array' || b['type']['kind'] == 'array')
         fail(n, 'List identity comparisons are unsupported.');
       if (a['type']['kind'] == 'integer' &&
@@ -166,8 +185,16 @@ extension Expressions on Lower {
         'type': t(),
       };
     }
+    if (n is AwaitExpression && fetchCall(n.expression) != null)
+      return fetching(fetchCall(n.expression)!, answered: true);
     if (n is AwaitExpression)
       return nativeCall(awaitedCall(n), awaited: true, value: true);
+    if (fetchCall(n) != null)
+      fail(
+        n,
+        'fetchJson finishes later: await it in an async method.',
+        'unsupported-expression',
+      );
     if (n is MethodInvocation &&
         (natives.function(n.methodName.element) != null || isBuiltIn(n)))
       return nativeCall(n, awaited: false, value: true);
@@ -242,10 +269,15 @@ extension Expressions on Lower {
 
   Json reference(SimpleIdentifier n) {
     final elem = identifierElement(n), name = n.name;
+    if (caught.contains(elem))
+      return {'kind': 'local', 'name': name, 'type': string};
     final kind = elem is LocalVariableElement || elem is FormalParameterElement
         ? 'local'
         : fields(owner).containsKey(name)
-        ? (fields(owner)[name]!.initializer == null ? 'prop' : 'state')
+        ? (fields(owner)[name]!.initializer == null &&
+                  parameters(owner).contains(name)
+              ? 'prop'
+              : 'state')
         : methods[name]?.isGetter == true
         ? 'computed'
         : fail(n, 'Unknown native value $name.');
@@ -286,6 +318,9 @@ extension Expressions on Lower {
     }
     if (ty == 'double' && s == 'isNaN')
       return {'kind': 'isNaN', 'operand': of, 'type': boolean};
+    if (ty == 'date') {
+      if (dateMember(of, s) case final part?) return part;
+    }
     return fail(name, 'Unsupported property $s.');
   }
 
@@ -326,6 +361,7 @@ extension Expressions on Lower {
         );
       natives.builtIns.putIfAbsent(name, () => span(n));
       if (name == 'takePhoto') askedCamera(unit, n, natives);
+      askedReason(unit, n, natives);
       if (name == 'requestPushToken') askedPush(unit, n, natives);
       if (name == 'scheduleNotification' || name == 'cancelNotification')
         askedNotifications(unit, n, natives);
@@ -361,7 +397,14 @@ extension Expressions on Lower {
         'purchase' ||
         'isPurchased' ||
         'authenticate' ||
-        'signInWithGoogle' => [
+        'signInWithGoogle' ||
+        'openUrl' ||
+        'share' ||
+        'copyToClipboard' ||
+        'haptic' ||
+        'confirmWithBiometrics' ||
+        'currentLocation' ||
+        'showToast' => [
           for (final argument in n.argumentList.arguments) expr(argument),
         ],
         _ => <Json>[],
@@ -374,7 +417,17 @@ extension Expressions on Lower {
               if (later) 'awaited': true,
               'arguments': arguments,
               'type': switch (name) {
-                'requestPermission' || 'scheduleNotification' => boolean,
+                'requestPermission' ||
+                'scheduleNotification' ||
+                'openUrl' ||
+                'confirmWithBiometrics' => boolean,
+                'currentLocation' => {
+                  'kind': 'optional',
+                  'of': {
+                    'kind': 'array',
+                    'element': {'kind': 'double'},
+                  },
+                },
                 _ => {'kind': 'optional', 'of': string},
               },
             }
@@ -478,6 +531,13 @@ extension Expressions on Lower {
     if (n.isCascaded || n.operator?.lexeme == '?.')
       fail(n, 'Null-aware and cascade calls are unsupported.');
     if (fromVocabulary(elem) && name == 't') return translation(n);
+    if (fromVocabulary(elem) && name == 'formatDate') return formatDate(n);
+    if (isoText(n) case final text?) return text;
+    if (name == 'toString' &&
+        args.isEmpty &&
+        target is SimpleIdentifier &&
+        caught.contains(identifierElement(target)))
+      return reference(target);
     if (fromVocabulary(elem)) {
       final a = expr(args.first);
       switch (name) {
@@ -543,6 +603,9 @@ extension Expressions on Lower {
       };
     if (target == null) fail(n, 'Unsupported function $name.');
     final of = expr(target), ty = of['type']['kind'];
+    if (ty == 'date') {
+      if (dateMethod(n, of) case final value?) return value;
+    }
     if (ty == 'string') {
       if (args.isEmpty && {'trim', 'toUpperCase', 'toLowerCase'}.contains(name))
         return {'kind': 'rewrite', 'method': name, 'of': of, 'type': string};

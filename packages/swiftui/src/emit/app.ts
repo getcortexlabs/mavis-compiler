@@ -23,7 +23,11 @@ export function packaged(
   const folder = isDesktop ? app.name : `${app.name}.swiftpm`
   const needed = whole.requirements ?? ir.mergeRequirements([], [], 'swift')
   const catalog = isDesktop ? [] : assetCatalog(app)
-  const started = { path: `App/${appName(app)}.swift`, contents: entry(app, root, whole) }
+  const toasts = sources.some(({ contents }) => /\bshowToast\(message:/.test(contents))
+  const started = {
+    path: `App/${appName(app)}.swift`,
+    contents: entry(app, root, whole, toasts),
+  }
   if (isXcodeProject(app, whole.platform)) {
     const entries = [
       ir.usageEntries(needed.permissions),
@@ -80,7 +84,7 @@ function appName(app: ir.App): string {
  * package, where there is no bundle to say that it is an app with a window and a place in the
  * Dock, so it says so itself.
  */
-function entry(app: ir.App, root: ir.Component, whole: Whole): string {
+function entry(app: ir.App, root: ir.Component, whole: Whole, toasts: boolean): string {
   const name = appName(app)
   const site = start(whole, root.span)
   if (root.props.some((prop) => !prop.default)) {
@@ -147,6 +151,7 @@ function entry(app: ir.App, root: ir.Component, whole: Whole): string {
       out.block(`${swiftUI('WindowGroup')} {`, () => {
         if (root.view.kind === 'screen') out.block('NavigationStack {', () => out.line(shown))
         else out.line(shown)
+        if (toasts) out.line('    .overlay(alignment: .bottom) { MvToastHost() }')
       })
       if (refresh) {
         out.block('.onChange(of: phase) { _, phase in', () =>

@@ -4,6 +4,7 @@ import {
   declareLocal,
   describeType,
   lowerBody,
+  lowerClasses,
   lowerCondition,
   lowerExpression,
   lowerPlace,
@@ -336,12 +337,13 @@ export function lowerTemplate(
         ? [
             {
               slot: ir.DEFAULT_SLOT,
+              ...(node.scope && { scope: node.scope }),
               body: node.children,
               span: { ...first.span, end: last.span.end },
             },
           ]
         : []
-    return [...between, ...(node.slots ?? [])].flatMap(({ slot, body, span }) => {
+    return [...between, ...(node.slots ?? [])].flatMap(({ slot, scope: taken, body, span }) => {
       const declared = shown.slots?.find(({ name }) => name === slot)
       if (!declared) {
         context.diagnostics.push({
@@ -363,18 +365,82 @@ export function lowerTemplate(
         })
         return []
       }
+      const values = taken ? slotValues(taken, span, declared, shown) : undefined
+      if (values === null) return []
+      const locals = (values ?? []).map(({ local }) => local)
+      repeated.push(...locals)
       const children = nodes(body)
-      return children.length > 0 ? [{ slot, children, span }] : []
+      repeated.length -= locals.length
+      if (children.length === 0) return []
+      return [{ slot, ...(values && { values }), children, span }]
     })
   }
 
+  /**
+   * The locals that `#row="{ item, index: position }"` gives the values a scoped slot hands, typed
+   * as the slot hands them. Null when they cannot be taken.
+   */
+  const slotValues = (
+    taken: Range,
+    span: ir.Span,
+    declared: ir.SlotDeclaration,
+    shown: Shown,
+  ): ir.SlotValue[] | null => {
+    const pattern = scope.slotValues(embedded(taken, span))
+    const handed = declared.parameters ?? []
+    if (!pattern || !ts.isObjectBindingPattern(pattern)) {
+      context.diagnostics.push({
+        code: 'unsupported-slot',
+        message: `Take the values of a slot by their names, as in #${declared.name}="{ ${handed[0]?.name ?? 'item'} }"`,
+        span,
+      })
+      return null
+    }
+    const values: ir.SlotValue[] = []
+    for (const element of pattern.elements) {
+      const named = element.propertyName ?? element.name
+      if (
+        element.dotDotDotToken ||
+        element.initializer ||
+        !ts.isIdentifier(element.name) ||
+        !ts.isIdentifier(named)
+      ) {
+        context.diagnostics.push({
+          code: 'unsupported-slot',
+          message: 'A value of a slot is taken by its name, or renamed as in { item: task }',
+          span: context.span(element),
+        })
+        return null
+      }
+      const parameter = handed.find(({ name }) => name === named.text)
+      if (!parameter) {
+        context.diagnostics.push({
+          code: 'unknown-slot',
+          message: `The ${declared.name} slot of ${shown.name} hands no ${named.text}`,
+          span: context.span(element),
+        })
+        return null
+      }
+      const local = declareLocal(context, element.name, parameter.type)
+      values.push({ name: parameter.name, local: local.name })
+    }
+    return values
+  }
+
   /** A `<slot>` of this component, which shows what it is given or else its fallback. */
-  const outlet = (node: TemplateSlot): Slot => ({
-    kind: 'slot',
-    name: node.name,
-    fallback: nodes(node.fallback),
-    span: node.span,
-  })
+  const outlet = (node: TemplateSlot): Slot => {
+    const handed = (node.values ?? []).map(({ name, written, span }) => ({
+      name,
+      value: lowerExpression(expression(written, span), context),
+    }))
+    return {
+      kind: 'slot',
+      name: node.name,
+      ...(handed.length > 0 && { arguments: handed }),
+      fallback: nodes(node.fallback),
+      span: node.span,
+    }
+  }
 
   /**
    * `<RouterView>`: a Navigation bound to the path of vue-router, which starts with the screen of
@@ -414,6 +480,13 @@ export function lowerTemplate(
         span,
       })
     }
+    if (node.scope) {
+      context.diagnostics.push({
+        code: 'unsupported-slot',
+        message: `v-slot takes what a slot of a component hands, and <${node.tag}> is no component`,
+        span: node.span,
+      })
+    }
     if (node.caption) {
       const caption = node.caption
       recover(context.diagnostics, () => {
@@ -433,8 +506,29 @@ export function lowerTemplate(
         if (prop.kind === 'static') {
           attributes.push({ name, value: ir.text(prop.value), span })
         } else if (prop.kind === 'bound') {
-          const value = lowerExpression(expression(prop.written, span), context)
-          attributes.push({ name, value, span })
+          const written = expression(prop.written, span)
+          if (name === 'class') {
+            attributes.push({ name, value: lowerClasses(written, context), span })
+          } else if (name === 'style' && ts.isObjectLiteralExpression(written)) {
+            for (const entry of written.properties) {
+              if (
+                !ts.isPropertyAssignment(entry) ||
+                !(ts.isIdentifier(entry.name) || ts.isStringLiteralLike(entry.name))
+              ) {
+                throw refuse(
+                  context,
+                  entry,
+                  'unsupported-style',
+                  'Name each style of the object, as in { color: done ? "gray" : "black" }',
+                )
+              }
+              const value = lowerExpression(entry.initializer, context)
+              attributes.push({ name: camelize(entry.name.text), value, span })
+            }
+          } else {
+            const value = lowerExpression(written, context)
+            attributes.push({ name, value, span })
+          }
         } else if (prop.kind === 'model') {
           model = { place: undefined, span }
           if (prop.name !== 'modelValue') {
@@ -610,6 +704,60 @@ function alwaysShows(node: TemplateNode): boolean {
 }
 
 /** The slots that a template shows, in the order they are first written. */
+/**
+ * The values each scoped slot hands, typed as its `<slot>`s hand them. Every `<slot>` of a name
+ * hands the same values, as what it is given takes them once.
+ */
+export function slotParameters(
+  slots: ir.SlotDeclaration[],
+  root: Node,
+  diagnostics: ir.Diagnostic[],
+): ir.SlotDeclaration[] {
+  const handed = new Map<string, ir.Parameter[]>()
+  const walk = (node: Node): void => {
+    switch (node.kind) {
+      case 'slot': {
+        const values = (node.arguments ?? []).map(({ name, value }) => ({ name, type: value.type }))
+        const first = handed.get(node.name)
+        if (!first) handed.set(node.name, values)
+        else if (
+          first.length !== values.length ||
+          first.some(
+            ({ name, type }) =>
+              !values.some((value) => value.name === name && ir.sameType(value.type, type)),
+          )
+        ) {
+          diagnostics.push({
+            code: 'unsupported-slot',
+            message: `Every ${node.name === ir.DEFAULT_SLOT ? '<slot>' : `<slot name="${node.name}">`} hands the same values, of the same types`,
+            span: node.span,
+          })
+        }
+        node.fallback.forEach(walk)
+        break
+      }
+      case 'element':
+        node.children.forEach(walk)
+        break
+      case 'instance':
+        for (const content of node.slots ?? []) content.children.forEach(walk)
+        break
+      case 'when':
+        node.then.forEach(walk)
+        node.else.forEach(walk)
+        break
+      case 'each':
+        node.children.forEach(walk)
+        break
+    }
+  }
+  walk(root)
+  return slots.map((slot) => {
+    const parameters = handed.get(slot.name)
+    return parameters?.length ? { ...slot, parameters } : slot
+  })
+}
+
 export function slotsOf(template: TemplateNode): ir.SlotDeclaration[] {
   const found: ir.SlotDeclaration[] = []
   const walk = (node: TemplateNode): void => {

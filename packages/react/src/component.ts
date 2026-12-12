@@ -8,6 +8,9 @@ import {
   getterResult,
   isTypeDeclaration,
   lowerBody,
+  lowerStatements,
+  onlyStopsTimers,
+  withoutUnreadTimers,
   lowerExpression,
   lowerType,
   readFields,
@@ -28,6 +31,7 @@ import {
   type PendingModel,
   type Signature,
   isAsyncFunction,
+  endsInChain,
   awaitedResult,
   namedFunction,
 } from '@rafaelaugusto/mavis-compiler-typescript'
@@ -364,8 +368,14 @@ export function lowerComponent(
     if (!f.body || f.typeParameters || f.asteriskToken)
       throw refuse(c, f, 'unsupported-function', 'Use a function with a body')
     const isAsync = isAsyncFunction(f)
-    const parameters = f.parameters.map((p) => {
-      if (!ts.isIdentifier(p.name) || p.dotDotDotToken || p.questionToken || p.initializer)
+    const parameters = f.parameters.map((p, position) => {
+      const isRest = p.dotDotDotToken && position === f.parameters.length - 1
+      if (
+        !ts.isIdentifier(p.name) ||
+        (p.dotDotDotToken && !isRest) ||
+        p.questionToken ||
+        p.initializer
+      )
         throw refuse(c, p, 'unsupported-function', 'A function takes named required parameters')
       return { name: p.name.text, type: lowerType(c.checker.getTypeAtLocation(p), p, c) }
     })
@@ -725,12 +735,13 @@ export function lowerComponent(
           'useEffect needs an explicit dependency array for native rendering',
         )
       const effectType = c.checker.getTypeAtLocation(run).getCallSignatures()[0]?.getReturnType()
-      if (effectType && !(effectType.flags & ts.TypeFlags.Void)) {
+      const cleanup = timerCleanup(run, deps, c)
+      if (effectType && !(effectType.flags & ts.TypeFlags.Void) && !cleanup) {
         throw refuse(
           c,
           run,
           'unsupported-effect-cleanup',
-          'A native effect can update state or a ref. Effect cleanup functions are not supported.',
+          'An effect cleans up by stopping its timers, in an effect that runs once: [] as its dependencies. Other cleanups are not supported yet.',
         )
       }
       const reads = dependencies(deps, c, bindings)
@@ -750,10 +761,28 @@ export function lowerComponent(
         isFunction(run) &&
         run.body &&
         !run.parameters.length &&
+        !run.asteriskToken &&
+        !cleanup &&
+        endsInChain(run)
+      ) {
+        const name = `${ir.MOUNTED}${out.functions.length}`
+        out.functions.push({
+          name,
+          async: true,
+          parameters: [],
+          result: undefined,
+          body: lowerBody(run.body, { ...c, result: undefined, async: true }),
+          span: c.span(run),
+        })
+        action = [{ kind: 'call', function: name, arguments: [], span: c.span(run) }]
+      } else if (
+        isFunction(run) &&
+        run.body &&
+        !run.parameters.length &&
         !has(run, ts.SyntaxKind.AsyncKeyword) &&
         !run.asteriskToken
       )
-        action = lowerBody(run.body, c)
+        action = cleanup ? withoutUnreadTimers(lowerStatements(cleanup, c)) : lowerBody(run.body, c)
       else
         throw refuse(
           c,
@@ -850,4 +879,22 @@ function makesRouter(name: ts.Identifier, checker: ts.TypeChecker): boolean {
   const made = declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
   const origin = made && ts.isCallExpression(made) ? imported(made.expression, checker) : undefined
   return !!origin && ROUTER_MODULES.has(origin.from) && /^create\w*Router$/.test(origin.name)
+}
+
+/**
+ * The statements of an effect that runs once and gives back a function that only stops timers:
+ * a timer stops when its component leaves the screen, so the cleanup has nothing more to do.
+ */
+function timerCleanup(
+  run: ts.Expression,
+  deps: ts.Expression,
+  c: Context,
+): readonly ts.Statement[] | undefined {
+  if (!ts.isArrayLiteralExpression(deps) || deps.elements.length > 0) return undefined
+  if (!(ts.isArrowFunction(run) || ts.isFunctionExpression(run)) || !ts.isBlock(run.body))
+    return undefined
+  const statements = run.body.statements
+  const last = statements.at(-1)
+  if (!last || !ts.isReturnStatement(last) || !onlyStopsTimers(last.expression, c)) return undefined
+  return statements.slice(0, -1)
 }

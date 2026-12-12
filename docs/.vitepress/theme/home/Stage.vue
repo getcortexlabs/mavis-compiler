@@ -3,10 +3,12 @@ import { withBase } from 'vitepress'
 import { ref } from 'vue'
 import { useMotion } from '../motion'
 import CodeCard from './CodeCard.vue'
+import { useText } from './text'
 import type { Part } from './excerpts'
 import Phone from './Phone.vue'
 
 const part = ref<Part>('bar')
+const text = useText()
 const stage = ref<HTMLElement>()
 const mavis = ref<HTMLElement>()
 const thread = ref<SVGPathElement>()
@@ -36,7 +38,7 @@ useMotion((motion) => {
 
 <template>
   <section ref="stage" class="stage" aria-labelledby="stage-title">
-    <h2 id="stage-title" class="sr-only">The example app and what it is written from</h2>
+    <h2 id="stage-title" class="sr-only">{{ text.stage.title }}</h2>
     <CodeCard v-model="part" />
     <svg class="stage-thread" viewBox="0 0 200 120" aria-hidden="true">
       <path ref="thread" d="M4 96 C 60 96 60 24 110 24 S 170 60 196 60" />
@@ -51,7 +53,7 @@ useMotion((motion) => {
         height="132"
       />
       <Phone @touch="part = $event" />
-      <p class="stage-hint">Open an expense, mark it paid, then go back.</p>
+      <p class="stage-hint">{{ text.stage.hint }}</p>
     </div>
   </section>
 </template>

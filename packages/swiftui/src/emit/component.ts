@@ -60,6 +60,7 @@ export function component(node: ir.Component, whole: Whole, pushed = false): str
       out.line()
     }
     for (const slot of slots) out.line(`@State private var ${slot} = MvRequest.Owner()`)
+    if (startsTimers(node)) out.line('@State private var __mvTimers = MvTimerBag()')
     for (const state of node.state) {
       const declared = at(site, state.span)
       const name = member(state.name, declared)
@@ -209,7 +210,9 @@ function declared(node: ir.FunctionDeclaration, out: Writer, site: Site): void {
     if (!node.async || later) return statements(node.body, out, inside)
     const fails = ir.mayFail(node.body)
     if (fails) site.needs.add('launch')
-    out.block(fails ? 'mvLaunch {' : 'Task {', () => statements(node.body, out, inside))
+    out.block(fails ? 'mvLaunch {' : '_Concurrency.Task {', () =>
+      statements(node.body, out, inside),
+    )
   })
 }
 
@@ -273,4 +276,15 @@ function body(
   }
   if (endsOpen(root)) out.indent(modifiers)
   else modifiers()
+}
+
+/** Whether a component starts a timer, which stops when the component leaves the screen. */
+function startsTimers(component: ir.Component): boolean {
+  let found = false
+  ir.visit(component, {
+    statement(node) {
+      if (node.kind === 'startTimer') found = true
+    },
+  })
+  return found
 }

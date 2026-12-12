@@ -202,6 +202,57 @@ export function cancelNotification(id: string): void {
   void id
 }
 
+/** Opens a link in the app that handles it, as the browser does a web address. Resolves whether it opened. */
+export function openUrl(url: string): Promise<boolean> {
+  void url
+  return Promise.resolve(false)
+}
+
+/** Offers a text to the apps and people the platform shares with. A computer puts it on the clipboard. */
+export function share(text: string): void {
+  void text
+}
+
+/** Puts a text on the clipboard. */
+export function copyToClipboard(text: string): void {
+  void text
+}
+
+/** The text on the clipboard, when there is one. */
+export function readClipboard(): Promise<string | null> {
+  return Promise.resolve(null)
+}
+
+/** A tap that is felt. A computer has nothing to feel it with. */
+export function haptic(
+  kind: 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error' | 'selection',
+): void {
+  void kind
+}
+
+/**
+ * Asks the person to show it is them, with Face ID, Touch ID, a fingerprint, or the lock of the
+ * screen. `reason` is what iOS shows, written as a literal. Resolves whether they did.
+ */
+export function confirmWithBiometrics(reason: string): Promise<boolean> {
+  void reason
+  return Promise.resolve(false)
+}
+
+/**
+ * Where the device is, once the person allows it: `[latitude, longitude]`, or null. `reason` is
+ * what iOS shows when it asks, written as a literal.
+ */
+export function currentLocation(reason: string): Promise<number[] | null> {
+  void reason
+  return Promise.resolve(null)
+}
+
+/** Shows a short message over the app, which goes away by itself. */
+export function showToast(message: string): void {
+  void message
+}
+
 /** Declares what the natives of this file need: `requirements({ permissions: { camera: '…' } })`. */
 export function requirements(needed: Requirements): void {
   void needed

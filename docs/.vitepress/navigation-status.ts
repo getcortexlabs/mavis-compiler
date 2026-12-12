@@ -31,8 +31,6 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   records: { status: 'new', release: '0.4.0', what: 'Record<string, T>' },
   'dates-and-times': { status: 'new', release: '0.4.0', what: 'Date as JavaScript keeps it' },
   transitions: { status: 'new', release: '0.4.0', what: 'Transition and screens that slide in' },
-  links: { status: 'new', release: '0.4.0', what: 'onLink and links that open the app' },
-  push: { status: 'new', release: '0.4.0', what: 'requestPushToken through APNs and FCM' },
   flows: {
     status: 'updated',
     release: '0.5.0',
@@ -154,7 +152,38 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   status: { status: 'updated', release: '0.4.0', what: 'What 0.4.0 brought' },
 }
 
-const words: Record<Status, string> = { new: 'New', updated: 'Updated' }
+type Language = 'en' | 'pt'
+
+const words: Record<Language, Record<Status, string>> = {
+  en: { new: 'New', updated: 'Updated' },
+  pt: { new: 'Novo', updated: 'Atualizado' },
+}
+
+const releasedIn: Record<Language, string> = { en: 'in', pt: 'na versão' }
+
+/** What the marks of the latest release say, in Portuguese. */
+const inPortuguese: Record<string, string> = {
+  stores: 'Stores de setup do Pinia e stores do Zustand',
+  flows: 'Uma sessão de teste do StoreKit para compras num fluxo',
+  logs: 'console.log no log da plataforma, e falhas no terminal',
+  previews: 'Previews de cada view, e recargas que mantêm o estado',
+  themes: 'Propriedades customizadas, um tema e cores para o modo escuro',
+  translations: 'Textos no idioma da pessoa, com valores e plurais',
+  photos: 'Escolher e tirar fotos, e enviá-las como multipart',
+  'adaptive-layouts': 'windowWidth para layouts de iPad, tablet e desktop',
+  purchases: 'StoreKit 2 e Google Play Billing',
+  sentry: 'Falhas e reportError enviados a um projeto do Sentry',
+  'sign-in': 'Páginas OAuth, Sign in with Apple e Google, com o token que um servidor confere',
+  screens: 'vue-router e React Router sobre uma Navigation nativa',
+  links: 'onLink em Dart',
+  push: 'requestPushToken em Dart',
+  dart: 'onLink, onBackgroundRefresh e requestPushToken',
+  background: 'Trabalho que o sistema roda em segundo plano, sem tela',
+  notifications: 'Notificações agendadas no dispositivo, cujos links abrem no app',
+  sockets: 'Um WebSocket que a tela mantém aberto, com as mensagens como eventos',
+  release: 'sentry e ios.storekit no mavis.json',
+  app: '--device escolhe um simulador, um emulador ou um dispositivo pelo nome',
+}
 
 const escape = (value: string) =>
   value.replace(
@@ -164,15 +193,21 @@ const escape = (value: string) =>
   )
 
 /** VitePress takes HTML for the text of a sidebar item, and plain text for the links below a page. */
-export function withStatus(items: DefaultTheme.SidebarItem[]): DefaultTheme.SidebarItem[] {
+export function withStatus(
+  items: DefaultTheme.SidebarItem[],
+  language: Language = 'en',
+): DefaultTheme.SidebarItem[] {
   return items.map((item) => {
     const next = { ...item }
-    if (item.items) next.items = withStatus(item.items)
-    const mark = item.link && marks[item.link.replace('/guide/', '')]
+    if (item.items) next.items = withStatus(item.items, language)
+    const page = item.link?.replace(/^(\/pt)?\/guide\//, '')
+    const mark = page && marks[page]
     if (!mark || mark.release !== RELEASE) return next
     const label = item.text ?? ''
-    const described = escape(`${words[mark.status]} in ${mark.release}: ${mark.what}`)
-    next.text = `<span class="nav-name">${escape(label)}</span><span class="nav-status ${mark.status}" role="img" title="${described}" aria-label="${described}">${words[mark.status]}</span>`
+    const word = words[language][mark.status]
+    const what = language === 'pt' ? (inPortuguese[page] ?? mark.what) : mark.what
+    const described = escape(`${word} ${releasedIn[language]} ${mark.release}: ${what}`)
+    next.text = `<span class="nav-name">${escape(label)}</span><span class="nav-status ${mark.status}" role="img" title="${described}" aria-label="${described}">${word}</span>`
     next.docFooterText = item.docFooterText ?? label
     return next
   })

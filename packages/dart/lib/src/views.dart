@@ -121,6 +121,8 @@ extension Views on Lower {
         for (final e in v.elements) {
           children.addAll(views(e));
         }
+      } else if (k == 'child' && name == 'ListItem') {
+        children.add(view(v));
       } else if ({
         'onClick',
         'onFocus',
@@ -134,9 +136,16 @@ extension Views on Lower {
         'onOpen',
         'onMessage',
         'onClose',
+        'onEndReached',
+        'onDelete',
+        'onAction',
       }.contains(k)) {
         final callback = handler(v, [
-          if (k == 'onError' || k == 'onFieldError' || k == 'onMessage') string,
+          if (k == 'onError' ||
+              k == 'onFieldError' ||
+              k == 'onMessage' ||
+              k == 'onAction')
+            string,
           if (k == 'onFieldError') string,
         ]);
         events.add({
@@ -187,7 +196,11 @@ extension Views on Lower {
       };
     return {
       'kind': 'element',
-      'tag': name == 'ListView' ? 'List' : name,
+      'tag': switch (name) {
+        'ListView' => 'List',
+        'GeoMap' => 'Map',
+        _ => name,
+      },
       'attributes': attributes,
       'events': events,
       if (model != null) 'model': model,

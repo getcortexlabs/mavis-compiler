@@ -44,9 +44,44 @@ Edit `lib/app.dart`. Pub resolves `package:mavis-compiler` from `node_modules/@r
 
 A component file declares one concrete `Component` with a `build` method returning a view. Plain model classes can live alongside it or in an imported relative Dart file. Model constructors initialize required named fields. Component names come from the class declaration, so filenames can use Dart's `snake_case` convention.
 
-The value types are `bool`, `String`, `int`, `double`, lists and plain models, and each of them with `?` where it may be `null`: `!= null` makes sure it is there, as Dart promotes a local, and `??` and `!` read it. Collections support literals, spreads, `where`, `map`, `fold`, `any`, `every`, searches and append. Methods also support counted `for` loops, `list[index]` and Dart’s Euclidean `%`. Materialize derived lists with `toList()`. Use `range` for a one-based range and `mapIndexed` for an indexed mapping. Mavis Compiler's `parseNumber`, `fixed`, `numberText` and rounding helpers use the same numeric conventions as its other frontends.
+The value types are `bool`, `String`, `int`, `double`, `DateTime`, lists and plain models, and each of them with `?` where it may be `null`: `!= null` makes sure it is there, as Dart promotes a local, and `??` and `!` read it. Collections support literals, spreads, `where`, `map`, `fold`, `any`, `every`, searches and append. Methods also support counted `for` loops, `list[index]` and Dart’s Euclidean `%`. Materialize derived lists with `toList()`. Use `range` for a one-based range and `mapIndexed` for an indexed mapping. Mavis Compiler's `parseNumber`, `fixed`, `numberText` and rounding helpers use the same numeric conventions as its other frontends.
 
-The compiler reports Dart static errors and unsupported constructs at the source location. Flutter widgets, arbitrary package imports and custom constructor logic are outside the supported subset. An async method awaits [native functions](/guide/native-code#natives-that-finish-later), and views, functions and SDKs written in Swift and Kotlin are reached through [native code](/guide/native-code).
+## Requests, errors and dates
+
+An async method awaits `fetchJson<T>(url)`, which [fetchJson](/guide/http) is in the other frontends: it takes `method`, `query`, `body`, literal `headers` and `offline: true`, and `T` says what the answer holds. A `try` has one `catch (error)`, which is given the message of what failed, and a `finally`. `throw Exception(message)` and `rethrow` fail the method, as a request that fails does:
+
+```dart
+class Tasks extends Component {
+  List<Task> tasks = [];
+  String problem = '';
+  bool busy = false;
+
+  Future<void> load() async {
+    busy = true;
+    try {
+      tasks = await fetchJson<List<Task>>(
+        'https://example.com/tasks',
+        headers: {'Authorization': 'Bearer $token'},
+        offline: true,
+      );
+    } catch (error) {
+      problem = '$error';
+    } finally {
+      busy = false;
+    }
+  }
+
+  Future<void> remove(Task task) async {
+    await fetchJson('https://example.com/tasks/${task.id}', method: 'DELETE');
+  }
+}
+```
+
+A `DateTime` is a [date](/guide/dates-and-times), in local time: `DateTime.now()`, `DateTime(year, month, day, …)` and `DateTime.fromMillisecondsSinceEpoch(time)` make one, `year`, `month`, `day`, `weekday`, `hour`, `minute`, `second`, `millisecond` and `millisecondsSinceEpoch` read it as Dart does, and `isBefore`, `isAfter`, `isAtSameMomentAs` and `==` compare two. `formatDate(date, locale: 'pt-BR', dateStyle: 'long')` writes it as the locale does, with `dateStyle` and `timeStyle` of `full`, `long`, `medium` or `short`, and `date.toUtc().toIso8601String()` writes it as JSON does. `DateTime.utc`, `DateTime.parse` and a date written straight into a string are refused, as each would read or write a time zone of its own. A `<Transition>` is `Transition(name: 'slide', children: [if (open) Text(details) else Text(summary)])`, as [transitions](/guide/transitions) describe.
+
+## What is refused
+
+The compiler reports Dart static errors and unsupported constructs at the source location. Flutter widgets, arbitrary package imports and custom constructor logic are outside the supported subset. An async method awaits `fetchJson`, `Future.delayed` and [native functions](/guide/native-code#natives-that-finish-later), and views, functions and SDKs written in Swift and Kotlin are reached through [native code](/guide/native-code).
 
 The [navigation example](/guide/screens#opening-a-detail-screen) shows how to bind a path, pass a typed ID to a detail screen and return with Back.
 

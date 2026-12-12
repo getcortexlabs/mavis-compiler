@@ -1,5 +1,5 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import { eventName, name, reject, type Context } from './kotlin.js'
+import { eventName, name, reject, type, type Context } from './kotlin.js'
 import type { Parent } from './view.js'
 
 const SCOPES = { box: 'BoxScope', column: 'ColumnScope', row: 'RowScope' }
@@ -83,9 +83,12 @@ export function slotSignature(
     const scope =
       parent &&
       ir.slotAnswers(components, c.name, slot.name, (views) => scoped(views, parent)).has(true)
-    const lambda = `@Composable ${scope ? `${SCOPES[parent]}.` : ''}() -> Unit`
+    const values = slot.parameters ?? []
+    const handed = values.map((value) => type(value.type, ctx)).join(', ')
+    const lambda = `@Composable ${scope ? `${SCOPES[parent]}.` : ''}(${handed}) -> Unit`
     if (slot.fallback) return `${parameter}: (${lambda})? = null`
-    return `${parameter}: ${lambda}${isLeftOut(components, c.name, slot.name) ? ' = {}' : ''}`
+    const nothing = values.length ? `{ ${values.map(() => '_').join(', ')} -> }` : '{}'
+    return `${parameter}: ${lambda}${isLeftOut(components, c.name, slot.name) ? ` = ${nothing}` : ''}`
   })
 }
 
@@ -106,4 +109,31 @@ function isLeftOut(
       },
     })
   return isLeft || !isShown
+}
+
+/** What a scoped slot hands, in the order its declaration takes them. */
+export function slotArguments(
+  slot: ir.Slot,
+  declared: ir.SlotDeclaration | undefined,
+  written: (value: ir.Expression) => string,
+): string {
+  const values = (declared?.parameters ?? []).map(({ name }) => {
+    const argument = slot.arguments?.find((each) => each.name === name)
+    return argument ? written(argument.value) : ''
+  })
+  return `(${values.join(', ')})`
+}
+
+/** ` item, _ ->`, the names that what is given to a scoped slot reads its values by. */
+export function slotLocals(
+  declared: ir.SlotDeclaration | undefined,
+  content: ir.SlotContent,
+): string {
+  const values = declared?.parameters ?? []
+  if (!values.length) return ''
+  const names = values.map(({ name: value }) => {
+    const taken = content.values?.find((each) => each.name === value)
+    return taken ? name(taken.local) : '_'
+  })
+  return ` ${names.join(', ')} ->`
 }

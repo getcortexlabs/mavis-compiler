@@ -1,3 +1,9 @@
+<script setup lang="ts">
+import { useText } from './home/text'
+
+const text = useText()
+</script>
+
 <template>
   <div class="orbit-signature">
     <a
@@ -25,7 +31,7 @@
           stroke-width="3"
         />
       </svg>
-      <span>Managed by <strong>Orbit</strong></span>
+      <span>{{ text.managed }} <strong>Orbit</strong></span>
       <span class="orbit-signature-arrow" aria-hidden="true">↗</span>
     </a>
   </div>

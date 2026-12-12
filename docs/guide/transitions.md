@@ -49,6 +49,22 @@ export default function Order() {
 }
 ```
 
+```dart [Dart]
+import 'package:mavis_compiler/mavis_compiler.dart';
+
+class Order extends Component {
+  bool open = false;
+
+  @override
+  View build() => Column(children: [
+    Button('Details', onClick: () => open = !open),
+    Transition(name: 'fade', children: [
+      if (open) Text('Delivered on Monday') else Text('On its way'),
+    ]),
+  ]);
+}
+```
+
 :::
 
 SwiftUI gives each branch a `.transition` and animates it, and what holds it, as the condition changes:

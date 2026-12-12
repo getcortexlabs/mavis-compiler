@@ -160,6 +160,49 @@ val orders: List<Order> = mvTask3_3_1 as List<Order>
 
 Each call is a request or an async function of the app, written in the array. When one fails, the whole fails, with the error of that call. In Kotlin the others are cancelled then. In Swift they finish on their own, as JavaScript leaves them running.
 
+## then, catch and finally
+
+A chain of `then`, `catch` and `finally` on what finishes later is waited for, as `await` is, when it closes the function it is in. The function becomes async, and so does an `onMounted` or a `useEffect` that ends in one:
+
+```ts
+function refresh() {
+  busy.value = true
+  loadTasks()
+    .then((loaded) => {
+      tasks.value = loaded
+    })
+    .catch((error) => {
+      problem.value = error instanceof Error ? error.message : String(error)
+    })
+    .finally(() => {
+      busy.value = false
+    })
+}
+```
+
+It is written as a `try` with what `catch` and `finally` run. A chain followed by other statements is refused, as they would run before it finishes: await what finishes later there.
+
+## fetch
+
+`fetch` is read as [`fetchJson`](/guide/http) is. Its options are `method`, `headers` and a `body` of `JSON.stringify(value)`. The answer is read by `await response.json()`, given to something whose type says what it holds:
+
+```ts
+export async function loadTasks(): Promise<Task[]> {
+  const response = await fetch('https://example.com/tasks')
+  if (!response.ok) throw new Error('Could not load the tasks')
+  const tasks: Task[] = await response.json()
+  return tasks
+}
+
+export async function saveTask(task: Task): Promise<Task> {
+  return (await (
+    await fetch('https://example.com/tasks', { method: 'POST', body: JSON.stringify(task) })
+  ).json()) as Task
+}
+```
+
+The request is sent where the answer is read, and fails there when the server answers with an error, so `response.ok` always holds after it. A response that is never read is sent where `fetch` is awaited. `response.status`, `response.text()` and the other options of `fetch` are refused: `fetchJson` takes a query and files.
+
 ## What is refused
 
-`throw` outside an async function is written inside a `try` that catches, as the function would otherwise fail where nothing awaits it. An async function, and `fetchJson`, are awaited where a value is read: `const books = loadBooks()` is refused. `Promise.all` over a native or over anything but calls written in an array, `then` and `catch` on a promise, and async arrow functions given to other functions are not supported yet.
+`throw` outside an async function is written inside a `try` that catches, as the function would otherwise fail where nothing awaits it. An async function, and `fetchJson`, are awaited where a value is read: `const books = loadBooks()` is refused. `Promise.all` over a native or over anything but calls written in an array, a `then` that does not close its function, and async arrow functions given to other functions are not supported yet.

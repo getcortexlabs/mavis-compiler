@@ -12,7 +12,7 @@ import {
   statements,
   type Context,
 } from './kotlin.js'
-import { slotParameter, slotParent } from './slots.js'
+import { slotArguments, slotLocals, slotParameter, slotParent } from './slots.js'
 
 export type Parent = 'box' | 'column' | 'row' | undefined
 
@@ -97,8 +97,31 @@ function constant(ctx: Context, kind: string, code: string): string {
  */
 function shows(node: ir.View): boolean {
   if (node.kind === 'stack' || node.kind === 'layers' || node.kind === 'scroll') return true
-  return 'style' in node && (node.style.background !== undefined || node.style.glass !== undefined)
+  return 'style' in node && ir.paintsBehind(node.style)
 }
+
+/**
+ * A value that the cases of a style change, as a choice made as the app runs: the last case that
+ * holds, or else what the style is without them. Undefined when no case changes it.
+ */
+function chosen<K extends ir.StyleField>(
+  s: ir.Style,
+  field: K,
+  ctx: Context,
+  write: (value: NonNullable<ir.Style[K]> | undefined) => string,
+): string | undefined {
+  const { value, cases } = ir.changes(s, field)
+  if (cases.length === 0) return undefined
+  return cases.reduce(
+    (otherwise, c) => `(if (${expr(c.condition, ctx)}) ${write(c.value)} else ${otherwise})`,
+    write(value ?? undefined),
+  )
+}
+
+const padded = (e: ir.Edges | undefined) =>
+  e
+    ? `PaddingValues(start = ${dp(e.leading)}, top = ${dp(e.top)}, end = ${dp(e.trailing)}, bottom = ${dp(e.bottom)})`
+    : 'PaddingValues(0.dp)'
 
 function modifier(
   s: ir.Style,
@@ -108,13 +131,17 @@ function modifier(
   stretches = true,
 ): string {
   let m = base + inParent(s, parent)
-  if (s.margin) m += pad(s.margin)
+  const margin = chosen(s, 'margin', ctx, padded)
+  if (margin) m += `.padding(${margin})`
+  else if (s.margin) m += pad(s.margin)
   if (s.maxWidth !== undefined) m += `.mvMaxWidth(${s.maxWidth}f)`
   if (s.width === 'fill') m += '.fillMaxWidth()'
   else if (typeof s.width === 'number') m += `.width(${dp(s.width)})`
   if (s.height === 'fill' && stretches) m += '.fillMaxHeight()'
   else if (typeof s.height === 'number') m += `.height(${dp(s.height)})`
-  if (s.opacity !== undefined) m += `.alpha(${s.opacity}f)`
+  const opacity = chosen(s, 'opacity', ctx, (o) => `${o ?? 1}f`)
+  if (opacity) m += `.alpha(${opacity})`
+  else if (s.opacity !== undefined) m += `.alpha(${s.opacity}f)`
   if (s.glass) {
     const shape =
       s.glass.cornerRadius === undefined
@@ -127,25 +154,52 @@ function modifier(
         : 'MvGlass.copy(alpha = 0.90f)'
     m += `.clip(${shape}).background(${surface})`
   } else {
-    if (s.cornerRadius !== undefined)
+    const corners = chosen(s, 'cornerRadius', ctx, (r) => dp(r ?? 0))
+    if (corners) m += `.clip(RoundedCornerShape(${corners}))`
+    else if (s.cornerRadius !== undefined)
       m += `.clip(${constant(ctx, 'Shape', `RoundedCornerShape(${dp(s.cornerRadius)})`)})`
-    if (s.background) m += `.background(${color(s.background)})`
+    const behind = chosen(s, 'background', ctx, (c) => (c ? color(c) : 'Color.Transparent'))
+    if (behind) m += `.background(${behind})`
+    else if (s.background) m += `.background(${color(s.background)})`
   }
-  if (s.padding) m += pad(s.padding)
+  const padding = chosen(s, 'padding', ctx, padded)
+  if (padding) m += `.padding(${padding})`
+  else if (s.padding) m += pad(s.padding)
   return m
+}
+
+/** Whether the text of a view, or of what it holds, has a color or a font of its own. */
+function inks(s: ir.Style): boolean {
+  return (
+    s.color !== undefined ||
+    s.fontSize !== undefined ||
+    s.fontWeight !== undefined ||
+    (s.when ?? []).some(
+      ({ style }) =>
+        style.color !== undefined || style.fontSize !== undefined || style.fontWeight !== undefined,
+    )
+  )
 }
 function textStyle(s: ir.Style, ctx: Context, alignment?: ir.Placement): string {
   const props: string[] = []
-  if (s.color) props.push(`color = ${color(s.color)}`)
-  if (s.fontSize !== undefined) props.push(`fontSize = ${s.fontSize}.sp`)
-  if (s.fontWeight) props.push(`fontWeight = FontWeight(${s.fontWeight})`)
+  const ink = chosen(s, 'color', ctx, (c) => (c ? color(c) : 'Color.Unspecified'))
+  const size = chosen(s, 'fontSize', ctx, (points) =>
+    points === undefined ? 'TextUnit.Unspecified' : `${points}.sp`,
+  )
+  const weight = chosen(s, 'fontWeight', ctx, (w) => (w ? `FontWeight(${w})` : 'null'))
+  if (ink) props.push(`color = ${ink}`)
+  else if (s.color) props.push(`color = ${color(s.color)}`)
+  if (size) props.push(`fontSize = ${size}`)
+  else if (s.fontSize !== undefined) props.push(`fontSize = ${s.fontSize}.sp`)
+  if (weight) props.push(`fontWeight = ${weight}`)
+  else if (s.fontWeight) props.push(`fontWeight = FontWeight(${s.fontWeight})`)
   if (alignment)
     props.push(
       `textAlign = TextAlign.${{ start: 'Start', center: 'Center', end: 'End' }[alignment]}`,
     )
-  return props.length
-    ? `MvTextStyle.current.merge(${constant(ctx, 'TextStyle', `TextStyle(${props.join(', ')})`)})`
-    : 'MvTextStyle.current'
+  if (!props.length) return 'MvTextStyle.current'
+  const made = `TextStyle(${props.join(', ')})`
+  return `MvTextStyle.current.merge(${ink || size || weight ? made : constant(ctx, 'TextStyle', made)})`
 }
 
 interface Scope extends Context {
@@ -220,6 +274,14 @@ export function view(
   const read = (e: ir.Expression) => expr(e, ctx)
   const children = (list: ir.View[], inside: Parent, backAction?: BackAction) =>
     list.forEach((child) => view(child, out, ctx, inside, 'Modifier', backAction))
+  /** What a list runs when its last row is composed, which is once for each length it has. */
+  const reached = (list: ir.NativeList, rows: string) => {
+    if (!list.endReached) return
+    out.block(
+      `if (__mvIndex == ${rows}.lastIndex) androidx.compose.runtime.LaunchedEffect(${rows}.size) {`,
+      () => statements(list.endReached!, out, ctx, 'LaunchedEffect'),
+    )
+  }
   /**
    * The views of a branch that comes and goes animated, laid out as they would be without it. The
    * views of a branch that is leaving are drawn until it has left, so what was narrowed for them is
@@ -363,8 +425,37 @@ export function view(
       break
     }
     case 'datePicker':
-      out.line(`MvDatePicker(${control(node.value, ctx)}, ${read(node.label)}, ${m})`)
+      out.line(
+        `${node.time ? 'MvTimePicker' : 'MvDatePicker'}(${control(node.value, ctx)}, ${read(node.label)}, ${m})`,
+      )
       break
+    case 'slider': {
+      const number = (value: ir.Expression) => `(${read(value)}).toDouble()`
+      out.line(
+        `MvSlider(${control(node.value, ctx)}, ${number(node.min)}, ${number(node.max)}, ${node.step ? number(node.step) : '0.0'}, ${m})`,
+      )
+      break
+    }
+    case 'menu': {
+      const { names, parameter, body } = node.actions
+      out.line(`MvMenu(${read(node.label)}, ${read(names)}, mvAction@{ ${name(parameter)} ->`)
+      out.indent(() => statements(body, out, ctx, 'mvAction'))
+      out.line(`}, ${m})`)
+      break
+    }
+    case 'web':
+      out.line(`MvWebView(${read(node.source)}, ${m})`)
+      break
+    case 'video':
+      out.line(`MvVideo(${read(node.source)}, ${m})`)
+      break
+    case 'map': {
+      const number = (value: ir.Expression) => `(${read(value)}).toDouble()`
+      out.line(
+        `MvMapView(${number(node.latitude)}, ${number(node.longitude)}, ${node.zoom ? number(node.zoom) : '14.0'}, ${node.title ? read(node.title) : 'null'}, ${m})`,
+      )
+      break
+    }
     case 'navigation': {
       const route = node.destination
       if (!route) view(node.root, out, ctx, parent, base)
@@ -443,16 +534,22 @@ export function view(
               ? `(${target}).let { if (it.isFinite() && it.toLong().toDouble() == it) it.toLong() else null }`
               : `(${target}).toDouble()`
         }
+        const index = rows.index || node.endReached ? '__mvIndex' : '_'
         out.block(
-          `MvAnchoredList(${read(rows.items)}, { ${item} -> ${read(key)} }, ${m}, ${node.initialAnchor === 'end'}, ${!!node.followEnd}, ${target}, ${quote(node.scrollAlign ?? 'start')}, ${node.scrollTrigger ? `(${read(node.scrollTrigger)}).toDouble()` : '0.0'}) { ${rows.index ? '__mvIndex' : '_'}, ${item} ->`,
+          `MvAnchoredList(${read(rows.items)}, { ${item} -> ${read(key)} }, ${m}, ${node.initialAnchor === 'end'}, ${!!node.followEnd}, ${target}, ${quote(node.scrollAlign ?? 'start')}, ${node.scrollTrigger ? `(${read(node.scrollTrigger)}).toDouble()` : '0.0'}) { ${index}, ${item} ->`,
           () => {
             if (rows.index) out.line(`val ${name(rows.index)} = __mvIndex.toLong()`)
             children(rows.children, undefined)
+            reached(node, read(rows.items))
           },
         )
         break
       }
-      out.block(`androidx.compose.foundation.lazy.LazyColumn(${m}) {`, () => {
+      const open = node.reorder
+        ? `MvReorderList(${m}, { __mvFrom, __mvTo -> ${assigned(node.reorder, `${read(node.reorder)}.mvMove(__mvFrom, __mvTo)`, ctx)} }) { __mvReorder ->`
+        : `androidx.compose.foundation.lazy.LazyColumn(${m}) {`
+      if (node.reorder) ctx.helpers.add('listItems')
+      out.block(open, () => {
         const items = read(rows.items)
         out.line(`val __mvRows = ${items}`)
         out.block(`items(count = __mvRows.size, key = { __mvIndex ->`, () => {
@@ -463,9 +560,33 @@ export function view(
         out.block(') { __mvIndex ->', () => {
           out.line(`val ${item} = __mvRows[__mvIndex]`)
           if (rows.index) out.line(`val ${name(rows.index)} = __mvIndex.toLong()`)
-          children(rows.children, undefined)
+          if (node.reorder)
+            out.block(
+              `androidx.compose.foundation.layout.Box(Modifier.mvReorderable(__mvReorder, ${read(rows.key!)})) {`,
+              () => children(rows.children, undefined),
+            )
+          else children(rows.children, undefined)
+          reached(node, '__mvRows')
         })
       })
+      break
+    }
+    case 'listItem': {
+      ctx.helpers.add('listItems')
+      const deletes = node.delete
+        ? (() => {
+            const body = new ir.Writer()
+            body.indent(() => statements(node.delete!, body, ctx, 'mvDelete'))
+            return `mvDelete@{\n${body.toString()}}`
+          })()
+        : 'null'
+      const actions = node.actions
+      const names = actions ? read(actions.names) : 'emptyList()'
+      out.line(
+        `MvListItem(${deletes}, ${names}, mvAction@{ ${actions ? name(actions.parameter) : '_'} ->`,
+      )
+      if (actions) out.indent(() => statements(actions.body, out, ctx, 'mvAction'))
+      out.block('}) {', () => children([node.content], undefined))
       break
     }
     case 'picker':
@@ -499,7 +620,7 @@ export function view(
           )
         }
       }
-      if (node.style.color || node.style.fontWeight || node.style.fontSize)
+      if (inks(node.style))
         out.block(
           `CompositionLocalProvider(MvTextStyle provides ${textStyle(node.style, ctx)}) {`,
           body,
@@ -568,11 +689,12 @@ export function view(
     case 'slot': {
       const slot = slotParameter(node.name)
       const declared = ctx.component.slots?.find((each) => each.name === node.name)
+      const values = slotArguments(node, declared, read)
       if (node.fallback.length > 0) {
-        out.block(`if (${slot} != null) {`, () => out.line(`${slot}()`))
+        out.block(`if (${slot} != null) {`, () => out.line(`${slot}${values}`))
         out.block('else {', () => children(node.fallback, parent))
-      } else if (declared?.fallback) out.line(`if (${slot} != null) ${slot}()`)
-      else out.line(`${slot}()`)
+      } else if (declared?.fallback) out.line(`if (${slot} != null) ${slot}${values}`)
+      else out.line(`${slot}${values}`)
       break
     }
     case 'when':
@@ -606,6 +728,8 @@ export function view(
       const parentModifier = 'style' in root ? base + inParent(root.style, parent) : base
       const content = (filled: ir.SlotContent) =>
         children(filled.children, slotParent(scope.components, node.component, filled.slot, ctx))
+      const declared = (filled: ir.SlotContent) =>
+        target.slots?.find((slot) => slot.name === filled.slot)
       out.line(`${name(node.component)}(`)
       out.indent(() => {
         out.line(`__mvModifier = ${parentModifier},`)
@@ -628,13 +752,14 @@ export function view(
         }
         for (const filled of node.slots ?? []) {
           if (filled.slot === ir.DEFAULT_SLOT) continue
-          out.line(`${slotParameter(filled.slot)} = {`)
+          out.line(`${slotParameter(filled.slot)} = {${slotLocals(declared(filled), filled)}`)
           out.indent(() => content(filled))
           out.line('},')
         }
       })
       const trailing = node.slots?.find((filled) => filled.slot === ir.DEFAULT_SLOT)
-      if (trailing) out.block(') {', () => content(trailing))
+      if (trailing)
+        out.block(`) {${slotLocals(declared(trailing), trailing)}`, () => content(trailing))
       else out.line(')')
       break
     }

@@ -399,10 +399,17 @@ class Narrowing {
         ).statements(handler.body),
       })),
       ...(node.slots && {
-        slots: node.slots.map((content) => ({
-          ...content,
-          children: this.views(content.children),
-        })),
+        slots: node.slots.map((content) => {
+          const declared = shown?.slots?.find(({ name }) => name === content.slot)
+          const whole = (name: string) => {
+            const type = declared?.parameters?.find((parameter) => parameter.name === name)?.type
+            return type !== undefined && leaf(type).kind === 'integer'
+          }
+          const inside = this.within(
+            (content.values ?? []).map(({ name, local }) => bind(local, whole(name))),
+          )
+          return { ...content, children: inside.views(content.children) }
+        }),
       }),
     }
   }
@@ -540,6 +547,13 @@ class Narrowing {
   }
 
   private view(node: ir.View): ir.View {
+    const viewed = this.shown(node)
+    if (!('style' in viewed) || !viewed.style.when) return viewed
+    const when = viewed.style.when.map((c) => ({ ...c, condition: this.retype(c.condition) }))
+    return { ...viewed, style: { ...viewed.style, when } } as ir.View
+  }
+
+  private shown(node: ir.View): ir.View {
     switch (node.kind) {
       case 'progress':
         return { ...node, label: this.retype(node.label) }
@@ -568,6 +582,35 @@ class Narrowing {
         return this.navigation(node)
       case 'datePicker':
         return { ...node, value: this.control(node.value), label: this.retype(node.label) }
+      case 'slider':
+        return {
+          ...node,
+          value: this.control(node.value),
+          min: this.retype(node.min),
+          max: this.retype(node.max),
+          ...(node.step && { step: this.retype(node.step) }),
+        }
+      case 'menu':
+        return {
+          ...node,
+          label: this.retype(node.label),
+          actions: {
+            ...node.actions,
+            names: this.retype(node.actions.names),
+            body: this.statements(node.actions.body),
+          },
+        }
+      case 'web':
+      case 'video':
+        return { ...node, source: this.retype(node.source) }
+      case 'map':
+        return {
+          ...node,
+          latitude: this.retype(node.latitude),
+          longitude: this.retype(node.longitude),
+          ...(node.zoom && { zoom: this.retype(node.zoom) }),
+          ...(node.title && { title: this.retype(node.title) }),
+        }
       case 'picture':
         return {
           ...node,
@@ -613,8 +656,25 @@ class Narrowing {
         return { ...node, on: this.control(node.on) }
       case 'instance':
         return this.instance(node)
-      case 'slot':
-        return { ...node, fallback: this.views(node.fallback) }
+      case 'slot': {
+        const declared = this.whole.slots?.find(({ name }) => name === node.name)
+        const handed = (name: string) =>
+          declared?.parameters?.find((parameter) => parameter.name === name)?.type
+        return {
+          ...node,
+          ...(node.arguments && {
+            arguments: node.arguments.map((argument) => {
+              const type = handed(argument.name)
+              const value =
+                type && leaf(type).kind === 'double'
+                  ? this.widen(argument.value)
+                  : this.retype(argument.value)
+              return { ...argument, value }
+            }),
+          }),
+          fallback: this.views(node.fallback),
+        }
+      }
       case 'when':
         return {
           ...node,
@@ -630,6 +690,21 @@ class Narrowing {
           rows: this.each(node.rows),
           ...(node.scrollTo && { scrollTo: this.retype(node.scrollTo) }),
           ...(node.scrollTrigger && { scrollTrigger: this.retype(node.scrollTrigger) }),
+          ...(node.reorder && { reorder: this.place(node.reorder) }),
+          ...(node.endReached && { endReached: this.statements(node.endReached) }),
+        }
+      case 'listItem':
+        return {
+          ...node,
+          content: this.view(node.content),
+          ...(node.delete && { delete: this.statements(node.delete) }),
+          ...(node.actions && {
+            actions: {
+              ...node.actions,
+              names: this.retype(node.actions.names),
+              body: this.statements(node.actions.body),
+            },
+          }),
         }
       case 'picker':
         return {
@@ -745,6 +820,17 @@ class Narrowing {
         return { ...node, message: this.retype(node.message) }
       case 'log':
         return { ...node, message: this.retype(node.message) }
+      case 'startTimer':
+        return {
+          ...node,
+          delay: this.retype(node.delay),
+          body: this.statements(node.body),
+          ...(node.id && { id: this.place(node.id) }),
+        }
+      case 'stopTimer':
+        return { ...node, id: this.retype(node.id) }
+      case 'sleep':
+        return { ...node, delay: this.retype(node.delay) }
       case 'put':
         return {
           ...node,

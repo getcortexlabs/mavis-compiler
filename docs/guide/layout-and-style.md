@@ -49,3 +49,65 @@ Text(message.text, style: Style(maxWidth: '83%', textWrap: true))
 ```
 
 :::
+
+## Styles that change
+
+A class can be there only while a condition holds, and a style can be one value or another. The app then changes what it draws as the condition changes: a selected tab, a field with an error, a button that is off.
+
+::: code-group
+
+```vue [Vue]
+<template>
+  <Row class="tab" :class="{ selected: active }">
+    <Text :class="active ? 'label on' : 'label'">{{ title }}</Text>
+    <Text :color="count > 99 ? '#d70015' : '#8e8e93'" :style="{ opacity: enabled ? 1 : 0.4 }">
+      {{ count }}
+    </Text>
+  </Row>
+</template>
+
+<style scoped>
+.tab {
+  padding: 8 12;
+}
+.selected {
+  background-color: #e5f1ff;
+  border-radius: 10;
+}
+.label {
+  font-size: 15;
+}
+.on {
+  color: #0a84ff;
+  font-weight: 600;
+}
+</style>
+```
+
+```tsx [React]
+<Row className={`tab ${active ? 'selected' : ''}`}>
+  <Text className={['label', active && 'on'].filter(Boolean).join(' ')}>{title}</Text>
+  <Text style={{ color: count > 99 ? '#d70015' : '#8e8e93', opacity: enabled ? 1 : 0.4 }}>
+    {count}
+  </Text>
+</Row>
+```
+
+```dart [Dart]
+Row(className: active ? 'tab selected' : 'tab', children: [
+  Text(title, className: 'label ${active ? 'on' : ''}'),
+  Text('$count', style: Style(color: count > 99 ? '#d70015' : '#8e8e93', opacity: enabled ? 1.0 : 0.4)),
+])
+```
+
+:::
+
+| Written                                         | Becomes                                                            |
+| ----------------------------------------------- | ------------------------------------------------------------------ |
+| `:class="{ selected: active }"`                 | The rules of `.selected` while `active` holds                      |
+| `:class="['tab', active && 'on']"`              | `.tab` always, `.on` while `active` holds                          |
+| `active ? 'tab on' : 'tab'`, a template literal | The names of the branch that holds; a name in both is always there |
+| `` `tab ${active ? 'on' : ''}` ``, `.join(' ')` | Names apart from one another, with spaces where the parts meet     |
+| `:color="late ? 'red' : 'gray'"`, `:style`      | The value of the branch that holds                                 |
+
+What changes is what is drawn: colors, opacity, the font, the corners, padding and margins. SwiftUI and Compose choose the value as the app runs, as in `.background(active ? … : Color.clear)` and `Modifier.background(if (active) … else Color.Transparent)`, so the view stays the same view and keeps its state. Where two classes that hold at once declare the same property, the one written later in the stylesheet wins, and a style written on the element wins over both. Each name has to be whole: `title-${kind}` is refused, because the stylesheet is read when the app is built. Sizes and alignment are the same whatever holds; to change the layout, show another view with `v-if`.

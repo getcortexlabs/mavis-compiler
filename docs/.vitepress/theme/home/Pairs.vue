@@ -3,6 +3,7 @@ import { withBase } from 'vitepress'
 import { ref } from 'vue'
 import { useMotion } from '../motion'
 import { tokens } from './highlight'
+import { useText } from './text'
 
 /** Rows of the table in the guide, as they are written there. */
 const pairs: [source: string, written: string][] = [
@@ -26,6 +27,7 @@ const pairs: [source: string, written: string][] = [
 ]
 
 const root = ref<HTMLElement>()
+const text = useText()
 
 useMotion((motion) => {
   const rows = [...root.value!.querySelectorAll<HTMLElement>('.pair')]
@@ -41,13 +43,9 @@ useMotion((motion) => {
 <template>
   <section ref="root" class="band pairs" aria-labelledby="pairs-title">
     <header class="band-head">
-      <p class="band-kicker">What becomes what</p>
-      <h2 id="pairs-title">Vue state and views in SwiftUI.</h2>
-      <p>
-        A <code>ref</code> becomes <code>@State</code>, a <code>computed</code> a computed property,
-        an interface a class, and the template <code>body</code>. The Compose backend reads the same
-        component and emits Kotlin.
-      </p>
+      <p class="band-kicker">{{ text.pairs.kicker }}</p>
+      <h2 id="pairs-title">{{ text.pairs.title }}</h2>
+      <p v-html="text.pairs.text"></p>
     </header>
     <ul class="pair-list">
       <li v-for="[source, written] in pairs" :key="source" class="pair">
@@ -69,6 +67,6 @@ useMotion((motion) => {
         >
       </li>
     </ul>
-    <a class="band-link" :href="withBase('/guide/views')">The whole table</a>
+    <a class="band-link" :href="withBase(`${text.prefix}/guide/views`)">{{ text.pairs.link }}</a>
   </section>
 </template>

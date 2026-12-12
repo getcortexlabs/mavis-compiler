@@ -2,8 +2,10 @@
 import { withBase } from 'vitepress'
 import { ref } from 'vue'
 import { onceVisible, useMotion } from '../motion'
+import { useText } from './text'
 
 const root = ref<HTMLElement>()
+const text = useText()
 
 const sources = [
   { name: 'Vue', state: 'now' },
@@ -14,8 +16,6 @@ const targets = [
   { name: 'SwiftUI', state: 'now' },
   { name: 'Compose', state: 'now' },
 ]
-
-const traits = ['plain data', 'a span on every node', 'versioned']
 
 useMotion((motion) => {
   const stops = [...root.value!.querySelectorAll<HTMLElement>('.pipe-stop')]
@@ -40,21 +40,17 @@ useMotion((motion) => {
 <template>
   <section ref="root" class="band pipeline" aria-labelledby="pipeline-title">
     <header class="band-head">
-      <p class="band-kicker">How it works</p>
-      <h2 id="pipeline-title">Sources and targets, kept apart.</h2>
-      <p>
-        The TypeScript or Dart analyzer checks each component. A backend writes the target's code.
-        Between them is one representation, as plain data, so a new source or a new target is one
-        package and not a rewrite.
-      </p>
+      <p class="band-kicker">{{ text.pipeline.kicker }}</p>
+      <h2 id="pipeline-title">{{ text.pipeline.title }}</h2>
+      <p>{{ text.pipeline.text }}</p>
     </header>
     <div class="pipe">
       <div class="pipe-stop">
-        <p class="pipe-name">Frontend</p>
+        <p class="pipe-name">{{ text.pipeline.frontend }}</p>
         <p class="pipe-file">Counter.vue · Counter.tsx · counter.dart</p>
         <ul>
           <li v-for="source in sources" :key="source.name" class="pipe-chip" :class="source.state">
-            {{ source.name }}<span>{{ source.state }}</span>
+            {{ source.name }}<span>{{ text.pipeline.now }}</span>
           </li>
         </ul>
       </div>
@@ -62,28 +58,34 @@ useMotion((motion) => {
         <path d="M2 12H72L64 5L72 12L64 19" />
       </svg>
       <div class="pipe-stop middle">
-        <p class="pipe-name">Representation</p>
-        <p class="pipe-file">models, state, functions, a view tree</p>
+        <p class="pipe-name">{{ text.pipeline.representation }}</p>
+        <p class="pipe-file">{{ text.pipeline.holds }}</p>
         <ul>
-          <li v-for="trait in traits" :key="trait" class="pipe-chip plain">{{ trait }}</li>
+          <li v-for="trait in text.pipeline.traits" :key="trait" class="pipe-chip plain">
+            {{ trait }}
+          </li>
         </ul>
       </div>
       <svg class="pipe-wire" viewBox="0 0 80 24" aria-hidden="true">
         <path d="M2 12H72L64 5L72 12L64 19" />
       </svg>
       <div class="pipe-stop">
-        <p class="pipe-name">Backend</p>
+        <p class="pipe-name">{{ text.pipeline.backend }}</p>
         <p class="pipe-file">Counter.swift · Counter.kt</p>
         <ul>
           <li v-for="target in targets" :key="target.name" class="pipe-chip" :class="target.state">
-            {{ target.name }}<span>{{ target.state }}</span>
+            {{ target.name }}<span>{{ text.pipeline.now }}</span>
           </li>
         </ul>
       </div>
     </div>
     <div class="closing">
-      <a class="hero-button primary" :href="withBase('/guide/')">Read the guide</a>
-      <a class="hero-button" :href="withBase('/guide/status')">What compiles today</a>
+      <a class="hero-button primary" :href="withBase(`${text.prefix}/guide/`)">{{
+        text.pipeline.guide
+      }}</a>
+      <a class="hero-button" :href="withBase(`${text.prefix}/guide/status`)">{{
+        text.pipeline.status
+      }}</a>
     </div>
   </section>
 </template>
