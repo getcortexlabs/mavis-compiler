@@ -2,7 +2,7 @@ import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
 import { sharedCalled } from '../functions.js'
 import { nativeAwaited, nativeCalled } from '../native.js'
-import { lowerFetch } from './http.js'
+import { isWebFetch, lowerFetch, lowerWebAnswer, webFetching, webResponse } from './http.js'
 import { storeRead } from '../stores.js'
 import { lowerBuiltin, lowerSlice } from './builtin.js'
 import { declareLocal, refuse, type Context, type Signature } from './context.js'
@@ -164,7 +164,15 @@ function lowerUnnarrowed(node: ts.Expression, context: Context, expected?: ir.Ty
     return wanted?.kind === 'map'
       ? lowerRecord(node, context, wanted)
       : lowerObject(node, context, wanted?.kind === 'object' ? wanted : undefined)
-  if (ts.isPropertyAccessExpression(node)) return lowerMember(node, context)
+  if (ts.isAsExpression(node) && isJsonAnswer(node.expression, context)) {
+    return lowerExpression(node.expression, context)
+  }
+  if (ts.isPropertyAccessExpression(node)) {
+    if (node.name.text === 'ok' && webResponse(node.expression, context)) {
+      return { kind: 'literal', value: true, type: { kind: 'boolean' } }
+    }
+    return lowerMember(node, context)
+  }
   if (ts.isAwaitExpression(node)) return lowerAwaited(node, context)
   if (ts.isCallExpression(node)) return lowerCall(node, context)
   if (
@@ -315,6 +323,31 @@ function lowerRecord(
     return { key, value: conform(value, type.value, written, context) }
   })
   return { kind: 'record', entries, type }
+}
+
+/** `await response.json()`, which `as Task[]` says the type of. */
+export function isJsonAnswer(node: ts.Expression, context: Context): boolean {
+  while (ts.isParenthesizedExpression(node)) node = node.expression
+  if (!ts.isAwaitExpression(node)) return false
+  let call: ts.Expression = node.expression
+  while (ts.isParenthesizedExpression(call)) call = call.expression
+  return (
+    ts.isCallExpression(call) &&
+    ts.isPropertyAccessExpression(call.expression) &&
+    call.expression.name.text === 'json' &&
+    webResponse(call.expression.expression, context) !== undefined
+  )
+}
+
+/** A value that reading again gives again: a state, a prop, a local or a field of one. */
+function isPlainRead(node: ir.Expression): boolean {
+  if (node.kind === 'member') return isPlainRead(node.of)
+  return (
+    node.kind === 'state' ||
+    node.kind === 'prop' ||
+    node.kind === 'local' ||
+    node.kind === 'computed'
+  )
 }
 
 /** A fresh, function-local literal whose only uses read its length or its elements. */
@@ -702,6 +735,23 @@ function lowerObject(
   }
   const values = new Map<string, ir.Expression>()
   for (const property of node.properties) {
+    if (ts.isSpreadAssignment(property)) {
+      const spread = lowerExpression(property.expression, context)
+      const from = spread.type.kind === 'object' ? models.named(spread.type.name) : undefined
+      if (!from || !isPlainRead(spread)) {
+        throw refuse(
+          context,
+          property,
+          'unsupported-expression',
+          'An object spreads another that is read as it is, as in { ...task, done: true }',
+        )
+      }
+      for (const field of from.fields) {
+        if (!model.fields.some(({ name }) => name === field.name)) continue
+        values.set(field.name, { kind: 'member', of: spread, name: field.name, type: field.type })
+      }
+      continue
+    }
     const key =
       property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
         ? property.name.text
@@ -1147,7 +1197,45 @@ export function lowerArguments(
   called: Signature,
   context: Context,
 ): ir.Expression[] {
-  return node.arguments.map((argument, position) => {
+  const declared = context.checker.getResolvedSignature(node)?.declaration
+  const last = declared && !ts.isJSDocSignature(declared) ? declared.parameters.at(-1) : undefined
+  const restAt = last?.dotDotDotToken ? called.parameters.length - 1 : -1
+  const rest = called.parameters[restAt]
+  if (rest?.type.kind === 'array' && node.arguments.length >= restAt) {
+    const given = node.arguments.slice(restAt)
+    const [only] = given
+    const element = rest.type.element
+    const gathered: ir.Expression =
+      only && given.length === 1 && ts.isSpreadElement(only)
+        ? conform(lowerExpression(only.expression, context, rest.type), rest.type, only, context)
+        : {
+            kind: 'array',
+            elements: given.map((argument) => {
+              if (ts.isSpreadElement(argument)) {
+                throw refuse(
+                  context,
+                  argument,
+                  'unsupported-expression',
+                  `${called.name} is given its values one by one, or an array spread on its own`,
+                )
+              }
+              const value = lowerExpression(argument, context, element)
+              return conform(value, element, argument, context)
+            }),
+            type: rest.type,
+          }
+    return [...positional(node.arguments.slice(0, restAt), called, context), gathered]
+  }
+  return positional(node.arguments, called, context)
+}
+
+/** The arguments of a call, each given to the parameter at its position. */
+function positional(
+  given: readonly ts.Expression[],
+  called: Signature,
+  context: Context,
+): ir.Expression[] {
+  return given.map((argument, position) => {
     const parameter = called.parameters[position]
     if (ts.isSpreadElement(argument) || !parameter) {
       throw refuse(
@@ -1186,8 +1274,22 @@ export function caughtError(node: ts.Expression, context: Context): ir.LocalRefe
   if (!ts.isIdentifier(inner)) return undefined
   const symbol = context.checker.getSymbolAtLocation(inner)
   const declaration = symbol?.valueDeclaration
+  if (declaration && ts.isParameter(declaration) && isCatchCallback(declaration.parent)) {
+    return context.locals.get(symbol)
+  }
   if (!declaration || !ts.isVariableDeclaration(declaration)) return undefined
   return ts.isCatchClause(declaration.parent) ? context.locals.get(symbol) : undefined
+}
+
+/** The function given to `.catch(…)`, which is given the error. */
+function isCatchCallback(node: ts.Node): boolean {
+  const call = node.parent
+  return (
+    ts.isCallExpression(call) &&
+    call.arguments[0] === node &&
+    ts.isPropertyAccessExpression(call.expression) &&
+    call.expression.name.text === 'catch'
+  )
 }
 
 /** What an `await` waits for: a request, an async function, or a native that finishes later. */
@@ -1203,7 +1305,11 @@ export function awaitedCall(
   let call: ts.Expression = ts.isAwaitExpression(node) ? node.expression : node
   while (ts.isParenthesizedExpression(call)) call = call.expression
   if (ts.isCallExpression(call)) {
-    const fetching = lowerFetch(call, context)
+    const fetching =
+      lowerFetch(call, context) ??
+      (isWebFetch(call, context)
+        ? webFetching(call, undefined, context)
+        : lowerWebAnswer(call, node, context))
     const own = fetching ? undefined : context.bindings.function(call.expression)
     const called = fetching || own ? own : sharedCalled(call, context)
     if ((fetching || called?.async) && !context.async) {

@@ -297,7 +297,7 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   )
   return {
     components: units.flatMap((unit) => lowered.get(unit) ?? []),
-    shared,
+    shared: [...shared, ...models.instantiated],
     natives,
     functions,
     stores,

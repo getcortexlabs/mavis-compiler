@@ -599,9 +599,35 @@ export function nativeCalled(
   return native
 }
 
-/** Whether a function is async, which it is to await natives, requests and async functions. */
+/**
+ * Whether a function is async, which it is to await natives, requests and async functions. One
+ * that ends in `load().then(…)` waits there too.
+ */
 export function isAsyncFunction(node: ts.FunctionLikeDeclaration): boolean {
-  return ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) ?? false
+  const isMarked = ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+  return isMarked === true || endsInChain(node)
+}
+
+/** Whether a function ends in `.then(…)`, `.catch(…)` or `.finally(…)` on what finishes later. */
+export function endsInChain(node: ts.FunctionLikeDeclaration): boolean {
+  const { body } = node
+  if (!body) return false
+  if (!ts.isBlock(body)) return isPromiseChain(body)
+  const last = body.statements.at(-1)
+  return !!last && ts.isExpressionStatement(last) && isPromiseChain(last.expression)
+}
+
+const CHAINED = new Set(['then', 'catch', 'finally'])
+
+/** `load().then(…)`, with a `.catch(…)` and a `.finally(…)` after it or not. */
+export function isPromiseChain(node: ts.Expression): node is ts.CallExpression {
+  while (ts.isParenthesizedExpression(node)) node = node.expression
+  return (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    CHAINED.has(node.expression.name.text) &&
+    !ts.isIdentifier(node.expression.expression)
+  )
 }
 
 /** The native function that an awaited call calls, where natives are awaited. */

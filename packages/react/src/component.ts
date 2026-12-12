@@ -31,6 +31,7 @@ import {
   type PendingModel,
   type Signature,
   isAsyncFunction,
+  endsInChain,
   awaitedResult,
   namedFunction,
 } from '@rafaelaugusto/mavis-compiler-typescript'
@@ -367,8 +368,14 @@ export function lowerComponent(
     if (!f.body || f.typeParameters || f.asteriskToken)
       throw refuse(c, f, 'unsupported-function', 'Use a function with a body')
     const isAsync = isAsyncFunction(f)
-    const parameters = f.parameters.map((p) => {
-      if (!ts.isIdentifier(p.name) || p.dotDotDotToken || p.questionToken || p.initializer)
+    const parameters = f.parameters.map((p, position) => {
+      const isRest = p.dotDotDotToken && position === f.parameters.length - 1
+      if (
+        !ts.isIdentifier(p.name) ||
+        (p.dotDotDotToken && !isRest) ||
+        p.questionToken ||
+        p.initializer
+      )
         throw refuse(c, p, 'unsupported-function', 'A function takes named required parameters')
       return { name: p.name.text, type: lowerType(c.checker.getTypeAtLocation(p), p, c) }
     })
@@ -751,6 +758,24 @@ export function lowerComponent(
           },
         ]
       else if (
+        isFunction(run) &&
+        run.body &&
+        !run.parameters.length &&
+        !run.asteriskToken &&
+        !cleanup &&
+        endsInChain(run)
+      ) {
+        const name = `${ir.MOUNTED}${out.functions.length}`
+        out.functions.push({
+          name,
+          async: true,
+          parameters: [],
+          result: undefined,
+          body: lowerBody(run.body, { ...c, result: undefined, async: true }),
+          span: c.span(run),
+        })
+        action = [{ kind: 'call', function: name, arguments: [], span: c.span(run) }]
+      } else if (
         isFunction(run) &&
         run.body &&
         !run.parameters.length &&

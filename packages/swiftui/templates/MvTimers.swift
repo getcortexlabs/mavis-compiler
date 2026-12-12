@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 enum MvTimers {
     private static var next = 0
-    private static var running: [Int: Task<Void, Never>] = [:]
+    private static var running: [Int: _Concurrency.Task<Void, Never>] = [:]
 
     static func start(
         after milliseconds: Double,
@@ -16,14 +16,14 @@ enum MvTimers {
         next += 1
         let id = next
         let wait = UInt64(max(0, milliseconds) * 1_000_000)
-        let task = Task { @MainActor in
+        let task = _Concurrency.Task { @MainActor in
             repeat {
-                try? await Task.sleep(nanoseconds: wait)
-                if Task.isCancelled { return }
+                try? await _Concurrency.Task.sleep(nanoseconds: wait)
+                if _Concurrency.Task.isCancelled { return }
                 do { try await work() } catch {
                     MvLog.error("Mavis", "Unhandled error: \(error.localizedDescription)")
                 }
-            } while repeats && !Task.isCancelled
+            } while repeats && !_Concurrency.Task.isCancelled
             running[id] = nil
         }
         running[id] = task
@@ -42,15 +42,15 @@ enum MvTimers {
 
     /// What `await new Promise((resolve) => setTimeout(resolve, ms))` waits.
     static func sleep(_ milliseconds: Double) async {
-        try? await Task.sleep(nanoseconds: UInt64(max(0, milliseconds) * 1_000_000))
+        try? await _Concurrency.Task.sleep(nanoseconds: UInt64(max(0, milliseconds) * 1_000_000))
     }
 }
 
 /// The timers a view started, which stop when SwiftUI lets go of the view's state.
 final class MvTimerBag: @unchecked Sendable {
-    private var tasks: [Task<Void, Never>] = []
+    private var tasks: [_Concurrency.Task<Void, Never>] = []
 
-    func keep(_ task: Task<Void, Never>) {
+    func keep(_ task: _Concurrency.Task<Void, Never>) {
         tasks.removeAll { $0.isCancelled }
         tasks.append(task)
     }

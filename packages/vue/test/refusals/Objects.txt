@@ -1,10 +1,7 @@
-9:11 unsupported-type: An interface that extends another is not supported yet
-13:11 unsupported-type: Generic types are not supported yet
+13:11 unsupported-type: A generic type is declared in a .ts file that components import, for now
 24:3 unsupported-type: An object can only hold values in its fields for now
 31:22 unsupported-type: The type { depth: number; } is not supported yet
 31:29 unsupported-type: This object has no type the component declares: give it an interface
 33:19 unsupported-type: Two kinds of object are named Point
 36:18 unsupported-type: This is a Wide where a Point is expected, which is not supported yet
-37:20 unsupported-expression: An object is written with a value for each of its fields, for now
 38:3 unsupported-assignment: Only component state, a variable and the fields of an object can be assigned
-46:40 unsupported-expression: An object is written with a value for each of its fields, for now

@@ -37,7 +37,7 @@ final class MvSignIn: NSObject, ASWebAuthenticationPresentationContextProviding,
         await withCheckedContinuation { continuation in
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { callback, _ in
                 continuation.resume(returning: callback?.absoluteString)
-                Task { @MainActor in MvSignIn.shared.session = nil }
+                _Concurrency.Task { @MainActor in MvSignIn.shared.session = nil }
             }
             session.presentationContextProvider = self
             self.session = session

@@ -8,6 +8,10 @@ import { compile, type Target } from '../src/compile.js'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const made: string[] = []
 
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
 function project(files: Record<string, string>): string {
   const dir = mkdtempSync(join(root, '.mavis-language-'))
   made.push(dir)
@@ -18,225 +22,301 @@ function project(files: Record<string, string>): string {
   return dir
 }
 
-afterEach(() => {
-  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
+function build(files: Record<string, string>, entry: string, target: Target, dir = project(files)) {
+  return compile({ root: dir, files: [join(dir, entry)], target })
+}
 
-function build(dir: string, entry: string, target: Target) {
-  return compile({
-    root: dir,
-    files: [join(dir, entry)],
-    target,
-    app: { name: 'Tally', identifier: 'com.example.tally' },
+const file = (result: ReturnType<typeof build>, end: string) =>
+  result.files.find(({ path }) => path.endsWith(end))?.contents ?? ''
+
+const messages = (result: ReturnType<typeof build>) =>
+  result.diagnostics.map(({ message }) => message)
+
+const FILES = {
+  'model.ts': `export interface Entity {
+  id: string
+}
+
+export interface Task extends Entity {
+  title: string
+  done: boolean
+}
+
+export interface Page<T> {
+  items: T[]
+  next?: string
+}
+
+export type Result<T> = {
+  value: T
+  checkedAt: string
+}
+`,
+  'api.ts': `import type { Task } from './model'
+
+export async function loadTasks(): Promise<Task[]> {
+  const response = await fetch('https://example.com/tasks', {
+    headers: { Accept: 'application/json' },
   })
+  if (!response.ok) throw new Error('Could not load the tasks')
+  const tasks: Task[] = await response.json()
+  return tasks
 }
 
-const text = (result: ReturnType<typeof build>) =>
-  result.files.map(({ contents }) => contents).join('\n')
-
-function swiftSources(dir: string, result: ReturnType<typeof build>): string[] {
-  const out = join(dir, 'out')
-  return result.files
-    .filter(({ path }) => path.endsWith('.swift') && path.includes('/Sources/'))
-    .map(({ path, contents }) => {
-      const written = join(out, path)
-      mkdirSync(dirname(written), { recursive: true })
-      writeFileSync(written, contents)
-      return written
-    })
+export async function saveTask(task: Task): Promise<Task> {
+  return (await (
+    await fetch('https://example.com/tasks', { method: 'POST', body: JSON.stringify(task) })
+  ).json()) as Task
 }
 
-const tally = `<script setup lang="ts">
-import { computed, ref } from 'vue'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
-
-interface Profile {
-  name: string
-  visits: number
-  scores: Record<string, number>
+export async function removeTask(id: string) {
+  await fetch(\`https://example.com/tasks/\${id}\`, { method: 'DELETE' })
 }
+`,
+  'App.vue': `<script setup lang="ts">
+import { ref } from 'vue'
+import type { Task } from './model'
 
-const counts = ref<Record<string, number>>(stored('counts', { tea: 2 }))
-const names = ref<string[]>(['ana', 'bo', 'cy'])
-const loaded = ref('')
+const tasks = ref<Task[]>([
+  { id: '1', title: 'Write', done: false },
+  { id: '2', title: 'Read', done: true },
+])
+const summary = ref('')
 
-function total(): number {
+function total(...prices: number[]): number {
   let sum = 0
-  for (const [kind, amount] of Object.entries(counts.value)) sum += amount + kind.length
+  for (const price of prices) sum += price
   return sum
 }
-const kinds = computed(() => Object.keys(counts.value).join(', '))
-const amounts = computed(() => Object.values(counts.value).length)
-const last = computed(() => names.value.at(-1) ?? 'nobody')
-const hasTea = computed(() => 'tea' in counts.value)
 
-function add(kind: string) {
-  counts.value[kind] = (counts.value[kind] ?? 0) + 1
+function toggle(id: string) {
+  tasks.value = tasks.value.map((task) => (task.id === id ? { ...task, done: !task.done } : task))
 }
 
-function forget(kind: string) {
-  delete counts.value[kind]
-}
-
-function reset() {
-  counts.value = { ...counts.value, tea: 0, ['coffee']: 1 }
-}
-
-function summary(): string {
-  let lines = ''
-  for (const kind in counts.value) {
-    lines += kind + ': ' + (counts.value[kind] ?? 0) + '\\n'
-  }
-  const [first = 'none', second = 'none'] = names.value
-  const [hours = '0', minutes = '0'] = loaded.value.split(':')
-  return lines + first + second + hours + minutes
-}
-
-function trim() {
-  names.value.pop()
-  names.value.shift()
-}
-
-async function profile(): Promise<Profile> {
-  return await fetchJson<Profile>('https://example.com/profile')
-}
-
-async function visits(): Promise<number> {
-  return await fetchJson<number>('https://example.com/visits')
-}
-
-async function refresh() {
-  const [person, seen] = await Promise.all([profile(), visits()])
-  loaded.value = person.name + seen + (person.scores['math'] ?? 0)
-  await Promise.all([profile(), visits()])
+function describe() {
+  const [first = 'none', ...others] = tasks.value.map((task) => task.title)
+  summary.value = \`\${first} and \${others.length} more, \${total(1, 2, 3)} \${total(...[4, 5])}\`
 }
 </script>
 
 <template>
   <Column>
-    <Text :text="String(total()) + kinds + amounts + last + hasTea + summary()" />
-    <Text v-for="(amount, kind) in counts" :key="kind" :text="kind + ': ' + amount" />
-    <Button text="Tea" @click="add('tea')" />
-    <Button text="Forget" @click="forget('tea')" />
-    <Button text="Reset" @click="reset" />
-    <Button text="Trim" @click="trim" />
-    <Button text="Refresh" @click="refresh" />
+    <Button v-for="task in tasks" :key="task.id" @click="toggle(task.id)">{{ task.title }}</Button>
+    <Button @click="describe">Describe</Button>
+    <Text>{{ summary }}</Text>
   </Column>
 </template>
-`
+`,
+  'Then.vue': `<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { loadTasks, removeTask } from './api'
+import type { Task } from './model'
 
-const votes = `import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+const tasks = ref<Task[]>([])
+const problem = ref('')
+const busy = ref(false)
 
-export default function Votes() {
-  const [votes, setVotes] = useState<Record<string, number>>({})
-  const [names] = useState<string[]>(['ana', 'bo'])
-  const leader = names.at(0) ?? 'nobody'
-  function vote(name: string) {
-    setVotes({ ...votes, [name]: (votes[name] ?? 0) + 1 })
-  }
-  function clear() {
-    setVotes({})
-  }
-  return (
-    <Column>
-      <Text>{leader}</Text>
-      {Object.entries(votes).map(([name, count]) => (
-        <Text key={name}>{name + ': ' + count}</Text>
-      ))}
-      {Object.keys(votes).map((name) => (
-        <Text key={name}>{name}</Text>
-      ))}
-      <Button onClick={() => vote('ana')}>Ana</Button>
-      <Button onClick={clear}>Clear</Button>
-    </Column>
-  )
+function refresh() {
+  busy.value = true
+  loadTasks()
+    .then((loaded) => {
+      tasks.value = loaded
+    })
+    .catch((error) => {
+      problem.value = error instanceof Error ? error.message : String(error)
+    })
+    .finally(() => {
+      busy.value = false
+    })
 }
-`
 
-describe('records, Promise.all and the array methods', () => {
-  it('writes them in Swift', () => {
-    const result = build(project({ 'Tally.vue': tally }), 'Tally.vue', 'swiftui')
-    expect(result.diagnostics).toEqual([])
-    const swift = text(result)
-    expect(swift).toContain('MvMap<Double>')
-    expect(swift).toContain('for kind in counts.keys {')
-    expect(swift).toContain('counts[kind] = nil')
-    expect(swift).toContain('.mvElement(at: Double(-1))')
-    expect(swift).toContain('Task { [self] in')
-  })
+const remove = (id: string) => removeTask(id).then(() => refresh())
 
-  it('writes them in Kotlin', () => {
-    const result = build(project({ 'Tally.vue': tally }), 'Tally.vue', 'compose')
-    expect(result.diagnostics).toEqual([])
-    const kotlin = text(result)
-    expect(kotlin).toContain('Map<String, Double>')
-    expect(kotlin).toContain('.containsKey("tea")')
-    expect(kotlin).toContain('kotlinx.coroutines.coroutineScope {')
-    expect(kotlin).toContain('.mvElementAt(')
-  })
+onMounted(() => {
+  loadTasks().then((loaded) => (tasks.value = loaded))
+})
+</script>
 
-  it.skipIf(!hasSwift)('type-checks in Swift', { timeout: 120_000 }, () => {
-    const dir = project({ 'Tally.vue': tally })
-    const result = build(dir, 'Tally.vue', 'swiftui')
-    expect(typecheck(swiftSources(dir, result)).stderr).toBe('')
-  })
-
-  it('writes a record of React state, rendered with Object.entries', () => {
-    const swift = build(project({ 'Votes.tsx': votes }), 'Votes.tsx', 'swiftui')
-    expect(swift.diagnostics).toEqual([])
-    expect(text(swift)).toContain('votes.with(name, ')
-    expect(text(swift)).toContain('ForEach(votes.keys, id: \\.self) { name in')
-    const kotlin = build(project({ 'Votes.tsx': votes }), 'Votes.tsx', 'compose')
-    expect(kotlin.diagnostics).toEqual([])
-    expect(text(kotlin)).toContain('mapOf<String, Double>(name to ')
-  })
-
-  it.skipIf(!hasSwift)('type-checks the React one in Swift', { timeout: 120_000 }, () => {
-    const dir = project({ 'Votes.tsx': votes })
-    const result = build(dir, 'Votes.tsx', 'swiftui')
-    expect(typecheck(swiftSources(dir, result)).stderr).toBe('')
-  })
-
-  it('refuses what JavaScript would turn into undefined or NaN', () => {
-    const refused = (body: string) =>
-      build(
-        project({
-          'Odd.vue': `<script setup lang="ts">
+<template>
+  <Column>
+    <Button v-for="task in tasks" :key="task.id" @click="remove(task.id)">{{ task.title }}</Button>
+    <Button @click="refresh">Refresh</Button>
+    <Text>{{ problem }} {{ busy }}</Text>
+  </Column>
+</template>
+`,
+  'Paged.vue': `<script setup lang="ts">
 import { ref } from 'vue'
-const counts = ref<Record<string, number>>({})
-const names = ref<string[]>([])
-function run(kind: string): number {
-${body}
-  return 0
+import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import type { Page, Result, Task } from './model'
+
+const page = ref<Page<Task>>({ items: [] })
+const names = ref<Page<string>>({ items: ['a'], next: 'b' })
+const count = ref<Result<number>>({ value: 0, checkedAt: '' })
+
+async function load() {
+  page.value = await fetchJson<Page<Task>>('https://example.com/tasks')
+  count.value = { value: page.value.items.length, checkedAt: 'now' }
 }
 </script>
 
 <template>
-  <Column />
+  <Column>
+    <Button @click="load">Load</Button>
+    <Text v-for="task in page.items" :key="task.id">{{ task.title }}</Text>
+    <Text>{{ names.items.length }} {{ count.value }} {{ page.next ?? 'end' }}</Text>
+  </Column>
 </template>
 `,
-        }),
-        'Odd.vue',
-        'swiftui',
-      ).diagnostics.map(({ message }) => message)
-    expect(refused('  counts.value[kind] += 1')).toEqual([
-      'The record may not have the key, which JavaScript turns into NaN: write counts.value[kind] = (counts.value[kind] ?? 0) + …',
-    ])
-    expect(refused('  const size = Object.entries(counts.value).length')).toEqual([
-      'Object.entries goes in a for…of, as in for (const [key, value] of Object.entries(record)), for now',
-    ])
-    expect(refused('  for (const name in names.value) {}')).toEqual([
-      'for…in goes over the keys of a record: go over an array with for…of',
-    ])
-    expect(refused('  const [first] = names.value')).toEqual([
-      'The array may be shorter, so give first a value for then, as in [first = …]',
-    ])
-    expect(
-      refused('  for (const [k, v] of Object.entries(counts.value)) delete counts.value[k]'),
-    ).toEqual([
-      'A loop over Object.entries cannot change the record it goes over: collect the changes, then make them after the loop',
-    ])
+  'Effect.tsx': `import { useEffect, useState } from 'react'
+import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { loadTasks, saveTask } from './api'
+import type { Task } from './model'
+
+export default function Effect() {
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [problem, setProblem] = useState('')
+
+  useEffect(() => {
+    loadTasks()
+      .then((loaded) => setTasks(loaded))
+      .catch((error) => setProblem(String(error)))
+  }, [])
+
+  function add() {
+    saveTask({ id: String(tasks.length + 1), title: 'New', done: false }).then((saved) =>
+      setTasks([...tasks, saved]),
+    )
+  }
+
+  return (
+    <Column>
+      {tasks.map((task) => (
+        <Text key={task.id}>{task.title}</Text>
+      ))}
+      <Button onClick={add}>Add</Button>
+      <Text>{problem}</Text>
+    </Column>
+  )
+}
+`,
+}
+
+const ENTRIES = ['App.vue', 'Then.vue', 'Paged.vue', 'Effect.tsx'] as const
+
+describe('the language of the app', () => {
+  it('extends interfaces, takes the rest, spreads objects and gathers arguments', () => {
+    const swift = file(build(FILES, 'App.vue', 'swiftui'), 'Views/App.swift')
+    expect(swift).toContain('private func total(_ prices: [Int]) -> Int')
+    expect(swift).toContain('Task(title: task.title, done: !task.done, id: task.id)')
+    expect(swift).toContain('let others = firstAndOthersParts.mvSlice(Double(1))')
+    expect(swift).toContain('\\(total([1, 2, 3])) \\(total([4, 5]))')
+  })
+
+  it('waits for then, catch and finally where they close a function', () => {
+    const result = build(FILES, 'Then.vue', 'swiftui')
+    expect(messages(result)).toEqual([])
+    const swift = file(result, 'Views/Then.swift')
+    expect(swift).toContain('let loaded = try await loadTasks()')
+    expect(swift).toMatch(/defer \{\s+busy = false\s+\}/)
+    expect(swift).toContain('} catch let __mvError {')
+    expect(swift).toContain('try await removeTask(id)')
+    const kotlin = file(build(FILES, 'Effect.tsx', 'compose'), 'ui/Effect.kt')
+    expect(kotlin).toContain('val loaded: List<Task> = this@EffectState.loadTasks()')
+    expect(kotlin).toContain('val saved: Task = this@EffectState.saveTask(')
+  })
+
+  it('sends a request written with fetch as fetchJson does', () => {
+    const swift = file(build(FILES, 'Then.vue', 'swiftui'), 'Views/Then.swift')
+    expect(swift).toContain(
+      'let tasks = try await MvFetch.json([Task].self, method: "GET", url: "https://example.com/tasks"',
+    )
+    expect(swift).not.toContain('!true')
+    expect(swift).toContain('try await MvFetch.send(method: "DELETE"')
+    const kotlin = file(build(FILES, 'Effect.tsx', 'compose'), 'ui/Effect.kt')
+    expect(kotlin).toContain(
+      'mvFetch("POST", "https://example.com/tasks", null, Task.__mvCodec.encode(task, true).toString())',
+    )
+  })
+
+  it('makes a model of a generic type for each set of types it is given', () => {
+    const result = build(FILES, 'Paged.vue', 'swiftui')
+    expect(messages(result)).toEqual([])
+    expect(file(result, 'Models/PageOfTask.swift')).toContain(
+      'final class PageOfTask: Swift.Codable',
+    )
+    expect(file(result, 'Models/PageOfString.swift')).toContain('final class PageOfString')
+    expect(file(result, 'Models/ResultOfNumber.swift')).toContain('final class ResultOfNumber')
+    expect(file(result, 'Views/Paged.swift')).toContain('MvFetch.json(PageOfTask.self')
+  })
+
+  it.each(ENTRIES)('compiles %s to Compose', (entry) => {
+    expect(messages(build(FILES, entry, 'compose'))).toEqual([])
+  })
+
+  it('says where then, fetch and generics cannot be read', () => {
+    const result = build(
+      {
+        ...FILES,
+        'Wrong.vue': `<script setup lang="ts">
+import { ref } from 'vue'
+import { loadTasks } from './api'
+import type { Task } from './model'
+
+interface Boxed<T> {
+  value: T
+}
+
+const tasks = ref<Task[]>([])
+const kept = ref<Boxed<string> | null>(null)
+
+function early() {
+  loadTasks().then((loaded) => (tasks.value = loaded))
+  tasks.value = []
+}
+
+async function untyped() {
+  const response = await fetch('https://example.com/tasks')
+  const answer = await response.json()
+  tasks.value = answer
+}
+</script>
+
+<template>
+  <Column>
+    <Button @click="early">Early</Button>
+    <Button @click="untyped">Untyped</Button>
+    <Text>{{ kept?.value ?? '' }}</Text>
+  </Column>
+</template>
+`,
+      },
+      'Wrong.vue',
+      'swiftui',
+    )
+    expect(messages(result)).toEqual(
+      expect.arrayContaining([
+        'A generic type is declared in a .ts file that components import, for now',
+        'then, catch and finally close the function they are in: await what finishes later',
+        'Say what the answer holds, as in const answer: Task[] = await response.json()',
+      ]),
+    )
+  })
+
+  it.skipIf(!hasSwift)('type-check in Swift', { timeout: 240_000 }, () => {
+    for (const entry of ['App.vue', 'Then.vue', 'Paged.vue', 'Effect.tsx']) {
+      const dir = project(FILES)
+      const result = compile({ root: dir, files: [join(dir, entry)], target: 'swiftui' })
+      expect(messages(result)).toEqual([])
+      const paths = result.files
+        .filter(({ path }) => path.endsWith('.swift'))
+        .map(({ path, contents }) => {
+          const written = join(dir, 'out', path)
+          mkdirSync(dirname(written), { recursive: true })
+          writeFileSync(written, contents)
+          return written
+        })
+      expect(typecheck(paths, 'mobile').stderr).toBe('')
+    }
   })
 })

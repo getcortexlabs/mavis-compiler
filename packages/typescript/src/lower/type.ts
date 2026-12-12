@@ -2,6 +2,7 @@ import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import { describeType } from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
 import { refuse, type Context, type Typing } from './context.js'
+import { instantiate } from './declare.js'
 
 export function lowerType(type: ts.Type, node: ts.Node, context: Typing): ir.Type {
   const lowered = supportedType(type, context)
@@ -38,7 +39,7 @@ export function supportedType(type: ts.Type, context: Typing): ir.Type | undefin
   if (isDateType(type)) return { kind: 'date' }
   const record = recordValue(type, context)
   if (record) return record.kind === 'optional' ? undefined : { kind: 'map', value: record }
-  const model = models.of(type)
+  const model = models.of(type) ?? instantiate(type, context)
   return model && { kind: 'object', name: model.name }
 }
 

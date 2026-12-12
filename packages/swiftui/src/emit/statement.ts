@@ -190,7 +190,7 @@ function together(node: ir.Together, out: Writer, site: Site): void {
   const { line, column } = node.span.start
   const task = (position: number) => `mvTask${line}_${column}_${position}`
   node.tasks.forEach((work, position) =>
-    out.block(`let ${task(position)} = Task { [self] in`, () => {
+    out.block(`let ${task(position)} = _Concurrency.Task { [self] in`, () => {
       if (work.kind === 'let') out.line(`return ${expression(work.value, site)}`)
       else statement(work, out, site)
     }),

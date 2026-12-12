@@ -116,18 +116,18 @@ import UIKit
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
-        Task { @MainActor in
+        _Concurrency.Task { @MainActor in
             if !self.waiting.isEmpty && status != .notDetermined { self.proceed(status) }
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         let found = locations.last.map { [$0.coordinate.latitude, $0.coordinate.longitude] }
-        Task { @MainActor in self.finish(found) }
+        _Concurrency.Task { @MainActor in self.finish(found) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in self.finish(nil) }
+        _Concurrency.Task { @MainActor in self.finish(nil) }
     }
 }
 
@@ -139,14 +139,14 @@ import UIKit
 @MainActor final class MvToasts: ObservableObject {
     static let shared = MvToasts()
     @Published var message: String?
-    private var hiding: Task<Void, Never>?
+    private var hiding: _Concurrency.Task<Void, Never>?
 
     func show(_ text: String) {
         message = text
         hiding?.cancel()
-        hiding = Task {
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-            if !Task.isCancelled { message = nil }
+        hiding = _Concurrency.Task {
+            try? await _Concurrency.Task.sleep(nanoseconds: 2_500_000_000)
+            if !_Concurrency.Task.isCancelled { message = nil }
         }
     }
 }

@@ -47,6 +47,26 @@ export function lowerFetch(call: ts.CallExpression, c: Context): Fetching | unde
       return fail(p, 'fetchJson takes method, query, body, headers, files and offline')
     values.set(p.name.text, ts.isShorthandPropertyAssignment(p) ? p.name : p.initializer)
   }
+  const resolved = c.checker.getResolvedSignature(call)
+  const returned = resolved && c.checker.getAwaitedType(resolved.getReturnType())
+  const answer =
+    !returned || returned.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)
+      ? undefined
+      : lowerType(returned, call, c)
+  return requested(call, url, values, answer, c)
+}
+
+/** A request from its url and its options, by name, with the type its answer is read as. */
+function requested(
+  call: ts.CallExpression,
+  url: ts.Expression,
+  values: ReadonlyMap<string, ts.Expression>,
+  answer: ir.Type | undefined,
+  c: Context,
+): Fetching {
+  const fail = (node: ts.Node, message: string): never => {
+    throw refuse(c, node, 'invalid-request', message)
+  }
   const method = values.get('method')
   const verb = !method ? 'GET' : ts.isStringLiteral(method) ? method.text : ''
   if (verb !== 'GET' && verb !== 'PATCH' && verb !== 'POST' && verb !== 'DELETE')
@@ -70,12 +90,6 @@ export function lowerFetch(call: ts.CallExpression, c: Context): Fetching | unde
   const kept = offline?.kind === ts.SyntaxKind.TrueKeyword
   if (kept && verb !== 'GET')
     return fail(offline!, 'Only a GET answers from what it kept when the network fails')
-  const resolved = c.checker.getResolvedSignature(call)
-  const returned = resolved && c.checker.getAwaitedType(resolved.getReturnType())
-  const answer =
-    !returned || returned.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)
-      ? undefined
-      : lowerType(returned, call, c)
   const query = values.get('query'),
     body = values.get('body'),
     headers = values.get('headers'),
@@ -92,11 +106,132 @@ export function lowerFetch(call: ts.CallExpression, c: Context): Fetching | unde
   }
 }
 
+/** `fetch(url, init)`, the web's own, which the module of the language declares. */
+export function isWebFetch(node: ts.Expression, c: Context): node is ts.CallExpression {
+  while (ts.isParenthesizedExpression(node)) node = node.expression
+  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return false
+  if (node.expression.text !== 'fetch') return false
+  const declarations = c.checker.getSymbolAtLocation(node.expression)?.declarations ?? []
+  return (
+    declarations.length > 0 &&
+    declarations.every((declaration) =>
+      c.program.isSourceFileDefaultLibrary(declaration.getSourceFile()),
+    )
+  )
+}
+
+/**
+ * The call to `fetch` whose response a node is: `(await fetch(url))`, or a variable that keeps
+ * it, as `const response = await fetch(url)`.
+ */
+export function webResponse(node: ts.Expression, c: Context): ts.CallExpression | undefined {
+  while (ts.isParenthesizedExpression(node)) node = node.expression
+  if (ts.isAwaitExpression(node)) {
+    let inner: ts.Expression = node.expression
+    while (ts.isParenthesizedExpression(inner)) inner = inner.expression
+    return isWebFetch(inner, c) ? inner : undefined
+  }
+  if (!ts.isIdentifier(node)) return undefined
+  const declaration = c.checker.getSymbolAtLocation(node)?.valueDeclaration
+  if (!declaration || !ts.isVariableDeclaration(declaration) || !declaration.initializer)
+    return undefined
+  return webResponse(declaration.initializer, c)
+}
+
+/** Whether a variable keeps a response that is read with `.json()`, which is when it is sent. */
+export function isReadResponse(declaration: ts.VariableDeclaration, c: Context): boolean {
+  if (!ts.isIdentifier(declaration.name) || !declaration.initializer) return false
+  if (!webResponse(declaration.initializer, c)) return false
+  const symbol = c.checker.getSymbolAtLocation(declaration.name)
+  let isRead = false
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.name.text === 'json' &&
+      ts.isIdentifier(node.expression) &&
+      c.checker.getSymbolAtLocation(node.expression) === symbol
+    )
+      isRead = true
+    ts.forEachChild(node, visit)
+  }
+  let scope: ts.Node = declaration
+  while (!ts.isBlock(scope) && !ts.isSourceFile(scope) && scope.parent) scope = scope.parent
+  visit(scope)
+  return isRead
+}
+
+/**
+ * A request written with `fetch`, as `fetchJson` writes it: `method`, `headers`, and a `body`
+ * of `JSON.stringify(value)`.
+ */
+export function webFetching(
+  call: ts.CallExpression,
+  answer: ir.Type | undefined,
+  c: Context,
+): Fetching {
+  const fail = (node: ts.Node, message: string): never => {
+    throw refuse(c, node, 'invalid-request', message)
+  }
+  const [url, init, ...more] = call.arguments
+  if (!url || more.length > 0 || (init && !ts.isObjectLiteralExpression(init)))
+    return fail(
+      call,
+      'Write fetch(url) or fetch(url, { method, headers, body }) with named options',
+    )
+  const values = new Map<string, ts.Expression>()
+  for (const p of init && ts.isObjectLiteralExpression(init) ? init.properties : []) {
+    if (
+      (!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) ||
+      !ts.isIdentifier(p.name)
+    )
+      return fail(p, 'Write each option by name')
+    if (!['method', 'headers', 'body'].includes(p.name.text))
+      return fail(p, 'fetch takes method, headers and body: fetchJson takes the rest')
+    const value = ts.isShorthandPropertyAssignment(p) ? p.name : p.initializer
+    if (p.name.text === 'body') {
+      const [sent, extra] = ts.isCallExpression(value) ? value.arguments : []
+      const isJson =
+        ts.isCallExpression(value) &&
+        ts.isPropertyAccessExpression(value.expression) &&
+        ts.isIdentifier(value.expression.expression) &&
+        value.expression.expression.text === 'JSON' &&
+        value.expression.name.text === 'stringify'
+      if (!isJson || !sent || extra)
+        return fail(value, 'fetch sends JSON: give the body as JSON.stringify(value)')
+      values.set('body', sent)
+      continue
+    }
+    values.set(p.name.text, value)
+  }
+  return requested(call, url, values, answer, c)
+}
+
+/** `await response.json()`, read as the type that what it is given to holds. */
+export function lowerWebAnswer(
+  call: ts.CallExpression,
+  awaited: ts.Expression,
+  c: Context,
+): Fetching | undefined {
+  const reads = call.expression
+  if (!ts.isPropertyAccessExpression(reads) || reads.name.text !== 'json') return undefined
+  const source = webResponse(reads.expression, c)
+  if (!source) return undefined
+  const contextual = c.checker.getContextualType(awaited)
+  if (!contextual || contextual.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown))
+    throw refuse(
+      c,
+      awaited,
+      'invalid-request',
+      'Say what the answer holds, as in const tasks: Task[] = await response.json()',
+    )
+  return webFetching(source, lowerType(contextual, awaited, c), c)
+}
+
 const HEADERS: ir.MapType = { kind: 'map', value: { kind: 'string' } }
 
 /** The headers of a request, a record of texts, as `{ Authorization: \`Bearer ${token}\` }`. */
 function lowerHeaders(node: ts.Expression, c: Context): ir.Expression {
-  const value = lowerExpression(node, c)
+  const value = lowerExpression(node, c, HEADERS)
   if (!ir.sameType(value.type, HEADERS))
     throw refuse(
       c,

@@ -1,6 +1,7 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
 import { namedFunction } from './functions.js'
+import { endsInChain } from './native.js'
 import { refuse, type Context } from './lower/context.js'
 import { isPlatform, lowerBody } from './lower/statement.js'
 
@@ -28,7 +29,8 @@ export function lowerMounted(
   if (ts.isArrowFunction(run) || ts.isFunctionExpression(run)) {
     if (run.parameters.length > 0 || run.asteriskToken)
       throw refuse(c, run, 'unsupported-lifecycle', SHAPE)
-    const async = (ts.getCombinedModifierFlags(run) & ts.ModifierFlags.Async) !== 0
+    const async =
+      (ts.getCombinedModifierFlags(run) & ts.ModifierFlags.Async) !== 0 || endsInChain(run)
     const name = `${ir.MOUNTED}${index}`
     return {
       declaration: {

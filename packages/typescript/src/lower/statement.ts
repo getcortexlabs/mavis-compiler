@@ -1,7 +1,7 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
 import { namedFunction, sharedCalled } from '../functions.js'
-import { nativeCalled } from '../native.js'
+import { isPromiseChain, nativeCalled } from '../native.js'
 import { recover } from '../refusal.js'
 import { declareLocal, refuse, type Context, type Emission } from './context.js'
 import {
@@ -11,6 +11,7 @@ import {
   isPending,
   lowerAwaited,
   isFind,
+  isJsonAnswer,
   lowerArguments,
   lowerComparator,
   lowerCondition,
@@ -20,7 +21,7 @@ import {
 } from './expression.js'
 import { isGlobal } from './builtin.js'
 import { lowerDateSetter } from './dates.js'
-import { lowerRequest } from './http.js'
+import { isReadResponse, lowerRequest, webResponse } from './http.js'
 import { storeRead } from '../stores.js'
 import { conform, describeType, lowerType } from './type.js'
 
@@ -49,9 +50,24 @@ export function lowerBody(body: ts.ConciseBody, context: Context): ir.Statement[
     }
     return [...lowered, missing]
   }
+  if (!context.result && isPromiseChain(body)) return lowerChain(body, true, context)
   const only = () => (context.result ? giveBack(body, body, context) : lowerEffect(body, context))
   const many = context.result ? undefined : context.bindings.updates?.(body, context)
   return many ?? recover(context.diagnostics, () => [only()]) ?? []
+}
+
+/**
+ * `response.ok`, or `!response.ok`, of a response of `fetch`: the request fails before what it
+ * answers is read when the answer is not ok, so the answer that is read is.
+ */
+function isResponseOk(node: ts.Expression, context: Context): boolean | undefined {
+  while (ts.isParenthesizedExpression(node)) node = node.expression
+  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) {
+    const inner = isResponseOk(node.operand, context)
+    return inner === undefined ? undefined : !inner
+  }
+  if (!ts.isPropertyAccessExpression(node) || node.name.text !== 'ok') return undefined
+  return webResponse(node.expression, context) ? true : undefined
 }
 
 /** Whether every way through the statement ends in a return, so that its end is never reached. */
@@ -83,6 +99,12 @@ export function lowerStatements(
 
 function lowerStatement(node: ts.Statement, context: Context): ir.Statement[] {
   if (ts.isVariableStatement(node)) return lowerVariables(node, context)
+  if (ts.isExpressionStatement(node) && isPromiseChain(node.expression)) {
+    const block = node.parent
+    const isLast = ts.isBlock(block) && block.statements.at(-1) === node
+    const closes = isLast && ts.isFunctionLike(block.parent)
+    return lowerChain(node.expression, closes, context)
+  }
   if (ts.isExpressionStatement(node))
     return (
       context.bindings.updates?.(node.expression, context) ?? [
@@ -103,7 +125,13 @@ function lowerStatement(node: ts.Statement, context: Context): ir.Statement[] {
     const to = ts.isBreakStatement(node) ? 'break' : 'continue'
     return [{ kind: 'jump', to, span: context.span(node) }]
   }
-  if (ts.isIfStatement(node)) return [lowerIf(node, context)]
+  if (ts.isIfStatement(node)) {
+    const known = isResponseOk(node.expression, context)
+    if (known === undefined) return [lowerIf(node, context)]
+    const taken = known ? node.thenStatement : node.elseStatement
+    if (!taken) return []
+    return lowerStatements(ts.isBlock(taken) ? taken.statements : [taken], context)
+  }
   if (ts.isTryStatement(node)) return [lowerTry(node, context)]
   if (ts.isThrowStatement(node)) return [lowerThrow(node, context)]
   if (ts.isReturnStatement(node)) {
@@ -111,6 +139,107 @@ function lowerStatement(node: ts.Statement, context: Context): ir.Statement[] {
     return [{ kind: 'return', value: undefined, span: context.span(node) }]
   }
   throw unsupported(node, context)
+}
+
+/**
+ * `load().then((tasks) => …).catch((error) => …).finally(() => …)` closing a function, which
+ * waits for what it chains on there, as `await` does, inside a `try` when it catches or finishes.
+ */
+function lowerChain(node: ts.CallExpression, closes: boolean, outer: Context): ir.Statement[] {
+  const fail = (at: ts.Node, message: string): never => {
+    throw refuse(outer, at, 'unsupported-statement', message)
+  }
+  if (!closes || !outer.async) {
+    fail(node, 'then, catch and finally close the function they are in: await what finishes later')
+  }
+  const links = new Map<string, ts.ArrowFunction | ts.FunctionExpression>()
+  let base: ts.Expression = node
+  const order = ['finally', 'catch', 'then']
+  while (isPromiseChain(base)) {
+    const access = base.expression as ts.PropertyAccessExpression
+    const name = access.name.text
+    const [callback, more] = base.arguments
+    if (!callback || more || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) {
+      return fail(base, `${name} is given one function, as in .${name}((value) => …)`)
+    }
+    if (
+      links.has(name) ||
+      order.indexOf(name) < Math.max(...[...links.keys()].map((key) => order.indexOf(key)), -1)
+    ) {
+      return fail(
+        access.name,
+        'A chain is written then, catch and finally, each once, in that order',
+      )
+    }
+    if (callback.parameters.length > (name === 'finally' ? 0 : 1)) {
+      return fail(
+        callback,
+        `The function given to ${name} takes ${name === 'finally' ? 'nothing' : 'one value'}`,
+      )
+    }
+    links.set(name, callback)
+    base = access.expression
+  }
+  while (ts.isParenthesizedExpression(base)) base = base.expression
+  if (!ts.isCallExpression(base))
+    return fail(base, 'A chain starts on a call to what finishes later')
+  const scope = (): Context => ({
+    ...outer,
+    result: undefined,
+    locals: new Map(outer.locals),
+    variables: new Map(outer.variables),
+  })
+  const caught = links.get('catch')
+  const inside = scope()
+  if (caught) inside.catching = true
+  const body: ir.Statement[] = []
+  const then = links.get('then')
+  const [taken] = then?.parameters ?? []
+  if (taken) {
+    if (!ts.isIdentifier(taken.name) || taken.initializer || taken.dotDotDotToken) {
+      return fail(taken, 'The function given to then names the value it is given')
+    }
+    body.push(
+      declareVariable(
+        taken.name,
+        () => lowerAwaited(base as ts.CallExpression, inside),
+        base,
+        base,
+        inside,
+      ),
+    )
+  } else {
+    body.push(awaitedEffect(awaitedCall(base, inside), base, inside))
+  }
+  if (then) body.push(...lowerBody(then.body, inside))
+  if (!caught && !links.has('finally')) return body
+  let recover: ir.Attempt['recover']
+  if (caught) {
+    const handling = scope()
+    const [named] = caught.parameters
+    if (named && !ts.isIdentifier(named.name)) {
+      return fail(named, 'Name the error that catch is given')
+    }
+    const error =
+      named && ts.isIdentifier(named.name)
+        ? declareLocal(handling, named.name, { kind: 'string' }).name
+        : undefined
+    recover = { ...(error !== undefined && { error }), body: lowerBody(caught.body, handling) }
+  }
+  const finished = links.get('finally')
+  const always = finished && lowerBody(finished.body, scope())
+  if (finished && always && leaves(always)) {
+    fail(finished, 'finally cannot return, throw, await or leave a loop around it, for now')
+  }
+  return [
+    {
+      kind: 'try',
+      body,
+      ...(recover && { recover }),
+      ...(always && { always }),
+      span: outer.span(node),
+    },
+  ]
 }
 
 /**
@@ -632,7 +761,9 @@ function lowerVariables(node: ts.VariableStatement, context: Context): ir.Statem
             ? positions(declaration, declaration.name, context)
             : timerCalled(declaration.initializer, context)
               ? timerVariable(declaration, context)
-              : [lowerVariable(declaration, context)],
+              : isReadResponse(declaration, context)
+                ? []
+                : [lowerVariable(declaration, context)],
       ) ?? [],
   )
 }
@@ -724,11 +855,19 @@ function positions(
     literalArrayLength(context.checker.getSymbolAtLocation(initializer), context)
   pattern.elements.forEach((part, position) => {
     if (ts.isOmittedExpression(part)) return
-    if (part.dotDotDotToken) {
-      throw unsupported(part, 'Taking the rest of an array is not supported yet: use slice')
-    }
     if (!ts.isIdentifier(part.name)) {
       throw unsupported(part.name, 'Destructuring inside destructuring is not supported yet')
+    }
+    if (part.dotDotDotToken) {
+      const rest: ir.Slice = {
+        kind: 'slice',
+        of,
+        start: { kind: 'literal', value: position, type: { kind: 'double' } },
+        end: undefined,
+        type: of.type,
+      }
+      statements.push(declareVariable(part.name, () => rest, part, part, context))
+      return
     }
     const known = typeof length === 'number' && position < length
     if (!part.initializer && !known) {
@@ -925,6 +1064,14 @@ function lowerVariable(node: ts.VariableDeclaration, context: Context): ir.Let {
       ts.isArrayBindingPattern(name) && initializer
         ? 'Destructuring an array is not supported: read its elements as in array[index] ?? fallback'
         : 'A variable is one name with a first value, for now',
+    )
+  }
+  if (!node.type && isJsonAnswer(initializer, context)) {
+    throw refuse(
+      context,
+      initializer,
+      'invalid-request',
+      `Say what the answer holds, as in const ${name.text}: Task[] = await response.json()`,
     )
   }
   const value = () => lowerExpression(initializer, context)

@@ -1,6 +1,5 @@
 5:19 unsupported-initializer: An initial value cannot call a function of the component yet
 11:30 unsupported-function: A parameter is a name with a type, always given, for now
-15:14 unsupported-function: A parameter is a name with a type, always given, for now
 19:1 unsupported-function: Generators and generic functions are not supported yet
 24:10 unsupported-position: Use array[index] ?? fallback when the position can be outside the array
 37:9 unsupported-expression: twice takes one value for each of its parameters

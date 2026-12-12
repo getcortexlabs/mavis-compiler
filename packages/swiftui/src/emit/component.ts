@@ -210,7 +210,9 @@ function declared(node: ir.FunctionDeclaration, out: Writer, site: Site): void {
     if (!node.async || later) return statements(node.body, out, inside)
     const fails = ir.mayFail(node.body)
     if (fails) site.needs.add('launch')
-    out.block(fails ? 'mvLaunch {' : 'Task {', () => statements(node.body, out, inside))
+    out.block(fails ? 'mvLaunch {' : '_Concurrency.Task {', () =>
+      statements(node.body, out, inside),
+    )
   })
 }
 

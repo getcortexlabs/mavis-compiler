@@ -32,7 +32,7 @@ struct MvPicture: View {
                 loaded = (source, kept.image)
                 return
             }
-            guard let image = await Self.load(source, pixels: pixels, fill: fill), !Task.isCancelled else { return }
+            guard let image = await Self.load(source, pixels: pixels, fill: fill), !_Concurrency.Task.isCancelled else { return }
             loaded = (source, image)
         }
     }
@@ -67,7 +67,7 @@ struct MvPicture: View {
                 bytes = try Data(contentsOf: url)
             default: return nil
             }
-            try Task.checkCancellation()
+            try _Concurrency.Task.checkCancellation()
             guard let decoded = MvPictureCache.decode(bytes, pixels: pixels, fill: fill) else { return nil }
             MvPictureCache.shared.keep(decoded, for: source)
             return decoded.image

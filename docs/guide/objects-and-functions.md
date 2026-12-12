@@ -123,6 +123,54 @@ struct InboxRow: View {
 
 The row holds the same message as the list that gave it, so the switch changes the message that the list counts. Only the interfaces that a component uses are read from the file: whatever else it holds is left alone, and importing a value from it is refused for now. An interface declared in a component stays that component's own, and an object of it cannot be a prop.
 
+## Interfaces that extend others
+
+An interface can extend interfaces and object types of the app. The model it makes holds the fields of each, and an object of it is written with all of them:
+
+```ts
+export interface Entity {
+  id: string
+}
+
+export interface Task extends Entity {
+  title: string
+  done: boolean
+}
+```
+
+TypeScript takes a `Task` where an `Entity` is expected. Swift and Kotlin hold each kind of object as a type of its own, so that is refused: the two are different models.
+
+## Generic types
+
+An interface or an object type with type parameters, declared in a `.ts` file, makes a model for each set of types it is given. `Page<Task>` is `PageOfTask`, `Page<string>` is `PageOfString`, and `Result<number>` is `ResultOfNumber`:
+
+```ts
+export interface Page<T> {
+  items: T[]
+  next?: string
+}
+```
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue'
+import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import type { Page, Task } from './models'
+
+const page = ref<Page<Task>>({ items: [] })
+
+async function load() {
+  page.value = await fetchJson<Page<Task>>('https://example.com/tasks')
+}
+</script>
+```
+
+A generic type declared in a component, and a generic function, are refused for now.
+
+## Spreading an object
+
+An object of a model can be written from another, with the fields that change after it, as in `{ ...task, done: !task.done }`. What is spread is read as it is: a state, a prop, a variable or a field of one.
+
 ## Functions that components share
 
 A function declared in a `.ts` file can be imported and called from any component, in the script or in the template:

@@ -59,7 +59,7 @@ final class MvPhotoPicker: NSObject, @preconcurrency PHPickerViewControllerDeleg
         }
         provider.loadObject(ofClass: UIImage.self) { image, _ in
             let data = (image as? UIImage)?.jpegData(compressionQuality: 0.9)
-            Task { @MainActor in self.finish(data.flatMap { MvPhotos.kept($0, "jpg") }) }
+            _Concurrency.Task { @MainActor in self.finish(data.flatMap { MvPhotos.kept($0, "jpg") }) }
         }
     }
 
