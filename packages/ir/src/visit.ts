@@ -673,6 +673,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         for (const content of node.slots ?? []) visitViews(content.children, visitor)
         break
       case 'slot':
+        for (const { value } of node.arguments ?? []) read(value)
         visitViews(node.fallback, visitor)
         break
       case 'when':

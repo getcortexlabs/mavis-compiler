@@ -8,15 +8,12 @@ const which = ref('footer')
 
 <template>
   <Column>
-    <slot :count="count" />
     <slot class="wide" />
     <slot :name="which" />
     <slot name="2nd" />
     <slot v-show="count > 0" />
-    <Frame v-slot="scope"><Text text="Scoped" /></Frame>
     <Frame #default><Text text="On the tag" /></Frame>
     <Frame>
-      <template #footer="{ total }"><Text text="Scoped" /></template>
       <template #[which]><Text text="Dynamic" /></template>
       <template v-if="count > 0" #header><Text text="Maybe" /></template>
     </Frame>

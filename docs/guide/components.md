@@ -306,9 +306,38 @@ What a slot is given is laid out in the room that the slot has, as if it were wr
 
 A slot can be under a `v-if` or a `v-for`, and a component can show it more than once in the same kind of place. Each place has its own copy of what is given, as in Vue. A component can also give a slot of its own on to a component that it shows.
 
+### Scoped slots
+
+A slot can hand values to what it is given, as `<slot name="row" :task="task" :position="index" />` does. What the component that shows it gives that slot takes them by name, in `<template #row="{ task, position }">`, or in `v-slot="{ label }"` on the tag for the default slot. A value can be renamed, as in `{ task: item }`. They are read as a `v-for` reads its item:
+
+```vue
+<!-- TaskList.vue -->
+<template>
+  <Column>
+    <template v-for="(task, index) in tasks" :key="task.id">
+      <slot name="row" :task="task" :position="index">
+        <Text :text="task.title" />
+      </slot>
+    </template>
+  </Column>
+</template>
+
+<!-- App.vue -->
+<TaskList :tasks="tasks">
+  <template #row="{ task, position }">
+    <Row>
+      <Text>{{ position + 1 }}. {{ task.title }}</Text>
+      <Button @click="toggle(task.id)">Done</Button>
+    </Row>
+  </template>
+</TaskList>
+```
+
+The slot is then a function of what it hands. SwiftUI keeps the closure, `let row: ((Task, Int) -> Row)?`, and calls it where the slot is: `row(task, index)`. Compose takes `row: (@Composable (Task, Long) -> Unit)? = null`. Every `<slot>` of one name hands the same values, of the same types.
+
 These are refused:
 
-- Scoped slots, where a slot hands values to what fills it: `<slot :item="item" />` and `<template #row="{ item }">`. So are `$slots`, `useSlots()` and `defineSlots()`.
+- A slot that is given what a slot hands taken whole, as `#row="props"`, or with a default or the rest, as `{ item = fallback }` and `{ ...rest }`. `$slots`, `useSlots()` and `defineSlots()` are refused too.
 - A slot named by an expression, and a `<template #name>` under `v-if` or `v-for`.
 - A slot that is not among the children of a `Column`, a `Row`, a `Stack`, a `Box`, a `Grid` without rows or columns, or a `Pressable`. That includes a slot at the root of its component, and a slot in a component whose root is a `Screen`, a `Navigation` or `Tabs`.
 - A slot shown in two kinds of places, such as in a `Column` and in a `Row`: what it is given is laid out once.

@@ -82,7 +82,44 @@ export function generics(parameters: SlotParameter[]): string {
 
 /** What holds a slot that is left out with a fallback is nothing, so that the fallback shows. */
 export function stored({ slot, name, type }: SlotParameter): string {
+  if (slot.parameters?.length) {
+    const built = `(${handed(slot)}) -> ${type}`
+    return `let ${name}: ${slot.fallback ? `(${built})?` : built}`
+  }
   return `let ${name}: ${type}${slot.fallback ? '?' : ''}`
+}
+
+/** The types of the values a scoped slot hands to what it is given. */
+function handed(slot: ir.SlotDeclaration): string {
+  return (slot.parameters ?? []).map(({ type }) => typeName(type)).join(', ')
+}
+
+/** What a scoped slot hands, in the order its declaration takes them. */
+export function slotArguments(
+  slot: ir.Slot,
+  declared: ir.SlotDeclaration | undefined,
+  written: (value: ir.Expression) => string,
+): string {
+  if (!declared?.parameters?.length) return ''
+  const values = declared.parameters.map(({ name }) => {
+    const argument = slot.arguments?.find((each) => each.name === name)
+    return argument ? written(argument.value) : ''
+  })
+  return `(${values.join(', ')})`
+}
+
+/** `{ item, _ in`, the start of what is given to a scoped slot, or `{`. */
+export function slotOpening(
+  declared: ir.SlotDeclaration | undefined,
+  content: ir.SlotContent,
+  local: (name: string) => string,
+): string {
+  if (!declared?.parameters?.length) return '{'
+  const names = declared.parameters.map(({ name }) => {
+    const taken = content.values?.find((value) => value.name === name)
+    return taken ? local(taken.local) : '_'
+  })
+  return `{ ${names.join(', ')} in`
 }
 
 /**
@@ -105,15 +142,24 @@ export function initializers(
       }),
       ...parameters
         .filter(({ slot }) => !omitted.has(slot.name))
-        .map(({ name, type }) => `@ViewBuilder ${name}: () -> ${type}`),
+        .map(({ slot, name, type }) =>
+          slot.parameters?.length
+            ? `@ViewBuilder ${name}: @escaping (${handed(slot)}) -> ${type}`
+            : `@ViewBuilder ${name}: () -> ${type}`,
+        ),
     ]
     const assigned = [
       ...node.props.map(({ name }) => identifier(name)),
       ...node.events.map(({ name }) => handlerName(name)),
     ].map((name) => `self.${name} = ${name}`)
     for (const { slot, name } of parameters) {
-      const left = slot.fallback ? 'nil' : 'EmptyView()'
-      assigned.push(`self.${name} = ${omitted.has(slot.name) ? left : `${name}()`}`)
+      const values = slot.parameters ?? []
+      const empty = values.length
+        ? `{ ${values.map(() => '_').join(', ')} in EmptyView() }`
+        : 'EmptyView()'
+      const left = slot.fallback ? 'nil' : empty
+      const kept = values.length ? name : `${name}()`
+      assigned.push(`self.${name} = ${omitted.has(slot.name) ? left : kept}`)
     }
     const oneLine = `init(${signature.join(', ')}) {`
     const opening =

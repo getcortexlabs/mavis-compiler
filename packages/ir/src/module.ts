@@ -87,6 +87,8 @@ export interface SlotDeclaration {
   name: string
   /** Whether a `slot` of that name has views of its own for when it is given nothing. */
   fallback: boolean
+  /** The values that a scoped slot hands to what it is given, in the order it first hands them. */
+  parameters?: Parameter[]
   span: Span
 }
 

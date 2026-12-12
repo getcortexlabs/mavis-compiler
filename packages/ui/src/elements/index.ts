@@ -111,7 +111,12 @@ export function resolveView(
     }
     const given = (node.slots ?? []).map((content) => ({
       content,
-      filled: { slot: content.slot, children: [] as ir.View[], span: content.span },
+      filled: {
+        slot: content.slot,
+        ...(content.values && { values: content.values }),
+        children: [] as ir.View[],
+        span: content.span,
+      },
     }))
     const shown: ir.Instance = given.length
       ? { ...node.shown, slots: given.map(({ filled }) => filled) }

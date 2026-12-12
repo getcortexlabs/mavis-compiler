@@ -12,7 +12,7 @@ import {
   statements,
   type Context,
 } from './kotlin.js'
-import { slotParameter, slotParent } from './slots.js'
+import { slotArguments, slotLocals, slotParameter, slotParent } from './slots.js'
 
 export type Parent = 'box' | 'column' | 'row' | undefined
 
@@ -689,11 +689,12 @@ export function view(
     case 'slot': {
       const slot = slotParameter(node.name)
       const declared = ctx.component.slots?.find((each) => each.name === node.name)
+      const values = slotArguments(node, declared, read)
       if (node.fallback.length > 0) {
-        out.block(`if (${slot} != null) {`, () => out.line(`${slot}()`))
+        out.block(`if (${slot} != null) {`, () => out.line(`${slot}${values}`))
         out.block('else {', () => children(node.fallback, parent))
-      } else if (declared?.fallback) out.line(`if (${slot} != null) ${slot}()`)
-      else out.line(`${slot}()`)
+      } else if (declared?.fallback) out.line(`if (${slot} != null) ${slot}${values}`)
+      else out.line(`${slot}${values}`)
       break
     }
     case 'when':
@@ -727,6 +728,8 @@ export function view(
       const parentModifier = 'style' in root ? base + inParent(root.style, parent) : base
       const content = (filled: ir.SlotContent) =>
         children(filled.children, slotParent(scope.components, node.component, filled.slot, ctx))
+      const declared = (filled: ir.SlotContent) =>
+        target.slots?.find((slot) => slot.name === filled.slot)
       out.line(`${name(node.component)}(`)
       out.indent(() => {
         out.line(`__mvModifier = ${parentModifier},`)
@@ -749,13 +752,14 @@ export function view(
         }
         for (const filled of node.slots ?? []) {
           if (filled.slot === ir.DEFAULT_SLOT) continue
-          out.line(`${slotParameter(filled.slot)} = {`)
+          out.line(`${slotParameter(filled.slot)} = {${slotLocals(declared(filled), filled)}`)
           out.indent(() => content(filled))
           out.line('},')
         }
       })
       const trailing = node.slots?.find((filled) => filled.slot === ir.DEFAULT_SLOT)
-      if (trailing) out.block(') {', () => content(trailing))
+      if (trailing)
+        out.block(`) {${slotLocals(declared(trailing), trailing)}`, () => content(trailing))
       else out.line(')')
       break
     }

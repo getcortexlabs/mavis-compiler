@@ -7,7 +7,7 @@ import type { Writer } from '@rafaelaugusto/mavis-compiler-ir'
 import { branches, shownBy } from './branch.js'
 import { expression, range } from './expression.js'
 import { projected } from './place.js'
-import { slotHolder, slotMember } from './slot.js'
+import { slotArguments, slotHolder, slotMember, slotOpening } from './slot.js'
 import { statements } from './statement.js'
 import { alone, color, isBoxed, modifiers } from './style.js'
 
@@ -410,12 +410,16 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
     case 'slot': {
       const name = slotMember(node.name)
       const kept = owned(name, site)
+      const declared = site.components
+        .get(site.component ?? '')
+        ?.slots?.find((slot) => slot.name === node.name)
+      const values = slotArguments(node, declared, (value) => expression(value, site))
       if (node.fallback.length === 0) {
-        out.line(kept)
+        out.line(kept + values)
         break
       }
       out.line(`if let ${name}${kept === name ? '' : ` = ${kept}`} {`)
-      out.indent(() => out.line(name))
+      out.indent(() => out.line(name + values))
       out.line('} else {')
       out.indent(() => views(node.fallback))
       out.line('}')
@@ -792,8 +796,15 @@ function instance(node: ir.Instance, out: Writer, site: Site, pushed: boolean): 
   const order = (slot: string) =>
     slot === ir.DEFAULT_SLOT ? -1 : (shown.slots ?? []).findIndex(({ name }) => name === slot)
   const given = (node.slots ?? []).toSorted((one, other) => order(one.slot) - order(other.slot))
+  const declared = (filled: ir.SlotContent) => shown.slots?.find(({ name }) => name === filled.slot)
+  const opening = (filled: ir.SlotContent) =>
+    slotOpening(declared(filled), filled, (name) => local(name, site))
   const content = (filled: ir.SlotContent) => () => {
-    const inside = { ...site, within: slotHolder(shown.name, filled.slot, site) }
+    const locals = (filled.values ?? []).map(({ local }) => local)
+    const inside = {
+      ...binding(site, locals),
+      within: slotHolder(shown.name, filled.slot, site),
+    }
     for (const child of filled.children) view(child, out, inside)
   }
   const [first] = given
@@ -801,7 +812,11 @@ function instance(node: ir.Instance, out: Writer, site: Site, pushed: boolean): 
   const labeled = trailing.length > 0 ? [] : given
   const closures = (call: string) => {
     trailing.forEach((filled, position) => {
-      out.line(position === 0 ? `${call} {` : `} ${slotMember(filled.slot)}: {`)
+      out.line(
+        position === 0
+          ? `${call} ${opening(filled)}`
+          : `} ${slotMember(filled.slot)}: ${opening(filled)}`,
+      )
       out.indent(content(filled))
     })
     out.line(trailing.length > 0 ? '}' : call)
@@ -824,7 +839,7 @@ function instance(node: ir.Instance, out: Writer, site: Site, pushed: boolean): 
       out.line(position === count - 1 ? '}' : '},')
     })
     labeled.forEach((filled, position) => {
-      out.line(`${slotMember(filled.slot)}: {`)
+      out.line(`${slotMember(filled.slot)}: ${opening(filled)}`)
       out.indent(content(filled))
       out.line(handlers.length + position === count - 1 ? '}' : '},')
     })

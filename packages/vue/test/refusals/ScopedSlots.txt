@@ -1,0 +1,7 @@
+13:5 unsupported-slot: Every <slot> hands the same values, of the same types
+14:27 unsupported-slot: Take the values of a slot by their names, as in #default="{ item }"
+16:28 unknown-slot: The footer slot of Frame hands no total
+19:25 unsupported-slot: A value of a slot is taken by its name, or renamed as in { item: task }
+22:25 unsupported-slot: A value of a slot is taken by its name, or renamed as in { item: task }
+25:7 unsupported-slot: Take the values of a slot by their names, as in #row="{ title }"
+27:5 unsupported-slot: v-slot takes what a slot of a component hands, and <Column> is no component

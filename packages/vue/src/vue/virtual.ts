@@ -16,6 +16,8 @@ const EACH = '__mavisEach'
 const GIVE = '__mavisGive'
 const ON = '__mavisOn'
 const DO = '__mavisDo'
+const TEMPLATE = '__mavisTemplate'
+const NEVER = '__mavisNever'
 
 /**
  * `any` where a name is not one the component declares, so that it is refused as unknown and
@@ -38,6 +40,12 @@ type __MavisDefaulted<P, D extends PropertyKey> = Omit<P, D> & Required<Pick<P, 
 declare function ${GIVE}<T>(value: T): void
 declare function ${ON}<T extends unknown[]>(handler: (...values: T) => unknown): void
 declare function ${DO}<T>(handler: ($event: __MavisFirst<T>) => unknown): void
+declare const ${NEVER}: boolean
+type __MavisSlotKeys<R> = R extends unknown ? keyof R : never
+type __MavisSlots<R> = { [K in __MavisSlotKeys<R>]: R extends { [P in K]: infer V } ? V : never }
+type __MavisSlot<C, K extends string> = C extends { slots: infer S }
+  ? K extends keyof S ? S[K] : any
+  : any
 `
 
 /** What a component that could not be read stands for, so that those that show it still type. */
@@ -94,9 +102,9 @@ export function buildVirtualModule(
   text.add(` }\ntype __MavisGiven = __MavisDefaulted<__MavisProps, ${defaulted}>`)
   text.add(`\ndeclare const ${GIVEN}: Readonly<__MavisGiven>\n`)
   text.add(
-    'export default null! as { props: __MavisGiven & __MavisModels; events: __MavisEvents & __MavisUpdates }\n',
+    `export default null! as { props: __MavisGiven & __MavisModels; events: __MavisEvents & __MavisUpdates; slots: __MavisSlots<ReturnType<typeof ${TEMPLATE}>> }\n`,
   )
-  text.add(`;(() => {\nlet { ${names.join(', ')} } = ${CONTEXT}\n`)
+  text.add(`const ${TEMPLATE} = () => {\nlet { ${names.join(', ')} } = ${CONTEXT}\n`)
   text.add(`const { ${props?.names.join(', ') ?? ''} } = ${GIVEN}\n`)
 
   const embedded = new Map<Range, Range>()
@@ -150,9 +158,28 @@ export function buildVirtualModule(
       } else {
         shown(node, component)
       }
-      node.children.forEach(write)
-      for (const content of node.slots ?? []) content.body.forEach(write)
+      const given = (slot: string, scope: Range | undefined, body: TemplateNode[]) => {
+        if (!scope || component === undefined) {
+          body.forEach(write)
+          return
+        }
+        embed(
+          '{\nconst ',
+          scope,
+          ` = null! as __MavisSlot<typeof ${component}, ${JSON.stringify(slot)}>\n`,
+        )
+        body.forEach(write)
+        text.add('}\n')
+      }
+      given('default', node.scope, node.children)
+      for (const content of node.slots ?? []) given(content.slot, content.scope, content.body)
     } else if (node.kind === 'slot') {
+      if (node.values) {
+        text.add(`;if (${NEVER}) return { ${JSON.stringify(node.name)}: {`)
+        for (const value of node.values)
+          embed(` ${JSON.stringify(value.name)}: (`, value.written, '\n),')
+        text.add(' } }\n')
+      }
       node.fallback.forEach(write)
     } else if (node.kind === 'condition') {
       node.branches.forEach((branch, position) => {
@@ -173,7 +200,7 @@ export function buildVirtualModule(
   }
 
   write(template)
-  text.add('})\n')
+  text.add('}\n')
   return { ...text.finish(), scriptEnd, embedded }
 }
 

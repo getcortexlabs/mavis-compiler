@@ -33,6 +33,8 @@ export interface Instance {
 /** What a template gives one slot of a component that it shows. */
 export interface Given {
   slot: string
+  /** The locals it gives the values that a scoped slot hands it. */
+  values?: ir.SlotValue[]
   children: Node[]
   span: ir.Span
 }

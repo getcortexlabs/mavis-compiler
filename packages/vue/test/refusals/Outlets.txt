@@ -1,13 +1,10 @@
-11:11 unsupported-slot: A slot that hands values to what fills it (a scoped slot) is not supported yet
-12:11 unsupported-slot: A slot that hands values to what fills it (a scoped slot) is not supported yet
-13:11 unsupported-slot: A slot is named with a constant, as in name="footer", for now
-14:11 unsupported-slot: 2nd cannot name a slot
-15:11 unsupported-directive: v-show is not supported on a slot
-16:12 unsupported-slot: A slot that hands values to what fills it (a scoped slot) is not supported yet
-17:12 unsupported-slot: A slot is given what a component holds between its tags, or a <template #name> there
-19:17 unsupported-slot: A slot that hands values to what fills it (a scoped slot) is not supported yet
-20:17 unsupported-slot: A slot is given by its name, as in #footer, for now
-21:17 unsupported-slot: A slot cannot be given under v-if or v-for yet
-25:7 duplicate-slot: The footer slot is given twice
-29:7 duplicate-slot: The default slot is given twice
-31:18 unsupported-slot: $slots is not supported yet
+11:11 unsupported-slot: A slot hands a value written as an expression, as in :class="class"
+12:11 unsupported-slot: A slot is named with a constant, as in name="footer", for now
+13:11 unsupported-slot: 2nd cannot name a slot
+14:11 unsupported-directive: v-show is not supported on a slot
+15:12 unsupported-slot: A slot is given what a component holds between its tags, or a <template #name> there
+17:17 unsupported-slot: A slot is given by its name, as in #footer, for now
+18:17 unsupported-slot: A slot cannot be given under v-if or v-for yet
+22:7 duplicate-slot: The footer slot is given twice
+26:7 duplicate-slot: The default slot is given twice
+28:18 unsupported-slot: $slots is not supported yet

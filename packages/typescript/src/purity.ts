@@ -117,8 +117,9 @@ function read(node: ir.View): ir.Expression[] {
     case 'listItem':
       return node.actions ? [node.actions.names] : []
     case 'form':
-    case 'slot':
       return []
+    case 'slot':
+      return (node.arguments ?? []).map(({ value }) => value)
     case 'instance':
       return [
         ...node.props.map(({ value }) => value),

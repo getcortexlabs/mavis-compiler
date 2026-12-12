@@ -461,8 +461,16 @@ export interface Instance {
  */
 export interface SlotContent {
   slot: string
+  /** The locals it gives the values that a scoped slot hands it, each by the name it is handed. */
+  values?: SlotValue[]
   children: View[]
   span: Span
+}
+
+/** A value that a scoped slot hands, and the local that what it is given reads it as. */
+export interface SlotValue {
+  name: string
+  local: string
 }
 
 /** The slot that what is written between the tags of a component fills. */
@@ -475,6 +483,8 @@ export const DEFAULT_SLOT = 'default'
 export interface Slot {
   kind: 'slot'
   name: string
+  /** What a scoped slot hands to what it is given, by name. */
+  arguments?: Argument[]
   fallback: View[]
   span: Span
 }

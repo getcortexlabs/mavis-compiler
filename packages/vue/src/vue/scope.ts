@@ -24,7 +24,11 @@ export class TemplateScope {
   private readonly body: ts.Block
 
   constructor(file: ts.SourceFile, checker: ts.TypeChecker) {
-    const scope = unwrap(file.statements.at(-1))
+    const last = file.statements.at(-1)
+    const scope =
+      last && ts.isVariableStatement(last)
+        ? last.declarationList.declarations[0]?.initializer
+        : unwrap(last)
     if (!scope || !ts.isArrowFunction(scope) || !ts.isBlock(scope.body)) {
       throw new Error(`${file.fileName} has no template scope`)
     }
@@ -49,10 +53,19 @@ export class TemplateScope {
     if (around && ts.isIfStatement(around) && isAt(around.expression, written)) {
       return around.expression
     }
+    if (around && ts.isReturnStatement(around)) return handed(around, written)
     const found = unwrap(around)
     if (found && isAt(found, written)) return found
     const [given] = found && ts.isCallExpression(found) ? found.arguments : []
     return given && isAt(given, written) ? given : undefined
+  }
+
+  /** The names that `#row="{ item }"` gives the values a scoped slot hands. */
+  slotValues(written: Range): ts.BindingName | undefined {
+    const found = this.statementAround(written)
+    if (!found || !ts.isVariableStatement(found)) return undefined
+    const [declaration] = found.declarationList.declarations
+    return declaration && isAt(declaration.name, written) ? declaration.name : undefined
   }
 
   handler(written: Range): ts.Block | undefined {
@@ -109,6 +122,7 @@ function holds(node: ts.Node, range: Range): boolean {
  * expression that the loop goes over or the condition checks.
  */
 function within(statement: ts.Statement, written: Range): readonly ts.Statement[] | undefined {
+  if (ts.isBlock(statement)) return statement.statements
   if (ts.isForOfStatement(statement)) {
     const body = statement.statement
     return ts.isBlock(body) && written.start >= body.getStart() ? body.statements : undefined
@@ -119,6 +133,23 @@ function within(statement: ts.Statement, written: Range): readonly ts.Statement[
   )
   if (!branch) return undefined
   return ts.isBlock(branch) ? branch.statements : [branch]
+}
+
+/** A value that a `<slot>` hands, in the object that the template returns for its types. */
+function handed(statement: ts.ReturnStatement, written: Range): ts.Expression | undefined {
+  const slots = statement.expression
+  if (!slots || !ts.isObjectLiteralExpression(slots)) return undefined
+  for (const slot of slots.properties) {
+    if (!ts.isPropertyAssignment(slot) || !ts.isObjectLiteralExpression(slot.initializer)) continue
+    for (const value of slot.initializer.properties) {
+      if (!ts.isPropertyAssignment(value)) continue
+      const inner = ts.isParenthesizedExpression(value.initializer)
+        ? value.initializer.expression
+        : value.initializer
+      if (isAt(inner, written)) return inner
+    }
+  }
+  return undefined
 }
 
 function isAt(node: ts.Node, range: Range): boolean {

@@ -399,10 +399,17 @@ class Narrowing {
         ).statements(handler.body),
       })),
       ...(node.slots && {
-        slots: node.slots.map((content) => ({
-          ...content,
-          children: this.views(content.children),
-        })),
+        slots: node.slots.map((content) => {
+          const declared = shown?.slots?.find(({ name }) => name === content.slot)
+          const whole = (name: string) => {
+            const type = declared?.parameters?.find((parameter) => parameter.name === name)?.type
+            return type !== undefined && leaf(type).kind === 'integer'
+          }
+          const inside = this.within(
+            (content.values ?? []).map(({ name, local }) => bind(local, whole(name))),
+          )
+          return { ...content, children: inside.views(content.children) }
+        }),
       }),
     }
   }
@@ -649,8 +656,25 @@ class Narrowing {
         return { ...node, on: this.control(node.on) }
       case 'instance':
         return this.instance(node)
-      case 'slot':
-        return { ...node, fallback: this.views(node.fallback) }
+      case 'slot': {
+        const declared = this.whole.slots?.find(({ name }) => name === node.name)
+        const handed = (name: string) =>
+          declared?.parameters?.find((parameter) => parameter.name === name)?.type
+        return {
+          ...node,
+          ...(node.arguments && {
+            arguments: node.arguments.map((argument) => {
+              const type = handed(argument.name)
+              const value =
+                type && leaf(type).kind === 'double'
+                  ? this.widen(argument.value)
+                  : this.retype(argument.value)
+              return { ...argument, value }
+            }),
+          }),
+          fallback: this.views(node.fallback),
+        }
+      }
       case 'when':
         return {
           ...node,

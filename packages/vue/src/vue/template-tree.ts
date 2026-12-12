@@ -21,12 +21,16 @@ export interface TemplateElement {
   children: TemplateNode[]
   /** What its `<template #name>` children give the slots of the component it is. */
   slots?: TemplateContent[]
+  /** Where `v-slot="{ item }"` on its tag takes the values its default slot hands. */
+  scope?: Range
   span: ir.Span
 }
 
 /** A `<template #name>` inside the tag of a component: what it gives the slot of that name. */
 export interface TemplateContent {
   slot: string
+  /** Where `#row="{ item }"` takes the values that a scoped slot hands. */
+  scope?: Range
   body: TemplateNode[]
   span: ir.Span
 }
@@ -35,7 +39,16 @@ export interface TemplateContent {
 export interface TemplateSlot {
   kind: 'slot'
   name: string
+  /** What `:item="item"` hands to what the slot is given. */
+  values?: SlotValue[]
   fallback: TemplateNode[]
+  span: ir.Span
+}
+
+/** `:item="item"` on a `<slot>`, by the name the value is handed as. */
+export interface SlotValue {
+  name: string
+  written: Range
   span: ir.Span
 }
 
@@ -91,7 +104,11 @@ type Prop = ElementNode['props'][number]
 const CONDITIONS = ['if', 'else-if', 'else']
 const NAME = /^[A-Za-z_$][\w$]*$/
 const SLOT_NAME = /^[A-Za-z][\w-]*$/
-const SCOPED = 'A slot that hands values to what fills it (a scoped slot) is not supported yet'
+
+/** `row-index` as a script reads it, `rowIndex`. */
+function camelizeName(name: string): string {
+  return name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase())
+}
 
 /** The template's structure, read before any of its expressions is typed. */
 export function readTemplate(
@@ -121,7 +138,7 @@ export function readTemplate(
     const { name, arg } = directive
     if (name === 'slot') {
       const message = directive.exp
-        ? SCOPED
+        ? 'v-slot on the tag of a component takes what its default slot hands, as v-slot="{ item }"'
         : 'A slot is given what a component holds between its tags, or a <template #name> there'
       report('unsupported-slot', message, directive.loc)
       return undefined
@@ -141,7 +158,16 @@ export function readTemplate(
     return undefined
   }
 
-  const element = (node: ElementNode, props: Prop[]): TemplateElement => {
+  const element = (node: ElementNode, given: Prop[]): TemplateElement => {
+    const [scoped] = directives(given, ['slot'])
+    const isScoped =
+      scoped?.exp !== undefined &&
+      (!scoped.arg ||
+        (scoped.arg.type === NodeTypes.SIMPLE_EXPRESSION &&
+          scoped.arg.isStatic &&
+          scoped.arg.content === ir.DEFAULT_SLOT))
+    const scope = isScoped ? written(scoped.exp) : undefined
+    const props = scope ? given.filter((candidate) => candidate !== scoped) : given
     const attributes = props.flatMap((candidate): TemplateProp[] => {
       if (candidate.type === NodeTypes.ATTRIBUTE) {
         return [
@@ -200,6 +226,7 @@ export function readTemplate(
       ...(caption.length ? { caption } : {}),
       children: inside,
       ...(slots.length ? { slots } : {}),
+      ...(scope && { scope }),
       span: span(node.loc),
     }
   }
@@ -222,22 +249,20 @@ export function readTemplate(
       isRead = false
     }
     const { arg } = given
-    if (given.exp) {
-      report('unsupported-slot', SCOPED, given.loc)
-      return undefined
-    }
     if (arg && (arg.type !== NodeTypes.SIMPLE_EXPRESSION || !arg.isStatic)) {
       report('unsupported-slot', 'A slot is given by its name, as in #footer, for now', given.loc)
       return undefined
     }
     const slot = arg?.content ?? ir.DEFAULT_SLOT
+    const scope = written(given.exp)
     const body = children(template.children)
-    return isRead ? { slot, body, span: span(template.loc) } : undefined
+    return isRead ? { slot, ...(scope && { scope }), body, span: span(template.loc) } : undefined
   }
 
   /** `<slot name="footer">`, with what it holds for when it is given nothing. */
   const outlet = (node: ElementNode, props: Prop[]): TemplateSlot => {
     let name: string = ir.DEFAULT_SLOT
+    const values: SlotValue[] = []
     for (const candidate of props) {
       if (candidate.type === NodeTypes.ATTRIBUTE && candidate.name === 'name') {
         name = candidate.value?.content ?? ''
@@ -246,24 +271,45 @@ export function readTemplate(
         }
         continue
       }
-      const isBound =
-        candidate.type === NodeTypes.ATTRIBUTE ||
-        (candidate.name === 'bind' && candidate.arg?.type === NodeTypes.SIMPLE_EXPRESSION)
       const isNamed =
         candidate.type === NodeTypes.DIRECTIVE &&
         candidate.arg?.type === NodeTypes.SIMPLE_EXPRESSION &&
         candidate.arg.content === 'name'
+      const handed =
+        candidate.type === NodeTypes.DIRECTIVE &&
+        candidate.name === 'bind' &&
+        candidate.arg?.type === NodeTypes.SIMPLE_EXPRESSION &&
+        candidate.arg.isStatic &&
+        candidate.modifiers.length === 0 &&
+        !isNamed
+          ? written(candidate.exp)
+          : undefined
+      if (handed && candidate.type === NodeTypes.DIRECTIVE) {
+        const value = camelizeName((candidate.arg as { content: string }).content)
+        if (values.some((each) => each.name === value)) {
+          report('unsupported-slot', `The slot hands ${value} twice`, candidate.loc)
+        }
+        values.push({ name: value, written: handed, span: span(candidate.loc) })
+        continue
+      }
+      const isStatic = candidate.type === NodeTypes.ATTRIBUTE
       report(
-        isBound ? 'unsupported-slot' : 'unsupported-directive',
+        isStatic || isNamed ? 'unsupported-slot' : 'unsupported-directive',
         isNamed
           ? 'A slot is named with a constant, as in name="footer", for now'
-          : isBound
-            ? SCOPED
+          : isStatic
+            ? `A slot hands a value written as an expression, as in :${candidate.name}="${candidate.name}"`
             : `${spelled(candidate)} is not supported on a slot`,
         candidate.loc,
       )
     }
-    return { kind: 'slot', name, fallback: children(node.children), span: span(node.loc) }
+    return {
+      kind: 'slot',
+      name,
+      ...(values.length > 0 && { values }),
+      fallback: children(node.children),
+      span: span(node.loc),
+    }
   }
 
   /** Hidden elements are removed from layout on both native targets. */
