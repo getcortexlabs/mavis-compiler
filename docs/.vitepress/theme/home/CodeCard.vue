@@ -2,11 +2,10 @@
 import { ref } from 'vue'
 import { useMotion, pressable } from '../motion'
 import CodePane from './CodePane.vue'
+import { useText } from './text'
 import {
   filenames,
   languages,
-  note,
-  parts,
   source,
   targets,
   written,
@@ -16,6 +15,7 @@ import {
 } from './excerpts'
 
 const part = defineModel<Part>({ required: true })
+const text = useText()
 const language = ref<Language>('vue')
 const target = ref<Target>('swift')
 const motion = useMotion()
@@ -24,9 +24,9 @@ const vPress = pressable(motion)
 
 <template>
   <div class="code-card">
-    <div class="code-tabs" role="group" aria-label="Part of the screen">
+    <div class="code-tabs" role="group" :aria-label="text.code.part">
       <button
-        v-for="(label, name) in parts"
+        v-for="(label, name) in text.code.parts"
         :key="name"
         v-press="0.94"
         type="button"
@@ -36,7 +36,7 @@ const vPress = pressable(motion)
         {{ label }}
       </button>
     </div>
-    <p class="code-note">{{ note(part, language) }}</p>
+    <p class="code-note">{{ text.code.note(part, language) }}</p>
     <div class="code-body">
       <CodePane
         v-memo="[part, language]"
@@ -44,7 +44,7 @@ const vPress = pressable(motion)
         :syntax="language"
         :excerpt="source[language][part]"
       >
-        <div class="code-switch" role="group" aria-label="Source language">
+        <div class="code-switch" role="group" :aria-label="text.code.source">
           <button
             v-for="(label, name) in languages"
             :key="name"
@@ -61,7 +61,7 @@ const vPress = pressable(motion)
         :syntax="target"
         :excerpt="written[language][target][part]"
       >
-        <div class="code-switch" role="group" aria-label="Generated target">
+        <div class="code-switch" role="group" :aria-label="text.code.target">
           <button
             v-for="(label, name) in targets"
             :key="name"
