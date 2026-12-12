@@ -480,8 +480,8 @@ class Video extends View {
 }
 
 /// A map around a place, with a pin on it when it has a [title].
-class MapView extends View {
-  const MapView({
+class GeoMap extends View {
+  const GeoMap({
     required num latitude,
     required num longitude,
     num? zoom,
@@ -789,6 +789,36 @@ external Future<String?> pickPhoto();
 /// Lets the person take a photo with the camera, and gives the `file:` URL of
 /// it, or null. The reason is the one iOS shows when it asks for the camera.
 external Future<String?> takePhoto(String reason);
+
+/// Opens a link in the app that handles it, as the browser does a web address,
+/// and gives whether it opened.
+external Future<bool> openUrl(String url);
+
+/// Offers a text to the apps and people the platform shares with. A computer
+/// puts it on the clipboard.
+external void share(String text);
+
+/// Puts a text on the clipboard.
+external void copyToClipboard(String text);
+
+/// The text on the clipboard, when there is one.
+external Future<String?> readClipboard();
+
+/// A tap that is felt: `light`, `medium`, `heavy`, `success`, `warning`,
+/// `error` or `selection`.
+external void haptic(String kind);
+
+/// Asks the person to show it is them, with their face, a fingerprint or the
+/// lock of the screen, and gives whether they did. The reason is the one iOS
+/// shows, written as a literal.
+external Future<bool> confirmWithBiometrics(String reason);
+
+/// Where the device is, as `[latitude, longitude]`, once the person allows it,
+/// or null. The reason is the one iOS shows when it asks, written as a literal.
+external Future<List<double>?> currentLocation(String reason);
+
+/// Shows a short message over the app, which goes away by itself.
+external void showToast(String message);
 
 /// Shows a notification [seconds] from now, even when the app is closed, after
 /// asking the person to allow notifications. One scheduled with the same [id]

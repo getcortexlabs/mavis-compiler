@@ -12,6 +12,7 @@ import {
   mergeRequirements,
   asksForNotifications,
   notifies,
+  usesDevice,
   signsIn,
   reportsErrors,
   sells,
@@ -106,6 +107,7 @@ export const swiftui: Backend = {
     if (sources.some((source) => /\bColor\(light: /.test(source.contents))) native.add('MvColor')
     if (asksForPhotos(module.natives)) native.add('MvPhotos')
     if (asksForNotifications(module.natives)) native.add('MvNotifications')
+    if (usesDevice(module.natives)) native.add('MvDevice')
     if (signsIn(module.natives).size) native.add('MvSignIn')
     if (reportsErrors(module.natives)) native.add('MvSentry')
     if (sells(module.natives)) native.add('MvPurchases')

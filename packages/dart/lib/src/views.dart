@@ -198,7 +198,7 @@ extension Views on Lower {
       'kind': 'element',
       'tag': switch (name) {
         'ListView' => 'List',
-        'MapView' => 'Map',
+        'GeoMap' => 'Map',
         _ => name,
       },
       'attributes': attributes,

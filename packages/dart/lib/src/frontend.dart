@@ -480,7 +480,9 @@ class Lower {
     for (final member in members(c))
       if (member is ConstructorDeclaration)
         for (final arg in member.parameters.parameters)
-          if (arg is FieldFormalParameter) arg.name.lexeme,
+          if ((arg is DefaultFormalParameter ? arg.parameter : arg)
+              is FieldFormalParameter)
+            arg.name!.lexeme,
   };
 
   Json model() => {

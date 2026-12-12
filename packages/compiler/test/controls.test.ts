@@ -111,7 +111,7 @@ class App extends Component {
     Text(chosen),
     WebView(src: 'https://example.com', style: Style(height: 200)),
     Video(src: 'https://example.com/movie.mp4', style: Style(height: 200)),
-    MapView(latitude: -23.55, longitude: -46.63, zoom: 12, title: 'São Paulo', style: Style(height: 200)),
+    GeoMap(latitude: -23.55, longitude: -46.63, zoom: 12, title: 'São Paulo', style: Style(height: 200)),
   ]);
 }
 `

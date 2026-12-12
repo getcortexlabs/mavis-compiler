@@ -813,6 +813,13 @@ export const compose: ir.Backend = {
           )
           .join('')}`,
       })
+    if (ir.usesDevice(module.natives))
+      files.push({
+        path: 'platform/MavisDevice.kt',
+        contents: template(
+          platform === 'mobile' ? 'MavisDeviceAndroid.kt' : 'MavisDeviceDesktop.kt',
+        ).replace(/^package mavis\.generated$/m, `package ${base}.platform`),
+      })
     if (ir.asksForNotifications(module.natives))
       files.push({
         path: 'platform/MavisNotifications.kt',

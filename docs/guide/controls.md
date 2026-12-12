@@ -28,7 +28,7 @@ TimePicker(value: alarm, onChange: (v) => alarm = v, label: 'Alarm'),
 Menu(label: 'More', actions: ['Edit', 'Delete'], onAction: (name) => run(name)),
 WebView(src: 'https://example.com', style: Style(height: 400)),
 Video(src: movie.url, style: Style(height: 220)),
-MapView(latitude: -23.55, longitude: -46.63, zoom: 12, title: 'São Paulo', style: Style(height: 300)),
+GeoMap(latitude: -23.55, longitude: -46.63, zoom: 12, title: 'São Paulo', style: Style(height: 300)),
 ```
 
 :::
@@ -42,7 +42,7 @@ MapView(latitude: -23.55, longitude: -46.63, zoom: 12, title: 'São Paulo', styl
 | `Video`      | The video at `src`, with the controls of the platform                     | `VideoPlayer` of AVKit           | Media3 `PlayerView`     | A button that opens the player  |
 | `Map`        | The place at `latitude` and `longitude`, with a pin when it has a `title` | MapKit `Map`                     | Google Maps             | A button that opens the map     |
 
-A whole number kept by a `Slider` stays whole: what is dragged is rounded. `zoom` goes from 1, the whole world, to 20, a building, and is 14 when it is not given. A `WebView`, a `Video` and a `Map` take the room their style gives them, as a `height`.
+Dart names the map `GeoMap`, so that it does not clash with a native `MapView` of the app. A whole number kept by a `Slider` stays whole: what is dragged is rounded. `zoom` goes from 1, the whole world, to 20, a building, and is 14 when it is not given. A `WebView`, a `Video` and a `Map` take the room their style gives them, as a `height`.
 
 ## Google Maps on Android
 

@@ -19,6 +19,10 @@ export const FIREBASE_MESSAGING = 'com.google.firebase:firebase-messaging:25.0.2
 
 /** The built-ins that give their result at once, and are not awaited. */
 const SETTLED = new Set([
+  ir.SHARE,
+  ir.COPY_TO_CLIPBOARD,
+  ir.HAPTIC,
+  ir.SHOW_TOAST,
   ir.CANCEL_NOTIFICATION,
   ir.REPORT_ERROR,
   ir.WINDOW_WIDTH,
@@ -118,6 +122,41 @@ const BUILT_INS: Readonly<Record<string, Pick<ir.NativeFunction, 'parameters' | 
   [ir.CANCEL_NOTIFICATION]: {
     parameters: [{ name: 'id', type: { kind: 'string' } }],
     result: undefined,
+  },
+  [ir.OPEN_URL]: {
+    parameters: [{ name: 'url', type: { kind: 'string' } }],
+    result: { kind: 'boolean' },
+  },
+  [ir.SHARE]: { parameters: [{ name: 'text', type: { kind: 'string' } }], result: undefined },
+  [ir.COPY_TO_CLIPBOARD]: {
+    parameters: [{ name: 'text', type: { kind: 'string' } }],
+    result: undefined,
+  },
+  [ir.READ_CLIPBOARD]: { parameters: [], result: ir.optional({ kind: 'string' }) },
+  [ir.HAPTIC]: { parameters: [{ name: 'kind', type: { kind: 'string' } }], result: undefined },
+  [ir.CONFIRM_WITH_BIOMETRICS]: {
+    parameters: [{ name: 'reason', type: { kind: 'string' } }],
+    result: { kind: 'boolean' },
+  },
+  [ir.CURRENT_LOCATION]: {
+    parameters: [{ name: 'reason', type: { kind: 'string' } }],
+    result: ir.optional({ kind: 'array', element: { kind: 'double' } }),
+  },
+  [ir.SHOW_TOAST]: {
+    parameters: [{ name: 'message', type: { kind: 'string' } }],
+    result: undefined,
+  },
+}
+
+/** What a built-in that asks the person for something asks, with an example of its reason. */
+const ASKING: Readonly<Record<string, { permission: ir.Permission; example: string }>> = {
+  [ir.CONFIRM_WITH_BIOMETRICS]: {
+    permission: 'biometrics',
+    example: "confirmWithBiometrics('Shows your balance')",
+  },
+  [ir.CURRENT_LOCATION]: {
+    permission: 'location',
+    example: "currentLocation('Finds the stores near you')",
   },
 }
 
@@ -293,6 +332,33 @@ export class Natives {
       androidPermissions: [],
       androidMetadata: [],
       androidSchemes: [given],
+      span: context.span(call),
+    })
+  }
+
+  /** What a built-in asks the person for, with the reason it gives as a literal. */
+  asking(call: ts.CallExpression, name: string, context: Pick<Context, 'span'>): void {
+    const asked = ASKING[name]
+    if (!asked) return
+    const [reason, ...more] = call.arguments
+    const why =
+      reason && (ts.isStringLiteral(reason) || ts.isNoSubstitutionTemplateLiteral(reason))
+        ? reason.text.trim()
+        : ''
+    if (!why || more.length)
+      throw refuse(
+        context,
+        call,
+        'invalid-requirement',
+        `Give ${name} the reason iOS shows when it asks, as a literal: ${asked.example}`,
+      )
+    this.asked.push({
+      permissions: [{ name: asked.permission, reason: why }],
+      swiftPackages: [],
+      dependencies: { android: [], desktop: [] },
+      repositories: [],
+      androidPermissions: [],
+      androidMetadata: [],
       span: context.span(call),
     })
   }
@@ -560,6 +626,7 @@ export function nativeAwaited(
   if (native.builtIn && native.name === REQUEST_PERMISSION)
     return { call, native, permission: context.natives!.permission(call, context) }
   if (native.builtIn && native.name === ir.TAKE_PHOTO) context.natives!.camera(call, context)
+  if (native.builtIn) context.natives!.asking(call, native.name, context)
   if (native.builtIn && native.name === ir.AUTHENTICATE) context.natives!.callback(call, context)
   return { call, native }
 }

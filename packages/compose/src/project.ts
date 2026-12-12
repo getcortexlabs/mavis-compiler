@@ -259,6 +259,14 @@ export function packaged(
     )
     .join('')
   const src = `src/main/kotlin/${folder(base)}/`
+  const toasts = files.some(
+    ({ path, contents }) =>
+      path === 'platform/MavisDevice.kt' && contents.includes('fun MvToastHost('),
+  )
+  const toasted = (root: string) =>
+    toasts
+      ? `androidx.compose.foundation.layout.Box { ${root}; ${base}.platform.MvToastHost() }`
+      : root
   const asks = android && has('platform/MavisPermissions.kt')
   const keeps = has('data/StoragePlatform.kt')
   const caches = has('data/Http.kt')
@@ -419,11 +427,11 @@ ${
           : ''
       }${caches ? `\n    MvOffline.directory = mvUserCache(${quote(app.identifier)})` : ''}
     application {
-        Window(onCloseRequest = ::exitApplication, title = ${quote(app.name)}) { MvTheme { ${shown(name(app.root))} } }
+        Window(onCloseRequest = ::exitApplication, title = ${quote(app.name)}) { MvTheme { ${toasted(shown(name(app.root)))} } }
     }
 }`
     : `fun main() = application {
-    Window(onCloseRequest = ::exitApplication, title = ${quote(app.name)}) { MvTheme { ${shown(name(app.root))} } }
+    Window(onCloseRequest = ::exitApplication, title = ${quote(app.name)}) { MvTheme { ${toasted(shown(name(app.root)))} } }
 }`
 }
 `,

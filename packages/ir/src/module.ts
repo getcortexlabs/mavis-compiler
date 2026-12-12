@@ -266,6 +266,39 @@ export const asksForNotifications = (natives: readonly Native[] | undefined): bo
       (native.name === SCHEDULE_NOTIFICATION || native.name === CANCEL_NOTIFICATION),
   ) ?? false
 
+export const OPEN_URL = 'openUrl'
+export const SHARE = 'share'
+export const COPY_TO_CLIPBOARD = 'copyToClipboard'
+export const READ_CLIPBOARD = 'readClipboard'
+export const HAPTIC = 'haptic'
+export const CONFIRM_WITH_BIOMETRICS = 'confirmWithBiometrics'
+export const CURRENT_LOCATION = 'currentLocation'
+export const SHOW_TOAST = 'showToast'
+
+/** The built-ins that reach the device: its links, clipboard, haptics, biometrics, place and toasts. */
+export const DEVICE = [
+  OPEN_URL,
+  SHARE,
+  COPY_TO_CLIPBOARD,
+  READ_CLIPBOARD,
+  HAPTIC,
+  CONFIRM_WITH_BIOMETRICS,
+  CURRENT_LOCATION,
+  SHOW_TOAST,
+]
+
+/** Whether a module calls a built-in that reaches the device, which each target writes. */
+export const usesDevice = (natives: readonly Native[] | undefined): boolean =>
+  natives?.some(
+    (native) => native.kind === 'function' && native.builtIn && DEVICE.includes(native.name),
+  ) ?? false
+
+/** Whether a module shows toasts, which the window of the app shows over everything. */
+export const showsToasts = (natives: readonly Native[] | undefined): boolean =>
+  natives?.some(
+    (native) => native.kind === 'function' && native.builtIn && native.name === SHOW_TOAST,
+  ) ?? false
+
 /** The async function of the root component that the app runs in the background. */
 export const BACKGROUND = '__mvBackground'
 

@@ -69,6 +69,7 @@ export default defineConfig({
           { text: 'Writing components in React', link: '/guide/react' },
           { text: 'Native components', link: '/guide/native-components' },
           { text: 'Native code', link: '/guide/native-code' },
+          { text: 'Device APIs', link: '/guide/native-apis' },
           { text: 'HTTP and typed JSON', link: '/guide/http' },
           { text: 'Forms and validation', link: '/guide/forms' },
           { text: 'Storage', link: '/guide/storage' },

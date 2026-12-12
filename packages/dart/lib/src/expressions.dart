@@ -329,6 +329,7 @@ extension Expressions on Lower {
         );
       natives.builtIns.putIfAbsent(name, () => span(n));
       if (name == 'takePhoto') askedCamera(unit, n, natives);
+      askedReason(unit, n, natives);
       if (name == 'requestPushToken') askedPush(unit, n, natives);
       if (name == 'scheduleNotification' || name == 'cancelNotification')
         askedNotifications(unit, n, natives);
@@ -364,7 +365,14 @@ extension Expressions on Lower {
         'purchase' ||
         'isPurchased' ||
         'authenticate' ||
-        'signInWithGoogle' => [
+        'signInWithGoogle' ||
+        'openUrl' ||
+        'share' ||
+        'copyToClipboard' ||
+        'haptic' ||
+        'confirmWithBiometrics' ||
+        'currentLocation' ||
+        'showToast' => [
           for (final argument in n.argumentList.arguments) expr(argument),
         ],
         _ => <Json>[],
@@ -377,7 +385,17 @@ extension Expressions on Lower {
               if (later) 'awaited': true,
               'arguments': arguments,
               'type': switch (name) {
-                'requestPermission' || 'scheduleNotification' => boolean,
+                'requestPermission' ||
+                'scheduleNotification' ||
+                'openUrl' ||
+                'confirmWithBiometrics' => boolean,
+                'currentLocation' => {
+                  'kind': 'optional',
+                  'of': {
+                    'kind': 'array',
+                    'element': {'kind': 'double'},
+                  },
+                },
                 _ => {'kind': 'optional', 'of': string},
               },
             }
