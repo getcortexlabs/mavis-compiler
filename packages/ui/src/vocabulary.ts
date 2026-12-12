@@ -112,6 +112,13 @@ export interface Elements {
     scrollTo?: string | number
     scrollAlign?: 'start' | 'center' | 'end'
     scrollTrigger?: number
+    reorder?: boolean
+    onEndReached?: () => void
+  }
+  ListItem: {
+    actions?: string[]
+    onAction?: (name: string) => void
+    onDelete?: () => void
   }
   Glass: Layout &
     Tracks & {

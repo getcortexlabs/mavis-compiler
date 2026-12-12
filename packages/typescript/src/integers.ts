@@ -637,6 +637,21 @@ class Narrowing {
           rows: this.each(node.rows),
           ...(node.scrollTo && { scrollTo: this.retype(node.scrollTo) }),
           ...(node.scrollTrigger && { scrollTrigger: this.retype(node.scrollTrigger) }),
+          ...(node.reorder && { reorder: this.place(node.reorder) }),
+          ...(node.endReached && { endReached: this.statements(node.endReached) }),
+        }
+      case 'listItem':
+        return {
+          ...node,
+          content: this.view(node.content),
+          ...(node.delete && { delete: this.statements(node.delete) }),
+          ...(node.actions && {
+            actions: {
+              ...node.actions,
+              names: this.retype(node.actions.names),
+              body: this.statements(node.actions.body),
+            },
+          }),
         }
       case 'picker':
         return {

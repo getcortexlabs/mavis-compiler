@@ -214,6 +214,7 @@ export function packaged(
     'designsystem/Fields.kt',
     'designsystem/Tabs.kt',
     'designsystem/Forms.kt',
+    'designsystem/ListItems.kt',
     'data/Http.kt',
   ].some(has)
   if (material3)

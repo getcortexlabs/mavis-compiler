@@ -943,6 +943,8 @@ export const compose: ir.Backend = {
         template(platform === 'mobile' ? 'MavisLogAndroid.kt' : 'MavisLogDesktop.kt'),
       )
     if (helpers.delete('timers')) own('util', 'Timers.kt', template('MavisTimers.kt'))
+    if (helpers.delete('listItems'))
+      own('designsystem', 'ListItems.kt', template('MavisListItems.kt'))
     if (helpers.delete('i18n')) {
       own('util', 'I18n.kt', template('MavisI18n.kt'))
       own('util', 'Translations.kt', translationTable(`${base}.util`, translations, platform))

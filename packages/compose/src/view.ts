@@ -274,6 +274,14 @@ export function view(
   const read = (e: ir.Expression) => expr(e, ctx)
   const children = (list: ir.View[], inside: Parent, backAction?: BackAction) =>
     list.forEach((child) => view(child, out, ctx, inside, 'Modifier', backAction))
+  /** What a list runs when its last row is composed, which is once for each length it has. */
+  const reached = (list: ir.NativeList, rows: string) => {
+    if (!list.endReached) return
+    out.block(
+      `if (__mvIndex == ${rows}.lastIndex) androidx.compose.runtime.LaunchedEffect(${rows}.size) {`,
+      () => statements(list.endReached!, out, ctx, 'LaunchedEffect'),
+    )
+  }
   /**
    * The views of a branch that comes and goes animated, laid out as they would be without it. The
    * views of a branch that is leaving are drawn until it has left, so what was narrowed for them is
@@ -497,16 +505,22 @@ export function view(
               ? `(${target}).let { if (it.isFinite() && it.toLong().toDouble() == it) it.toLong() else null }`
               : `(${target}).toDouble()`
         }
+        const index = rows.index || node.endReached ? '__mvIndex' : '_'
         out.block(
-          `MvAnchoredList(${read(rows.items)}, { ${item} -> ${read(key)} }, ${m}, ${node.initialAnchor === 'end'}, ${!!node.followEnd}, ${target}, ${quote(node.scrollAlign ?? 'start')}, ${node.scrollTrigger ? `(${read(node.scrollTrigger)}).toDouble()` : '0.0'}) { ${rows.index ? '__mvIndex' : '_'}, ${item} ->`,
+          `MvAnchoredList(${read(rows.items)}, { ${item} -> ${read(key)} }, ${m}, ${node.initialAnchor === 'end'}, ${!!node.followEnd}, ${target}, ${quote(node.scrollAlign ?? 'start')}, ${node.scrollTrigger ? `(${read(node.scrollTrigger)}).toDouble()` : '0.0'}) { ${index}, ${item} ->`,
           () => {
             if (rows.index) out.line(`val ${name(rows.index)} = __mvIndex.toLong()`)
             children(rows.children, undefined)
+            reached(node, read(rows.items))
           },
         )
         break
       }
-      out.block(`androidx.compose.foundation.lazy.LazyColumn(${m}) {`, () => {
+      const open = node.reorder
+        ? `MvReorderList(${m}, { __mvFrom, __mvTo -> ${assigned(node.reorder, `${read(node.reorder)}.mvMove(__mvFrom, __mvTo)`, ctx)} }) { __mvReorder ->`
+        : `androidx.compose.foundation.lazy.LazyColumn(${m}) {`
+      if (node.reorder) ctx.helpers.add('listItems')
+      out.block(open, () => {
         const items = read(rows.items)
         out.line(`val __mvRows = ${items}`)
         out.block(`items(count = __mvRows.size, key = { __mvIndex ->`, () => {
@@ -517,9 +531,33 @@ export function view(
         out.block(') { __mvIndex ->', () => {
           out.line(`val ${item} = __mvRows[__mvIndex]`)
           if (rows.index) out.line(`val ${name(rows.index)} = __mvIndex.toLong()`)
-          children(rows.children, undefined)
+          if (node.reorder)
+            out.block(
+              `androidx.compose.foundation.layout.Box(Modifier.mvReorderable(__mvReorder, ${read(rows.key!)})) {`,
+              () => children(rows.children, undefined),
+            )
+          else children(rows.children, undefined)
+          reached(node, '__mvRows')
         })
       })
+      break
+    }
+    case 'listItem': {
+      ctx.helpers.add('listItems')
+      const deletes = node.delete
+        ? (() => {
+            const body = new ir.Writer()
+            body.indent(() => statements(node.delete!, body, ctx, 'mvDelete'))
+            return `mvDelete@{\n${body.toString()}}`
+          })()
+        : 'null'
+      const actions = node.actions
+      const names = actions ? read(actions.names) : 'emptyList()'
+      out.line(
+        `MvListItem(${deletes}, ${names}, mvAction@{ ${actions ? name(actions.parameter) : '_'} ->`,
+      )
+      if (actions) out.indent(() => statements(actions.body, out, ctx, 'mvAction'))
+      out.block('}) {', () => children([node.content], undefined))
       break
     }
     case 'picker':

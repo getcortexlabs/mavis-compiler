@@ -35,6 +35,7 @@ export type Helper =
   | 'log'
   | 'i18n'
   | 'timers'
+  | 'listItems'
 
 export function reject(ctx: Context, code: string, message: string): void {
   ctx.diagnostics.push({ code, message, span: ctx.span })

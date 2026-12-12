@@ -98,7 +98,10 @@ function read(node: ir.View): ir.Expression[] {
       return [
         ...(node.scrollTo ? [node.scrollTo] : []),
         ...(node.scrollTrigger ? [node.scrollTrigger] : []),
+        ...(node.reorder ? [node.reorder] : []),
       ]
+    case 'listItem':
+      return node.actions ? [node.actions.names] : []
     case 'form':
     case 'slot':
       return []

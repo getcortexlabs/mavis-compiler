@@ -28,6 +28,7 @@ export const Screen = primitive('Screen')
 export const Toolbar = primitive('Toolbar')
 export const Action = primitive('Action')
 export const List = primitive('List')
+export const ListItem = primitive<'ListItem', Elements['ListItem'] & Holding>('ListItem')
 export const Picker = primitive('Picker')
 export function Request<T>(props: RequestAttributes<T>) {
   return createElement<RequestAttributes<T>>('Request', props)

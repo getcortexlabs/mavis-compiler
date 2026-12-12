@@ -83,6 +83,9 @@ export function slotHolders(
         case 'each':
           walk(node.children, holder)
           break
+        case 'listItem':
+          walk([node.content], holder)
+          break
         case 'instance':
           for (const content of node.slots ?? []) {
             walk(content.children, { given: node.component, slot: content.slot })
@@ -111,6 +114,8 @@ export function heldViews(node: View): View[] {
       return [node.content]
     case 'list':
       return [node.rows]
+    case 'listItem':
+      return [node.content]
     case 'navigation':
       return [node.root, ...(node.destination ? [node.destination.screen] : [])]
     case 'tabs':

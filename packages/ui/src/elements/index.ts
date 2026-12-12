@@ -1,7 +1,7 @@
 import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import type { Given, Node } from '../element.js'
 import type { Sheet } from '../style/sheet.js'
-import { datePicker, nativeList, picker } from './collections.js'
+import { datePicker, misplacedListItem, nativeList, picker } from './collections.js'
 import { button, pressable } from './button.js'
 import { tabs } from './tabs.js'
 import { frame } from './frame.js'
@@ -27,6 +27,7 @@ const definitions = new Map<string, Definition>([
   ['Screen', page],
   ['Scroll', scrollView],
   ['List', nativeList],
+  ['ListItem', misplacedListItem],
   ['Form', form],
   ['Progress', progress],
   ['Picker', picker],

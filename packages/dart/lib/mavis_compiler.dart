@@ -132,11 +132,24 @@ class ListView extends View {
     Object? scrollTo,
     String? scrollAlign,
     num? scrollTrigger,
+    bool? reorder,
+    void Function()? onEndReached,
     required List<View> children,
     super.className,
     super.style,
     super.row,
     super.col,
+    super.key,
+  });
+}
+
+/// The row of a [ListView]: swiped away to delete it, and held for its actions.
+class ListItem extends View {
+  const ListItem({
+    List<String>? actions,
+    void Function(String name)? onAction,
+    void Function()? onDelete,
+    required View child,
     super.key,
   });
 }

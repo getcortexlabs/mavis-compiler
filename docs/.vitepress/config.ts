@@ -92,6 +92,7 @@ export default defineConfig({
           { text: 'DatePicker', link: '/guide/dates' },
           { text: 'Pressable', link: '/guide/pressable' },
           { text: 'List position and anchors', link: '/guide/list-position' },
+          { text: 'Swipe, hold, reorder and load more', link: '/guide/list-actions' },
           { text: 'Images', link: '/guide/images' },
           { text: 'Computed, watchers, effects', link: '/guide/reactivity' },
           { text: 'Timers and lifecycle', link: '/guide/timers' },

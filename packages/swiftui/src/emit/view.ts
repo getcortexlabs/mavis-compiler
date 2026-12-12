@@ -185,18 +185,28 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         const align = { start: 'top', center: 'center', end: 'bottom' }[node.scrollAlign ?? 'start']
         out.block(
           `MvAnchoredList(items: ${data}, id: \\.${path}, initialEnd: ${node.initialAnchor === 'end'}, followEnd: ${!!node.followEnd}, target: ${target}, alignment: .${align}, trigger: ${node.scrollTrigger ? `Double(${expression(node.scrollTrigger, site)})` : '0'}) { ${args} in`,
-          () =>
-            row(
-              rows.items,
-              rows.children,
-              out,
-              binding({ ...site, within: 'vertical' }, [rows.item, rows.index]),
-            ),
+          () => {
+            const inside = binding({ ...site, within: 'vertical' }, [rows.item, rows.index])
+            reaching(node, out, inside, () => row(rows.items, rows.children, out, inside))
+          },
         )
         modified([...inner, ...outer], false)
         break
       }
-      out.block('SwiftUI.List {', () => view(node.rows, out, { ...site, within: 'vertical' }))
+      out.block('SwiftUI.List {', () => {
+        const rows = node.rows
+        const inside = { ...site, within: 'vertical' as const }
+        if (node.endReached) {
+          const each = binding(inside, [rows.item, rows.index])
+          out.block(repetition(rows, inside), () =>
+            reaching(node, out, each, () => row(rows.items, rows.children, out, each)),
+          )
+        } else view(rows, out, inside)
+        if (node.reorder)
+          out.line(
+            `.onMove { ${expression(node.reorder, site)}.move(fromOffsets: $0, toOffset: $1) }`,
+          )
+      })
       // Automatic buttons inside one SwiftUI row share the row-wide tap target.
       modified(['.buttonStyle(.borderless)', ...inner, ...outer], false)
       break
@@ -385,7 +395,57 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         row(node.items, node.children, out, binding(site, [node.item, node.index])),
       )
       break
+    case 'listItem':
+      listItem(node, out, site, () => view(node.content, out, site))
+      break
   }
+}
+
+/** The row of a list, with what swiping it and holding it does. */
+function listItem(node: ir.ListItem, out: Writer, site: Site, content: () => void): void {
+  out.block('Group {', content)
+  if (node.delete) {
+    out.block('.swipeActions(edge: .trailing, allowsFullSwipe: true) {', () => {
+      out.line('Button(role: .destructive) {')
+      out.indent(() => statements(node.delete!, out, site))
+      out.line('} label: {')
+      out.indent(() => out.line('Label("Delete", systemImage: "trash")'))
+      out.line('}')
+    })
+  }
+  if (node.actions) {
+    const { names, parameter, body } = node.actions
+    const chosen = binding(site, [parameter])
+    const name = local(parameter, chosen)
+    out.block('.contextMenu {', () =>
+      out.block(`ForEach(${expression(names, site)}, id: \\.self) { ${name} in`, () => {
+        out.line(`Button(${name}) {`)
+        out.indent(() => statements(body, out, chosen))
+        out.line('}')
+      }),
+    )
+  }
+}
+
+/**
+ * The views of a row, and when the list loads more as its end comes into view, what does it
+ * when the row shown is the last.
+ */
+function reaching(list: ir.NativeList, out: Writer, site: Site, views: () => void): void {
+  if (!list.endReached) return views()
+  const rows = list.rows
+  const key = identityOf(rows, site)
+  const items = expression(rows.items, site)
+  const last =
+    key === undefined && rows.index !== undefined
+      ? `${local(rows.index, site)} == ${items}.count - 1`
+      : `${items}.last?.${key ?? 'self'} == ${local(rows.item, site)}.${key ?? 'self'}`
+  out.block('Group {', views)
+  out.block('.onAppear {', () => {
+    out.line(`if ${last} {`)
+    out.indent(() => statements(list.endReached!, out, site))
+    out.line('}')
+  })
 }
 
 const TRANSITIONS: Record<ir.Transition, string> = {
@@ -421,6 +481,8 @@ function animated(node: ir.When, out: Writer, site: Site, barVisibility?: string
  */
 function row(items: ir.Expression, children: ir.View[], out: Writer, site: Site): void {
   const [only, ...others] = children
+  if (only?.kind === 'listItem' && others.length === 0)
+    return listItem(only, out, site, () => row(items, [only.content], out, site))
   const isOwn = only?.kind === 'instance' && others.length === 0
   const views = () => children.forEach((child) => view(child, out, site))
   if (isOwn || items.type.kind !== 'array' || items.type.element.kind !== 'object') return views()

@@ -310,6 +310,9 @@ export function render(
           'onOpen',
           'onMessage',
           'onClose',
+          'onEndReached',
+          'onDelete',
+          'onAction',
         ].includes(key)
       ) {
         const v = attrValue(p)

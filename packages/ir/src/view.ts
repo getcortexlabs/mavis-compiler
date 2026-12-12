@@ -3,7 +3,7 @@ import type { Span } from './span.js'
 import type { Statement } from './statement.js'
 import type { Color, Placement, Style } from './style.js'
 
-export type View = Boxed | Screen | Navigation | Tabs | Instance | Slot | When | Each
+export type View = Boxed | Screen | Navigation | Tabs | Instance | Slot | When | Each | ListItem
 
 /** A view that takes up room of its own, with a `style` that says how. */
 export type Boxed =
@@ -119,8 +119,34 @@ export interface NativeList {
   scrollTo?: Expression
   scrollAlign?: Placement
   scrollTrigger?: Expression
+  /**
+   * The array the rows come from, when holding a row and dragging it moves it there: the row goes
+   * out of where it was and in where it is dropped.
+   */
+  reorder?: Place
+  /** What runs when the last row comes into view, as to load the rows that come after it. */
+  endReached?: Statement[]
   style: Style
   span: Span
+}
+
+/**
+ * The row of a List, which is swiped away to delete it and held for a menu of what can be done
+ * with it. What runs reads the element of its row.
+ */
+export interface ListItem {
+  kind: 'listItem'
+  content: View
+  delete?: Statement[]
+  actions?: RowActions
+  span: Span
+}
+
+/** The names of what holding a row offers, and what runs with the one chosen in `parameter`. */
+export interface RowActions {
+  names: Expression
+  parameter: string
+  body: Statement[]
 }
 
 export interface Picker {

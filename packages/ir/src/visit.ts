@@ -333,6 +333,11 @@ export function bodies(component: Component): Statement[][] {
   visitViews([component.view], {
     view(node) {
       if (node.kind === 'button' || node.kind === 'pressable') found.push(node.action)
+      if (node.kind === 'list' && node.endReached) found.push(node.endReached)
+      if (node.kind === 'listItem') {
+        if (node.delete) found.push(node.delete)
+        if (node.actions) found.push(node.actions.body)
+      }
       switch (node.kind) {
         case 'tabs':
         case 'picker':
@@ -551,7 +556,17 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
       case 'list':
         if (node.scrollTo) read(node.scrollTo)
         if (node.scrollTrigger) read(node.scrollTrigger)
+        if (node.reorder) binding(node.reorder)
         visitViews([node.rows], visitor)
+        if (node.endReached) visitStatements(node.endReached, visitor)
+        break
+      case 'listItem':
+        visitViews([node.content], visitor)
+        if (node.delete) visitStatements(node.delete, visitor)
+        if (node.actions) {
+          read(node.actions.names)
+          visitStatements(node.actions.body, visitor)
+        }
         break
       case 'scroll':
         visitViews([node.content], visitor)

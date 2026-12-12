@@ -1,9 +1,12 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type { Each } from '../element.js'
 import type { ElementReader } from './reader.js'
 
 export function nativeList(element: ElementReader): ir.NativeList | undefined {
   const nodes = element.nodes()
-  const [loop] = nodes
+  const [written] = nodes
+  const item = written?.kind === 'each' ? listItem(element, written) : undefined
+  const loop = item ? item.loop : written
   const style = element.box()
   if (style.height === undefined)
     element.refuse(
@@ -30,7 +33,11 @@ export function nativeList(element: ElementReader): ir.NativeList | undefined {
     )
     return
   }
-  const rows = element.place(loop, { width: 'room', height: 'content' })
+  const placed = element.place(loop, { width: 'room', height: 'content' })
+  const rows =
+    placed?.kind === 'each' && item?.wrap
+      ? { ...placed, children: placed.children.map(item.wrap) }
+      : placed
   const initialAnchor = element.constant('initialAnchor', ['start', 'end'])
   const followEnd = element.boolean('followEnd')
   const scrollTo = element.attribute('scrollTo')
@@ -46,16 +53,88 @@ export function nativeList(element: ElementReader): ir.NativeList | undefined {
     element.refuse('unsupported-layout', 'scrollAlign and scrollTrigger require scrollTo')
   if (scrollTrigger && !ir.isNumeric(scrollTrigger.type))
     element.refuse('unsupported-value', 'scrollTrigger needs a number')
+  const reorder = element.boolean('reorder')
+  const endReached = element.event('endReached')
+  const anchored = initialAnchor || followEnd || scrollTo
+  if (anchored && (reorder || item?.deletes))
+    element.refuse(
+      'unsupported-layout',
+      'A List that keeps its place with initialAnchor, followEnd or scrollTo does not reorder or delete its rows yet',
+    )
+  const moved = loop.items
+  if (reorder && !isPlace(moved))
+    element.refuse(
+      'unsupported-layout',
+      'A List reorders the rows of an array it can change: a state, a field of one, or a prop bound with v-model',
+    )
+  if (reorder && item?.acts)
+    element.refuse(
+      'unsupported-layout',
+      'Holding a row either moves it or opens its actions: a List with reorder has no actions on its rows',
+    )
   const position = {
     ...(initialAnchor && { initialAnchor }),
     ...(followEnd && { followEnd: true as const }),
     ...(scrollTo && { scrollTo }),
     ...(scrollAlign && { scrollAlign }),
     ...(scrollTrigger && { scrollTrigger }),
+    ...(reorder && isPlace(moved) && { reorder: moved }),
+    ...(endReached && { endReached }),
   }
   return rows?.kind === 'each'
     ? { kind: 'list', rows, ...position, style, span: element.span }
     : undefined
+}
+
+const isPlace = (value: ir.Expression): value is ir.Place =>
+  value.kind === 'state' || value.kind === 'member' || value.kind === 'prop'
+
+/**
+ * The row of a List written as a ListItem: what its parts say, and the repetition of what it
+ * holds, which each row of the list is put back in.
+ */
+function listItem(element: ElementReader, loop: Each) {
+  const [row, ...others] = loop.children
+  if (row?.kind !== 'element' || row.tag !== 'ListItem' || others.length > 0) return undefined
+  const item = element.part(row)
+  const deletes = item.event('delete')
+  const names = item.attribute('actions')
+  const chosen = item.handler('action')
+  const content = item.nodes()
+  item.finish()
+  if (content.length !== 1) {
+    item.refuse('unsupported-layout', 'A ListItem holds one row component or layout')
+    return undefined
+  }
+  if (names && (names.type.kind !== 'array' || names.type.element.kind !== 'string'))
+    item.refuse('unsupported-value', 'The actions of a ListItem are an array of their names')
+  if (!names !== !chosen)
+    item.refuse(
+      'unsupported-layout',
+      'A ListItem with actions runs one function with the name chosen: give it both actions and action',
+    )
+  const acts =
+    names && chosen
+      ? { names, parameter: chosen.parameters[0] ?? 'action', body: chosen.body }
+      : undefined
+  const wrap = (content: ir.View): ir.View => ({
+    kind: 'listItem',
+    content,
+    ...(deletes && { delete: deletes }),
+    ...(acts && { actions: acts }),
+    span: row.span,
+  })
+  return { loop: { ...loop, children: content }, wrap, deletes, acts }
+}
+
+/** A ListItem is the row of a List, which has it as its one keyed repetition. */
+export function misplacedListItem(element: ElementReader): undefined {
+  element.nodes()
+  element.refuse(
+    'unsupported-layout',
+    'A ListItem is the row of a List: write it as the one keyed repetition the List holds',
+  )
+  return undefined
 }
 
 export function picker(element: ElementReader): ir.Picker | undefined {
