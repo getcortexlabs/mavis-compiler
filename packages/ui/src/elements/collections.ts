@@ -166,5 +166,96 @@ export function datePicker(element: ElementReader): ir.DatePicker | undefined {
   const value = element.model('string')
   const label = element.string('label')
   const style = element.box()
-  return value && label && { kind: 'datePicker', value, label, style, span: element.span }
+  const time = element.tag === 'TimePicker' ? { time: true as const } : {}
+  return value && label && { kind: 'datePicker', value, label, ...time, style, span: element.span }
+}
+
+export function slider(element: ElementReader): ir.Slider | undefined {
+  const value = element.model('number')
+  const min = element.attribute('min') ?? literal(0)
+  const max = element.attribute('max') ?? literal(1)
+  const step = element.attribute('step')
+  for (const [name, given] of [
+    ['min', min],
+    ['max', max],
+    ['step', step],
+  ] as const)
+    if (given && !ir.isNumeric(given.type))
+      element.refuse('unsupported-value', `The ${name} of a Slider is a number`)
+  const style = element.box()
+  return (
+    value && {
+      kind: 'slider',
+      value,
+      min,
+      max,
+      ...(step && { step }),
+      style,
+      span: element.span,
+    }
+  )
+}
+
+const literal = (value: number): ir.Expression => ({
+  kind: 'literal',
+  value,
+  type: { kind: 'integer' },
+})
+
+export function menu(element: ElementReader): ir.Menu | undefined {
+  const label = element.string('label')
+  const names = element.attribute('actions')
+  const chosen = element.handler('action')
+  const style = element.box()
+  if (!names || !chosen) {
+    element.refuse(
+      'unsupported-layout',
+      'A Menu has the names of its actions, and runs one function with the name chosen: give it both actions and action',
+    )
+    return undefined
+  }
+  if (names.type.kind !== 'array' || names.type.element.kind !== 'string') {
+    element.refuse('unsupported-value', 'The actions of a Menu are an array of their names')
+    return undefined
+  }
+  const actions = { names, parameter: chosen.parameters[0] ?? 'action', body: chosen.body }
+  return label && { kind: 'menu', label, actions, style, span: element.span }
+}
+
+/** A web page or a video, from the address in `src`. */
+export function media(
+  element: ElementReader,
+  kind: 'web' | 'video',
+): ir.WebPage | ir.Video | undefined {
+  const source = element.string('src')
+  const style = element.box()
+  return source && { kind, source, style, span: element.span }
+}
+
+export function mapView(element: ElementReader): ir.MapView | undefined {
+  const latitude = element.attribute('latitude')
+  const longitude = element.attribute('longitude')
+  const zoom = element.attribute('zoom')
+  const title = element.string('title')
+  const style = element.box()
+  if (!latitude || !longitude) {
+    element.refuse('unsupported-value', 'A Map shows the place at its latitude and longitude')
+    return undefined
+  }
+  for (const [name, given] of [
+    ['latitude', latitude],
+    ['longitude', longitude],
+    ['zoom', zoom],
+  ] as const)
+    if (given && !ir.isNumeric(given.type))
+      element.refuse('unsupported-value', `The ${name} of a Map is a number`)
+  return {
+    kind: 'map',
+    latitude,
+    longitude,
+    ...(zoom && { zoom }),
+    ...(title && { title }),
+    style,
+    span: element.span,
+  }
 }

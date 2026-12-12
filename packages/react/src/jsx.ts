@@ -262,7 +262,9 @@ export function render(
       ? 'path'
       : name === 'Alert' || name === 'Sheet'
         ? 'open'
-        : ['Input', 'Picker', 'TextArea', 'Search', 'DatePicker'].includes(name) ||
+        : ['Input', 'Picker', 'TextArea', 'Search', 'DatePicker', 'TimePicker', 'Slider'].includes(
+              name,
+            ) ||
             (['Tabs', 'Request'].includes(name) &&
               props.some((p) => ['value', 'onChange'].includes(propName(p))))
           ? 'value'

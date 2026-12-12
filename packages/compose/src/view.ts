@@ -425,8 +425,37 @@ export function view(
       break
     }
     case 'datePicker':
-      out.line(`MvDatePicker(${control(node.value, ctx)}, ${read(node.label)}, ${m})`)
+      out.line(
+        `${node.time ? 'MvTimePicker' : 'MvDatePicker'}(${control(node.value, ctx)}, ${read(node.label)}, ${m})`,
+      )
       break
+    case 'slider': {
+      const number = (value: ir.Expression) => `(${read(value)}).toDouble()`
+      out.line(
+        `MvSlider(${control(node.value, ctx)}, ${number(node.min)}, ${number(node.max)}, ${node.step ? number(node.step) : '0.0'}, ${m})`,
+      )
+      break
+    }
+    case 'menu': {
+      const { names, parameter, body } = node.actions
+      out.line(`MvMenu(${read(node.label)}, ${read(names)}, mvAction@{ ${name(parameter)} ->`)
+      out.indent(() => statements(body, out, ctx, 'mvAction'))
+      out.line(`}, ${m})`)
+      break
+    }
+    case 'web':
+      out.line(`MvWebView(${read(node.source)}, ${m})`)
+      break
+    case 'video':
+      out.line(`MvVideo(${read(node.source)}, ${m})`)
+      break
+    case 'map': {
+      const number = (value: ir.Expression) => `(${read(value)}).toDouble()`
+      out.line(
+        `MvMapView(${number(node.latitude)}, ${number(node.longitude)}, ${node.zoom ? number(node.zoom) : '14.0'}, ${node.title ? read(node.title) : 'null'}, ${m})`,
+      )
+      break
+    }
     case 'navigation': {
       const route = node.destination
       if (!route) view(node.root, out, ctx, parent, base)

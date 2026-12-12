@@ -6,7 +6,7 @@ import { propertyOf, type Alignment, type Declared } from '../style/declared.js'
 import { CODE, type Sheet } from '../style/sheet.js'
 import type { Room } from './room.js'
 
-const NEEDED = { string: 'a string', boolean: 'a boolean' }
+const NEEDED = { string: 'a string', boolean: 'a boolean', number: 'a number' }
 
 type Side = 'Top' | 'Right' | 'Bottom' | 'Left'
 
@@ -224,7 +224,7 @@ export class ElementReader {
     const { place } = model
     if (!place) return undefined
     const type = place.kind === 'binding' ? place.value.type : place.type
-    if (type.kind === kind) return place
+    if (type.kind === kind || (kind === 'number' && ir.isNumeric(type))) return place
     this.reading.diagnostics.push({
       code: 'unsupported-model',
       message: `v-model on ${tag} needs ${NEEDED[kind]}, and this is ${describeType(type)}`,

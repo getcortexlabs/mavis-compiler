@@ -334,6 +334,7 @@ export function bodies(component: Component): Statement[][] {
     view(node) {
       if (node.kind === 'button' || node.kind === 'pressable') found.push(node.action)
       if (node.kind === 'list' && node.endReached) found.push(node.endReached)
+      if (node.kind === 'menu') found.push(node.actions.body)
       if (node.kind === 'listItem') {
         if (node.delete) found.push(node.delete)
         if (node.actions) found.push(node.actions.body)
@@ -356,6 +357,7 @@ export function bodies(component: Component): Statement[][] {
           record(node.destination?.path)
           break
         case 'datePicker':
+        case 'slider':
           record(node.value)
           break
         case 'screen':
@@ -531,6 +533,27 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
       case 'datePicker':
         binding(node.value)
         read(node.label)
+        break
+      case 'slider':
+        binding(node.value)
+        read(node.min)
+        read(node.max)
+        if (node.step) read(node.step)
+        break
+      case 'menu':
+        read(node.label)
+        read(node.actions.names)
+        visitStatements(node.actions.body, visitor)
+        break
+      case 'web':
+      case 'video':
+        read(node.source)
+        break
+      case 'map':
+        read(node.latitude)
+        read(node.longitude)
+        if (node.zoom) read(node.zoom)
+        if (node.title) read(node.title)
         break
       case 'picture':
         read(node.alt)

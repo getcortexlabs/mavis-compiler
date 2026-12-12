@@ -23,6 +23,11 @@ export type Boxed =
   | Pressable
   | TextInput
   | Toggle
+  | Slider
+  | Menu
+  | WebPage
+  | Video
+  | MapView
 
 export interface Form {
   kind: 'form'
@@ -160,8 +165,60 @@ export interface Picker {
 
 export interface DatePicker {
   kind: 'datePicker'
+  /** A day as `2026-12-31`, or with `time` a time of day as `09:30`. */
   value: ControlValue
   label: Expression
+  time?: true
+  style: Style
+  span: Span
+}
+
+/** A number between `min` and `max` that is dragged, by `step` when one is given. */
+export interface Slider {
+  kind: 'slider'
+  value: ControlValue
+  min: Expression
+  max: Expression
+  step?: Expression
+  style: Style
+  span: Span
+}
+
+/** A button that opens a menu of the names given, and runs what is chosen with its name. */
+export interface Menu {
+  kind: 'menu'
+  label: Expression
+  actions: RowActions
+  style: Style
+  span: Span
+}
+
+/** A web page, loaded from `source` and loaded again when it changes. */
+export interface WebPage {
+  kind: 'web'
+  source: Expression
+  style: Style
+  span: Span
+}
+
+/** A video from `source`, with the controls of the platform to play it. */
+export interface Video {
+  kind: 'video'
+  source: Expression
+  style: Style
+  span: Span
+}
+
+/**
+ * A map around a place, with a pin on it when it has a title. `zoom` is the zoom level of web maps,
+ * from 1 for the whole world to 20 for a building.
+ */
+export interface MapView {
+  kind: 'map'
+  latitude: Expression
+  longitude: Expression
+  zoom?: Expression
+  title?: Expression
   style: Style
   span: Span
 }

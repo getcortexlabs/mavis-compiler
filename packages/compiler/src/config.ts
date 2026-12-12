@@ -14,7 +14,7 @@ export const CONFIG = 'mavis.json'
 /** What `mavis.json` adds to an app: what the stores show of it, and how it is signed. */
 export type AppConfig = Pick<
   App,
-  'version' | 'build' | 'icon' | 'splash' | 'apple' | 'links' | 'push' | 'sentry'
+  'version' | 'build' | 'icon' | 'splash' | 'apple' | 'links' | 'push' | 'sentry' | 'maps'
 > & {
   identifier?: string
   /** The CSS file whose custom properties every stylesheet of the app reads. */
@@ -35,6 +35,7 @@ const KEYS = new Set([
   'theme',
   'translations',
   'sentry',
+  'maps',
 ])
 const DSN = /^https?:\/\/[^@\s/]+@[^\s/]+\/\S+$/
 const SCHEME = /^[a-z][a-z0-9+.-]*$/
@@ -162,6 +163,7 @@ export function readConfig(root: string): { config?: AppConfig; diagnostics: Dia
     theme,
     translations,
     sentry,
+    maps,
   } = read
   if (identifier !== undefined) {
     if (typeof identifier === 'string') config.identifier = identifier
@@ -350,6 +352,16 @@ export function readConfig(root: string): { config?: AppConfig; diagnostics: Dia
         dsn: sentry.dsn,
         ...(typeof sentry.environment === 'string' && { environment: sentry.environment }),
       }
+  }
+  if (maps !== undefined) {
+    if (
+      !isObject(maps) ||
+      Object.keys(maps).some((key) => key !== 'androidKey') ||
+      typeof maps.androidKey !== 'string' ||
+      !maps.androidKey.trim()
+    )
+      fail('maps', 'maps is an object, as in { "androidKey": "the key of the Google Maps SDK" }')
+    else config.maps = { androidKey: maps.androidKey }
   }
   if (theme !== undefined) {
     if (typeof theme !== 'string' || !theme.endsWith('.css'))

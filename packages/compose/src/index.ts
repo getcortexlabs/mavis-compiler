@@ -613,6 +613,7 @@ export const compose: ir.Backend = {
     let forms = false
     let hasDestinations = false
     let presentations = false
+    const media = new Set<'web' | 'video' | 'map'>()
     for (const c of module.components)
       ir.visitViews([c.view], {
         view(n) {
@@ -632,7 +633,14 @@ export const compose: ir.Backend = {
           if (n.kind === 'list' && (n.initialAnchor || n.followEnd || n.scrollTo))
             anchoredLists = true
           if (n.kind === 'tabs') tabs = true
-          if (n.kind === 'datePicker' || (n.kind === 'screen' && n.search)) advancedFields = true
+          if (
+            n.kind === 'datePicker' ||
+            n.kind === 'slider' ||
+            n.kind === 'menu' ||
+            (n.kind === 'screen' && n.search)
+          )
+            advancedFields = true
+          if (n.kind === 'web' || n.kind === 'video' || n.kind === 'map') media.add(n.kind)
           if (n.kind === 'picture') {
             pictures = true
             if (
@@ -900,6 +908,22 @@ export const compose: ir.Backend = {
       own('designsystem', 'Presentations.kt', controls + '\n' + sheet)
     }
     if (interactions) own('designsystem', 'Interaction.kt', template('MavisInteraction.kt'))
+    const mobile = platform === 'mobile'
+    if (!mobile && media.size) own('designsystem', 'Media.kt', template('MavisMediaDesktop.kt'))
+    if (mobile && media.has('web'))
+      own('designsystem', 'WebView.kt', template('MavisMediaAndroid.kt'))
+    if (mobile && media.has('video'))
+      own('designsystem', 'Video.kt', template('MavisVideoAndroid.kt'))
+    if (mobile && media.has('map')) {
+      own('designsystem', 'Map.kt', template('MavisMapAndroid.kt'))
+      if (app && !app.maps?.androidKey)
+        diagnostics.push({
+          code: 'missing-maps-key',
+          message:
+            'A Map on Android shows Google Maps, which needs a key: give it in mavis.json, as "maps": { "androidKey": "…" }',
+          span: module.components[0]!.span,
+        })
+    }
     if (anchoredLists) own('designsystem', 'AnchoredList.kt', template('MavisAnchoredList.kt'))
     if (forms) own('designsystem', 'Forms.kt', template('MavisForms.kt'))
     if (data) own('data', 'Json.kt', template('MavisJSON.kt'))
@@ -987,8 +1011,16 @@ export const compose: ir.Backend = {
               base,
               platform,
               [...resources.values()],
-              networkImages || storage.http,
-              needed,
+              networkImages || storage.http || media.size > 0,
+              app.maps?.androidKey && media.has('map')
+                ? {
+                    ...needed,
+                    androidMetadata: [
+                      ...needed.androidMetadata,
+                      { name: 'com.google.android.geo.API_KEY', value: app.maps.androidKey },
+                    ],
+                  }
+                : needed,
               translations && files.some(({ path }) => path === 'util/Translations.kt')
                 ? [...translations.languages.keys()]
                 : [],

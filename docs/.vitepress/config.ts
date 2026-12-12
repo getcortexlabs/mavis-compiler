@@ -90,6 +90,7 @@ export default defineConfig({
           { text: 'Tabs and navigation', link: '/guide/tabs' },
           { text: 'Screen search', link: '/guide/search' },
           { text: 'DatePicker', link: '/guide/dates' },
+          { text: 'Sliders, menus, web, video, maps', link: '/guide/controls' },
           { text: 'Pressable', link: '/guide/pressable' },
           { text: 'List position and anchors', link: '/guide/list-position' },
           { text: 'Swipe, hold, reorder and load more', link: '/guide/list-actions' },

@@ -86,7 +86,53 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
     case 'datePicker': {
       const { inner, outer } = modifiers(node, site)
       out.line(
-        `MvCivilDatePicker(value: ${control(node.value, site)}, label: ${expression(node.label, site)})`,
+        `${node.time ? 'MvTimePicker' : 'MvCivilDatePicker'}(value: ${control(node.value, site)}, label: ${expression(node.label, site)})`,
+      )
+      modified([...inner, ...outer], true)
+      break
+    }
+    case 'slider': {
+      const { inner, outer } = modifiers(node, site)
+      const number = (value: ir.Expression) => `Double(${expression(value, site)})`
+      const step = node.step ? `, step: ${number(node.step)}` : ''
+      out.line(
+        `SwiftUI.Slider(value: mvDoubles(${control(node.value, site)}), in: ${number(node.min)}...${number(node.max)}${step})`,
+      )
+      modified([...inner, ...outer], true)
+      break
+    }
+    case 'menu': {
+      const { inner, outer } = modifiers(node, site)
+      const { names, parameter, body } = node.actions
+      const chosen = binding(site, [parameter])
+      const name = local(parameter, chosen)
+      out.line('SwiftUI.Menu {')
+      out.indent(() =>
+        out.block(`ForEach(${expression(names, site)}, id: \\.self) { ${name} in`, () => {
+          out.line(`Button(${name}) {`)
+          out.indent(() => statements(body, out, chosen))
+          out.line('}')
+        }),
+      )
+      out.block('} label: {', () => out.line(text(node.label, site)))
+      modified([...inner, ...outer], false)
+      break
+    }
+    case 'web':
+    case 'video': {
+      const { inner, outer } = modifiers(node, site)
+      const view = node.kind === 'web' ? 'MvWebView' : 'MvVideo'
+      out.line(`${view}(source: ${expression(node.source, site)})`)
+      modified([...inner, ...outer], true)
+      break
+    }
+    case 'map': {
+      const { inner, outer } = modifiers(node, site)
+      const number = (value: ir.Expression) => `Double(${expression(value, site)})`
+      const zoom = node.zoom ? number(node.zoom) : '14'
+      const title = node.title ? expression(node.title, site) : 'nil'
+      out.line(
+        `MvMapView(latitude: ${number(node.latitude)}, longitude: ${number(node.longitude)}, zoom: ${zoom}, title: ${title})`,
       )
       modified([...inner, ...outer], true)
       break

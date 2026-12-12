@@ -196,7 +196,11 @@ extension Views on Lower {
       };
     return {
       'kind': 'element',
-      'tag': name == 'ListView' ? 'List' : name,
+      'tag': switch (name) {
+        'ListView' => 'List',
+        'MapView' => 'Map',
+        _ => name,
+      },
       'attributes': attributes,
       'events': events,
       if (model != null) 'model': model,

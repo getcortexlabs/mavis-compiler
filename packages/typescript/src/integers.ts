@@ -575,6 +575,35 @@ class Narrowing {
         return this.navigation(node)
       case 'datePicker':
         return { ...node, value: this.control(node.value), label: this.retype(node.label) }
+      case 'slider':
+        return {
+          ...node,
+          value: this.control(node.value),
+          min: this.retype(node.min),
+          max: this.retype(node.max),
+          ...(node.step && { step: this.retype(node.step) }),
+        }
+      case 'menu':
+        return {
+          ...node,
+          label: this.retype(node.label),
+          actions: {
+            ...node.actions,
+            names: this.retype(node.actions.names),
+            body: this.statements(node.actions.body),
+          },
+        }
+      case 'web':
+      case 'video':
+        return { ...node, source: this.retype(node.source) }
+      case 'map':
+        return {
+          ...node,
+          latitude: this.retype(node.latitude),
+          longitude: this.retype(node.longitude),
+          ...(node.zoom && { zoom: this.retype(node.zoom) }),
+          ...(node.title && { title: this.retype(node.title) }),
+        }
       case 'picture':
         return {
           ...node,

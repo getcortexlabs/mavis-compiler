@@ -73,12 +73,12 @@ export function requestParameters(event: string): string[] {
  * The elements whose events give texts: a request's error, a socket's message, and the action
  * chosen on the row of a list.
  */
-export const SENDING = new Set(['Request', 'Socket', 'ListItem'])
+export const SENDING = new Set(['Request', 'Socket', 'ListItem', 'Menu'])
 
 /** The texts the event of a Request, a Socket or a ListItem gives, in their order. */
 export function eventParameters(tag: string, event: string): string[] {
   if (tag === 'Socket') return event === 'message' ? ['text'] : event === 'error' ? ['message'] : []
-  if (tag === 'ListItem') return event === 'action' ? ['name'] : []
+  if (tag === 'ListItem' || tag === 'Menu') return event === 'action' ? ['name'] : []
   return requestParameters(event)
 }
 

@@ -411,6 +411,89 @@ class DatePicker extends View {
   });
 }
 
+/// A time of day kept as `09:30`.
+class TimePicker extends View {
+  const TimePicker({
+    required String value,
+    required void Function(String) onChange,
+    required String label,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
+/// A number dragged between [min] and [max], by [step] when one is given.
+class Slider<T extends num> extends View {
+  const Slider({
+    required T value,
+    required void Function(T) onChange,
+    num? min,
+    num? max,
+    num? step,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
+/// A button that opens a menu of [actions], and gives [onAction] the one chosen.
+class Menu extends View {
+  const Menu({
+    required String label,
+    required List<String> actions,
+    required void Function(String name) onAction,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
+/// A web page, loaded again when [src] changes.
+class WebView extends View {
+  const WebView({
+    required String src,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
+/// A video, with the controls of the platform to play it.
+class Video extends View {
+  const Video({
+    required String src,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
+/// A map around a place, with a pin on it when it has a [title].
+class MapView extends View {
+  const MapView({
+    required num latitude,
+    required num longitude,
+    num? zoom,
+    String? title,
+    super.key,
+    super.style,
+    super.row,
+    super.col,
+    super.className,
+  });
+}
+
 class Image extends View {
   const Image({
     required String src,

@@ -146,6 +146,12 @@ export interface Elements {
     Control<'value', string> &
     Focus & { placeholder?: string; minLines?: number; maxLines?: number }
   DatePicker: Layout & Control<'value', string> & { label: string }
+  TimePicker: Layout & Control<'value', string> & { label: string }
+  Slider: Layout & Control<'value', number> & { min?: number; max?: number; step?: number }
+  Menu: Layout & { label: string; actions: string[]; onAction: (name: string) => void }
+  WebView: Layout & { src: string }
+  Video: Layout & { src: string }
+  Map: Layout & { latitude: number; longitude: number; zoom?: number; title?: string }
   Picker: Layout & Control<'value', string> & { label: string; options: string[] }
   Toggle: Layout & Control<'checked', boolean>
   Image: Layout & { src: string; assets?: string[]; alt?: string; fit?: 'contain' | 'cover' }
