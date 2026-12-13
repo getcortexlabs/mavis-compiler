@@ -120,7 +120,7 @@ A layout that is given a label, a hint or a role is read as one element too: the
 
 ## Images and icons
 
-An `Image` is read by its `alt`. An image that only decorates has no `alt` and is marked `decorative`, which tells the compiler it is skipped on purpose. An `Icon` is read by the name of its symbol unless it is given an `accessibilityLabel`. An icon next to a text that already says the same thing takes `accessibilityHidden`.
+An `Image` is read by its `alt`. An image that only decorates is marked `decorative`, or given an empty `alt=""` as on the web, which tells the compiler it is skipped on purpose. An `Icon` is read by the name of its symbol unless it is given an `accessibilityLabel`. An icon next to a text that already says the same thing takes `accessibilityHidden`.
 
 ## Text size
 
@@ -158,7 +158,7 @@ A `Pressable` and a `Button` take a touch anywhere in a square of at least 44 by
 The build warns about what VoiceOver and TalkBack would read as nothing. The app still builds, and each warning names the line:
 
 - a `Pressable` that holds only icons or images without `alt`, and has no `accessibilityLabel`;
-- an `Image` without `alt` that is not marked `decorative`.
+- an `Image` with no `alt` attribute that is not marked `decorative`.
 
 ```text
 src/Inbox.vue:12:5: warning: This Pressable holds only an icon, which VoiceOver and TalkBack read as nothing: say what it does in an accessibilityLabel [accessibility]

@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
@@ -40,6 +41,74 @@ function logged<T>(value: T, models: readonly ir.Model[], category: string): T {
 
 const worker = fileURLToPath(new URL('../bin/frontend.dart', import.meta.url))
 
+let sources: string | undefined
+
+/**
+ * Where a project keeps the frontend compiled and warmed by the JIT, in its `.dart_tool`. The name
+ * comes from the frontend's sources and from the packages the project resolved, so a new version
+ * of either gets a snapshot of its own.
+ */
+function snapshotOf(config: string): string {
+  if (sources === undefined) {
+    const lib = join(dirname(worker), '..', 'lib')
+    const hash = createHash('sha256').update(readFileSync(worker))
+    for (const name of readdirSync(lib, { recursive: true, encoding: 'utf8' })
+      .filter((name) => name.endsWith('.dart'))
+      .sort())
+      hash.update(name).update(readFileSync(join(lib, name)))
+    sources = hash.digest('hex')
+  }
+  const key = createHash('sha256').update(sources).update(readFileSync(config)).digest('hex')
+  return join(dirname(config), 'mavis_compiler', `frontend-${key.slice(0, 16)}.jit`)
+}
+
+/**
+ * Reads the Dart sources with the frontend's snapshot. Without one, the frontend is compiled to a
+ * kernel and this first build runs it with the JIT recording what it compiled, which leaves the
+ * snapshot for the next builds. When any of it fails the frontend runs from its sources.
+ */
+function analyze(config: string, input: string): SpawnSyncReturns<string> {
+  const run = (args: string[]) =>
+    spawnSync('dart', args, { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const fromSources = () => run([`--packages=${config}`, worker])
+  let snapshot: string
+  try {
+    snapshot = snapshotOf(config)
+  } catch {
+    return fromSources()
+  }
+  if (existsSync(snapshot)) {
+    const warm = run([snapshot])
+    if (warm.status === 0 || warm.error) return warm
+    rmSync(snapshot, { force: true })
+  }
+  const kernel = `${snapshot}.${process.pid}.dill`
+  const written = `${snapshot}.${process.pid}.tmp`
+  try {
+    mkdirSync(dirname(snapshot), { recursive: true })
+    const compiled = spawnSync(
+      'dart',
+      ['compile', 'kernel', `--packages=${config}`, worker, '-o', kernel],
+      { encoding: 'utf8' },
+    )
+    if (compiled.status !== 0) return fromSources()
+    const trained = run(['--snapshot-kind=app-jit', `--snapshot=${written}`, kernel])
+    if (trained.status !== 0) return fromSources()
+    try {
+      renameSync(written, snapshot)
+      for (const name of readdirSync(dirname(snapshot)))
+        if (name.endsWith('.jit') && join(dirname(snapshot), name) !== snapshot)
+          rmSync(join(dirname(snapshot), name), { force: true })
+    } catch {}
+    return trained
+  } catch {
+    return fromSources()
+  } finally {
+    rmSync(kernel, { force: true })
+    rmSync(written, { force: true })
+  }
+}
+
 function packageConfig(directory: string): string | undefined {
   const config = join(directory, '.dart_tool', 'package_config.json')
   if (existsSync(join(directory, 'pubspec.yaml'))) return existsSync(config) ? config : undefined
@@ -62,11 +131,7 @@ export const dartFrontend: ir.Frontend = {
     const config = packageConfig(dirname(resolve(root, file)))
     if (!config)
       return fail('Run dart pub get in the Dart project with the mavis-compiler path dependency.')
-    const result = spawnSync('dart', [`--packages=${config}`, worker], {
-      input: JSON.stringify({ root: resolve(root), files }),
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    })
+    const result = analyze(config, JSON.stringify({ root: resolve(root), files }))
     if (result.error || result.status !== 0)
       return fail(
         result.error?.message.includes('ENOENT')
