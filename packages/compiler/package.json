@@ -1,6 +1,6 @@
 {
   "name": "@rafaelaugusto/mavis-compiler",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "An experimental UI compiler that turns components written in Vue, React, or Dart into native SwiftUI and Jetpack Compose code.",
   "type": "module",
   "exports": {
@@ -50,13 +50,13 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.6.0",
-    "@rafaelaugusto/mavis-compiler-ui": "0.6.0",
-    "@rafaelaugusto/mavis-compiler-vue": "0.6.0",
-    "@rafaelaugusto/mavis-compiler-swiftui": "0.6.0",
-    "@rafaelaugusto/mavis-compiler-compose": "0.6.0",
-    "@rafaelaugusto/mavis-compiler-react": "0.6.0",
-    "@rafaelaugusto/mavis-compiler-dart": "0.6.0"
+    "@rafaelaugusto/mavis-compiler-ir": "0.7.0",
+    "@rafaelaugusto/mavis-compiler-ui": "0.7.0",
+    "@rafaelaugusto/mavis-compiler-vue": "0.7.0",
+    "@rafaelaugusto/mavis-compiler-swiftui": "0.7.0",
+    "@rafaelaugusto/mavis-compiler-compose": "0.7.0",
+    "@rafaelaugusto/mavis-compiler-react": "0.7.0",
+    "@rafaelaugusto/mavis-compiler-dart": "0.7.0"
   },
   "peerDependencies": {
     "vue": "^3.5.0"
