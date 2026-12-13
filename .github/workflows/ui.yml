@@ -56,6 +56,7 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          profile: pixel_6
           disable-animations: true
           working-directory: examples/expenses
           script: node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json
