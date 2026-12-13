@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { drawPath } from '@rafaelaugusto/jolt/web/stroke'
 import { withBase } from 'vitepress'
 import { ref } from 'vue'
 import { onceVisible, useMotion } from '../motion'
@@ -20,7 +21,7 @@ const targets = [
 useMotion((motion) => {
   const stops = [...root.value!.querySelectorAll<HTMLElement>('.pipe-stop')]
   const wires = [...root.value!.querySelectorAll<SVGPathElement>('.pipe-wire path')]
-  const drawn = wires.map((wire) => motion.drawPath(wire, { progress: 0 }))
+  const drawn = wires.map((wire) => drawPath(motion, wire, { progress: 0 }))
   return onceVisible(root.value!.querySelector('.pipe')!, () => {
     motion.animate(
       stops,

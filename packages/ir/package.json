@@ -1,6 +1,6 @@
 {
   "name": "@rafaelaugusto/mavis-compiler-ir",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "The intermediate representation of Mavis Compiler: what a frontend hands to a backend.",
   "type": "module",
   "exports": {

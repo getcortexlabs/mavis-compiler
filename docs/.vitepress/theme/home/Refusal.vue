@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { animateText } from '@rafaelaugusto/jolt/web/text'
 import { withBase } from 'vitepress'
 import { ref } from 'vue'
 import { onceVisible, useMotion } from '../motion'
@@ -11,7 +12,7 @@ useMotion((motion) =>
   onceVisible(terminal.value!, () => {
     const lines = [...terminal.value!.querySelectorAll<HTMLElement>('.refusal-line')]
     lines.forEach((line, index) =>
-      motion.animateText(line, {
+      animateText(motion, line, {
         by: 'letter',
         duration: 240,
         stagger: 9,

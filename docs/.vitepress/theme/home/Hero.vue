@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { pointerFollow } from '@rafaelaugusto/jolt/web/gestures'
+import { press } from '@rafaelaugusto/jolt/web/press'
+import { bind } from '@rafaelaugusto/jolt/web/values'
 import { withBase } from 'vitepress'
 import { ref } from 'vue'
 import compiler from '../../../../packages/compiler/package.json'
@@ -38,13 +41,13 @@ useMotion((motion) => {
   )
   const actions = root.value!.querySelector<HTMLElement>('.hero-actions')!
   const primary = actions.querySelector<HTMLElement>('.primary')!
-  const pull = motion.pointerFollow(actions, {
+  const pull = pointerFollow(motion, actions, {
     range: { x: [-8, 8], y: [-5, 5] },
     spring: { stiffness: 190, damping: 17 },
   })
-  motion.bind(primary, { x: pull.x, y: pull.y })
+  bind(motion, primary, { x: pull.x, y: pull.y })
   all('.hero-actions a').forEach((link) =>
-    motion.press(link, { scale: 0.95 }, { transition: 'snappy' }),
+    press(motion, link, { scale: 0.95 }, { transition: 'snappy' }),
   )
 })
 </script>

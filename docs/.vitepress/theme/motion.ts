@@ -1,4 +1,5 @@
 import { createWebRuntime, type WebRuntime } from '@rafaelaugusto/jolt/web'
+import { press } from '@rafaelaugusto/jolt/web/press'
 import { onMounted, onUnmounted, type Directive } from 'vue'
 
 /**
@@ -24,7 +25,7 @@ export function useMotion(setup?: (motion: WebRuntime) => void | (() => void)): 
 export function pressable(motion: () => WebRuntime): Directive<HTMLElement, number | undefined> {
   return {
     mounted(element, { value = 0.96 }) {
-      motion().press(element, { scale: value }, { transition: 'snappy' })
+      press(motion(), element, { scale: value }, { transition: 'snappy' })
     },
     beforeUnmount(element) {
       motion().release(element)

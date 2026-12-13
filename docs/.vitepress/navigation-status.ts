@@ -3,7 +3,7 @@ import type { DefaultTheme } from 'vitepress'
 type Status = 'new' | 'updated'
 
 /** The latest release on npm. A page is marked for what that release brought to it. */
-export const RELEASE = '0.6.0'
+export const RELEASE = '0.7.0'
 
 /** What changed in what Mavis Compiler compiles, by page. Reviewed at each release, not at each edit. */
 const marks: Record<string, { status: Status; release: string; what: string }> = {
@@ -98,8 +98,8 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   },
   dart: {
     status: 'updated',
-    release: '0.6.0',
-    what: 'fetchJson, try and catch, DateTime and Transition',
+    release: '0.7.0',
+    what: 'Accessibility, DateTime.tryParse, toIso8601String, padLeft and substring',
   },
   background: {
     status: 'new',
@@ -141,15 +141,15 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   },
   'strings-and-numbers': {
     status: 'updated',
-    release: '0.4.0',
-    what: 'Replacing, padding, reading and formatting numbers',
+    release: '0.7.0',
+    what: 'Slicing toISOString in SwiftUI, and padLeft, padRight and substring in Dart',
   },
   'variables-and-arrays': {
     status: 'updated',
     release: '0.6.0',
     what: 'The rest of an array and rest parameters',
   },
-  status: { status: 'updated', release: '0.6.0', what: 'What 0.6.0 brought' },
+  status: { status: 'updated', release: '0.7.0', what: 'What 0.7.0 brought' },
   timers: {
     status: 'new',
     release: '0.6.0',
@@ -165,15 +165,31 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
     release: '0.6.0',
     what: 'Slider, TimePicker, Menu, WebView, Video and Map',
   },
-  'native-apis': {
-    status: 'new',
-    release: '0.6.0',
-    what: 'Links, sharing, the clipboard, haptics, biometrics, location and toasts',
-  },
+  'native-apis': { status: 'updated', release: '0.7.0', what: 'announce' },
   'layout-and-style': {
     status: 'updated',
-    release: '0.6.0',
-    what: 'Classes and style values chosen by a condition',
+    release: '0.7.0',
+    what: 'text-size-adjust, and text that grows with the system',
+  },
+  accessibility: {
+    status: 'new',
+    release: '0.7.0',
+    what: 'Labels, hints, roles, groups, text that grows with the system, room to touch and announce',
+  },
+  pressable: {
+    status: 'updated',
+    release: '0.7.0',
+    what: 'Read by the text it holds when it has no label',
+  },
+  images: {
+    status: 'updated',
+    release: '0.7.0',
+    what: 'decorative, and a warning for a picture without alt',
+  },
+  dates: {
+    status: 'updated',
+    release: '0.7.0',
+    what: 'The day shown, moved and written back the same in every time zone, in Dart too',
   },
 }
 
@@ -188,20 +204,16 @@ const releasedIn: Record<Language, string> = { en: 'in', pt: 'na versão' }
 
 /** What the marks of the latest release say, in Portuguese. */
 const inPortuguese: Record<string, string> = {
-  timers: 'setTimeout, setInterval, esperas e onMounted, e Timer em Dart',
-  'list-actions': 'Deslizar para apagar, um menu ao segurar a linha, reordenar e carregar mais',
-  controls: 'Slider, TimePicker, Menu, WebView, Video e Map',
-  'native-apis':
-    'Links, compartilhamento, área de transferência, vibração, biometria, localização e toasts',
-  'layout-and-style': 'Classes e valores de estilo escolhidos por uma condição',
-  components: 'Slots com escopo',
-  'objects-and-functions': 'Interfaces que estendem outras, tipos genéricos e spread de objetos',
-  'variables-and-arrays': 'O resto de um array e parâmetros rest',
-  'async-and-errors': 'then, catch e finally, e fetch',
-  dart: 'fetchJson, try e catch, DateTime e Transition',
-  transitions: 'Transition em Dart',
-  'native-components': 'ListItem, TimePicker, Slider, Menu, WebView, Video e Map',
-  status: 'O que a 0.6.0 trouxe',
+  accessibility:
+    'Rótulos, dicas, papéis, grupos, texto que cresce com o sistema, área de toque e announce',
+  pressable: 'Lido pelo texto que contém quando não tem rótulo',
+  images: 'decorative, e um aviso para uma imagem sem alt',
+  'layout-and-style': 'text-size-adjust, e texto que cresce com o sistema',
+  'native-apis': 'announce',
+  dates: 'O dia mostrado, movido e escrito de volta igual em qualquer fuso, também no Dart',
+  'strings-and-numbers': 'Fatiar toISOString no SwiftUI, e padLeft, padRight e substring no Dart',
+  dart: 'Acessibilidade, DateTime.tryParse, toIso8601String, padLeft e substring',
+  status: 'O que a 0.7.0 trouxe',
 }
 
 const escape = (value: string) =>
