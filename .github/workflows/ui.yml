@@ -11,7 +11,7 @@ concurrency:
 jobs:
   android:
     name: Android (${{ matrix.framework }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.UI_RUNNER == 'mac' && fromJSON('["self-hosted", "mavis-ui-flows"]') || 'ubuntu-latest' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -28,12 +28,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v6
+        if: runner.environment == 'github-hosted'
         with:
           cache-provider: basic
       - uses: dart-lang/setup-dart@v1
@@ -44,11 +45,13 @@ jobs:
       - if: matrix.framework == 'Dart'
         run: dart pub get --enforce-lockfile
       - name: Let the emulator use KVM
+        if: runner.environment == 'github-hosted'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Play the flows on an emulator
+        if: runner.environment == 'github-hosted'
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ENTRY: ${{ matrix.entry }}
@@ -56,12 +59,33 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          profile: pixel_6
           disable-animations: true
           working-directory: examples/expenses
-          script: node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json
+          script: node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json || { mkdir -p "$RUNNER_TEMP/screen"; adb exec-out screencap -p > "$RUNNER_TEMP/screen/screen.png"; adb shell uiautomator dump /sdcard/screen.xml; adb pull /sdcard/screen.xml "$RUNNER_TEMP/screen/"; adb logcat -d > "$RUNNER_TEMP/screen/logcat.txt"; exit 1; }
+      - name: Play the flows on the emulator of this Mac
+        if: runner.environment == 'self-hosted'
+        working-directory: examples/expenses
+        env:
+          ENTRY: ${{ matrix.entry }}
+          ANDROID_SERIAL: emulator-5580
+        run: |
+          "$ANDROID_HOME/emulator/emulator" -avd mavis-ui-flows -port 5580 -no-window -no-snapshot -no-audio -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
+          adb wait-for-device
+          until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$scale" 0; done
+          node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --device "$ANDROID_SERIAL" --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json || { mkdir -p "$RUNNER_TEMP/screen"; adb exec-out screencap -p > "$RUNNER_TEMP/screen/screen.png"; adb shell uiautomator dump /sdcard/screen.xml; adb pull /sdcard/screen.xml "$RUNNER_TEMP/screen/"; adb logcat -d > "$RUNNER_TEMP/screen/logcat.txt"; exit 1; }
+      - name: Keep what the emulator showed when a flow failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-${{ matrix.framework }}-screen
+          path: ${{ runner.temp }}/screen
+          if-no-files-found: ignore
   ios:
     name: iOS (${{ matrix.framework }})
-    runs-on: macos-26
+    runs-on: ${{ vars.UI_RUNNER == 'mac' && fromJSON('["self-hosted", "mavis-ui-flows"]') || 'macos-26' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -78,7 +102,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - uses: dart-lang/setup-dart@v1
         if: matrix.framework == 'Dart'
         with:
@@ -90,4 +114,8 @@ jobs:
         working-directory: examples/expenses
         env:
           ENTRY: ${{ matrix.entry }}
-        run: node ../../packages/compiler/dist/cli.js build "$ENTRY" --target swiftui --app Expenses --out "$RUNNER_TEMP/ios" --run --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json
+          SIMULATOR: ${{ runner.environment == 'self-hosted' && 'Mavis UI Flows' || '' }}
+        run: node ../../packages/compiler/dist/cli.js build "$ENTRY" --target swiftui --app Expenses --out "$RUNNER_TEMP/ios" --run ${SIMULATOR:+--device "$SIMULATOR"} --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json
+      - name: Shut the simulator of this Mac
+        if: always() && runner.environment == 'self-hosted'
+        run: xcrun simctl shutdown 'Mavis UI Flows' || true
