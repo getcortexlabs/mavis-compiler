@@ -548,9 +548,23 @@ class Narrowing {
 
   private view(node: ir.View): ir.View {
     const viewed = this.shown(node)
-    if (!('style' in viewed) || !viewed.style.when) return viewed
-    const when = viewed.style.when.map((c) => ({ ...c, condition: this.retype(c.condition) }))
-    return { ...viewed, style: { ...viewed.style, when } } as ir.View
+    if (!('style' in viewed)) return viewed
+    const { access } = viewed
+    const when = viewed.style.when?.map((c) => ({ ...c, condition: this.retype(c.condition) }))
+    if (!when && !access) return viewed
+    const retyped = (value: ir.Expression | undefined) => value && this.retype(value)
+    return {
+      ...viewed,
+      ...(when && { style: { ...viewed.style, when } }),
+      ...(access && {
+        access: {
+          ...access,
+          ...(access.label && { label: retyped(access.label) }),
+          ...(access.hint && { hint: retyped(access.hint) }),
+          ...(access.hidden && { hidden: retyped(access.hidden) }),
+        },
+      }),
+    } as ir.View
   }
 
   private shown(node: ir.View): ir.View {
@@ -629,7 +643,6 @@ class Narrowing {
       case 'pressable':
         return {
           ...node,
-          label: this.retype(node.label),
           children: this.views(node.children),
           ...(node.disabled && { disabled: this.retype(node.disabled) }),
           action: this.statements(node.action),

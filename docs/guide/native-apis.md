@@ -1,6 +1,6 @@
 # Device APIs
 
-Links, sharing, the clipboard, haptics, biometrics, the place of the device and toasts are functions of `@rafaelaugusto/mavis-compiler/native`, which Dart has in `package:mavis_compiler/mavis_compiler.dart`. Each is written for every target: no native code, and no permission to declare by hand.
+Links, sharing, the clipboard, haptics, biometrics, the place of the device, toasts and announcements are functions of `@rafaelaugusto/mavis-compiler/native`, which Dart has in `package:mavis_compiler/mavis_compiler.dart`. Each is written for every target: no native code, and no permission to declare by hand.
 
 ::: code-group
 
@@ -71,6 +71,7 @@ void copy() {
 | `confirmWithBiometrics(reason)` | Asks the person to show it is them. Resolves whether they did                                | Face ID, Touch ID or the passcode        | `BiometricPrompt`, from Android 9 | Resolves `false`        |
 | `currentLocation(reason)`       | Resolves `[latitude, longitude]` once the person allows it, or null                          | Core Location, while the app is in use   | The location services             | Resolves `null`         |
 | `showToast(message)`            | Shows a short message over the app, which goes away by itself                                | A capsule at the bottom of the window    | A `Toast`                         | A capsule in the window |
+| `announce(message)`             | Has VoiceOver or TalkBack read a message out, when one is on                                 | `AccessibilityNotification.Announcement` | `announceForAccessibility`        | Nothing                 |
 
 `currentLocation` and `confirmWithBiometrics` are awaited in an async function, and their reason is a literal: it is what iOS shows when it asks, and the build writes it in the app with the permission that Android asks for.
 

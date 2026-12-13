@@ -20,11 +20,15 @@ struct Scoreboard: View {
                     home += 1
                 } label: {
                     Text(verbatim: "Home \(home)")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Button {
                     away += 1
                 } label: {
                     Text(verbatim: "Away \(away)")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -33,6 +37,8 @@ struct Scoreboard: View {
             } label: {
                 Text(verbatim: "Reset")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

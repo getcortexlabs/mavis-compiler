@@ -3,7 +3,7 @@ import type { TranslationsConfig } from './translations.js'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { describeApp, type CompileOptions, type Target } from './compile.js'
-import { formatDiagnostic } from './report.js'
+import { formatDiagnostic, formatWarning } from './report.js'
 import { readConfig } from './config.js'
 import { readFlow, type Flow } from './flows.js'
 import { deviceList, release, runner } from './run.js'
@@ -169,7 +169,7 @@ async function run(): Promise<boolean> {
     console.error(`${stamp()}Failed: mavis.json or the app's name is not right`)
     return false
   }
-  const { diagnostics, written } = build(
+  const { diagnostics, warnings, written } = build(
     {
       ...options,
       app,
@@ -181,6 +181,7 @@ async function run(): Promise<boolean> {
   )
   const took = `${Math.round(performance.now() - started)} ms`
   for (const diagnostic of diagnostics) console.error(formatDiagnostic(diagnostic))
+  for (const warning of warnings ?? []) console.error(formatWarning(warning))
   if (!written) {
     console.error(`${stamp()}Failed in ${took} with ${counted(diagnostics.length, 'error')}`)
     return false

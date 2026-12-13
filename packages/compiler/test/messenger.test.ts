@@ -93,8 +93,10 @@ for (const [frontend, entry] of [
 }
 
 it.each([
-  ['<Pressable><Text/></Pressable>', 'accessibilityLabel'],
-  ['<Pressable accessibility-label="   "><Text/></Pressable>', 'nonempty accessibility label'],
+  [
+    '<Pressable accessibility-label="   "><Text/></Pressable>',
+    'accessibilityLabel needs some text',
+  ],
   ['<List :scroll-to="4"><Text v-for="s in rows" :key="s">{{ s }}</Text></List>', 'same type'],
   [
     '<List scroll-align="center"><Text v-for="s in rows" :key="s">{{ s }}</Text></List>',

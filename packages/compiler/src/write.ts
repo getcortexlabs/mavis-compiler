@@ -28,14 +28,20 @@ export interface Written {
 
 export interface Built {
   diagnostics: Diagnostic[]
+  /** What it built with all the same, but should be told. */
+  warnings?: Diagnostic[]
   /** What the build did to the output directory. A build with diagnostics touches nothing. */
   written?: Written
 }
 
 export function build(options: CompileOptions, out: string): Built {
-  const { files, diagnostics } = compile(options)
+  const { files, diagnostics, warnings } = compile(options)
   if (diagnostics.length > 0) return { diagnostics }
-  return { diagnostics, written: writeOutput(out, outputScope(options), files) }
+  return {
+    diagnostics,
+    ...(warnings && { warnings }),
+    written: writeOutput(out, outputScope(options), files),
+  }
 }
 
 /**

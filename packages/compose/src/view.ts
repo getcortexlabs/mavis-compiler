@@ -168,6 +168,28 @@ function modifier(
   return m
 }
 
+/**
+ * What TalkBack reads of a view, where it is told more than the view says of itself. A Pressable
+ * takes its label, and a Pressable and a Button their hint, as what pressing them does.
+ */
+function described(node: ir.Boxed, read: (value: ir.Expression) => string): string {
+  const { access } = node
+  if (!access) return ''
+  const pressed = node.kind === 'pressable' || node.kind === 'button'
+  const { label, hint, role, hidden, combined, live } = access
+  const given = [
+    ...(label && node.kind !== 'pressable' ? [`label = ${read(label)}`] : []),
+    ...(hint && !pressed ? [`hint = ${read(hint)}`] : []),
+    ...(role ? [`role = ${quote(role)}`] : []),
+    ...(combined ? ['merge = true'] : []),
+    ...(live ? ['live = true'] : []),
+  ]
+  const told = given.length ? `.mvAccess(${given.join(', ')})` : ''
+  if (!hidden) return told
+  if (hidden.kind === 'literal') return hidden.value === true ? '.mvAccess(hidden = true)' : told
+  return `${told}.mvAccess(hidden = ${read(hidden)})`
+}
+
 /** Whether the text of a view, or of what it holds, has a color or a font of its own. */
 function inks(s: ir.Style): boolean {
   return (
@@ -373,10 +395,19 @@ export function view(
     })
     out.line(')')
   }
+  if ('style' in node && node.style.fixedText) {
+    const style = { ...node.style, fixedText: undefined }
+    out.block('MvFixedText {', () =>
+      view({ ...node, style } as ir.View, out, scope, parent, base, back),
+    )
+    return
+  }
   const natural = node.kind === 'stack' || node.kind === 'layers' ? intrinsic(node, ctx) : ''
   const m =
     'style' in node
-      ? modifier(node.style, parent, base, ctx, parent !== 'row' || shows(node)) + natural
+      ? modifier(node.style, parent, base, ctx, parent !== 'row' || shows(node)) +
+        natural +
+        described(node, read)
       : base
   switch (node.kind) {
     case 'progress':
@@ -640,8 +671,9 @@ export function view(
       break
     case 'pressable': {
       const { padding, ...style } = node.style
+      const { label, hint } = node.access ?? {}
       out.line(
-        `MvPressable(${modifier(style, parent, base, ctx, parent !== 'row' || shows(node))}, ${read(node.label)}, ${node.disabled ? `!(${read(node.disabled)})` : 'true'}, Modifier${padding ? pad(padding) : ''}, mvClick@{`,
+        `MvPressable(${modifier(style, parent, base, ctx, parent !== 'row' || shows(node))}${described(node, read)}, ${label ? read(label) : 'null'}, ${hint ? read(hint) : 'null'}, ${node.disabled ? `!(${read(node.disabled)})` : 'true'}, Modifier${padding ? pad(padding) : ''}, mvClick@{`,
       )
       out.indent(() => statements(node.action, out, ctx, 'mvClick'))
       out.block('}) {', () => children(node.children, 'column'))
@@ -649,7 +681,7 @@ export function view(
     }
     case 'button':
       out.block(
-        `MvButton(${read(node.label)}, ${m}, ${textStyle(node.style, ctx)}${node.disabled ? `, enabled = !(${read(node.disabled)})` : ''}) mvClick@{`,
+        `MvButton(${read(node.label)}, ${m}, ${textStyle(node.style, ctx)}${node.disabled ? `, enabled = !(${read(node.disabled)})` : ''}${node.access?.hint ? `, hint = ${read(node.access.hint)}` : ''}) mvClick@{`,
         () => statements(node.action, out, ctx, 'mvClick'),
       )
       break

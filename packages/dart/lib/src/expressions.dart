@@ -404,7 +404,8 @@ extension Expressions on Lower {
         'haptic' ||
         'confirmWithBiometrics' ||
         'currentLocation' ||
-        'showToast' => [
+        'showToast' ||
+        'announce' => [
           for (final argument in n.argumentList.arguments) expr(argument),
         ],
         _ => <Json>[],

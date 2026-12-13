@@ -88,7 +88,7 @@ struct Expenses: View {
                                 .padding(.vertical, 10)
                                 if !canSave {
                                     Text(verbatim: "A name and an amount above zero")
-                                        .font(.system(size: 13))
+                                        .modifier(MvFont(size: 13))
                                         .lineLimit(1)
                                         .padding(.bottom, 8)
                                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -40,6 +40,8 @@ struct ChecklistSummary: View {
                 } label: {
                     Text(verbatim: "Clear")
                         .frame(maxWidth: .infinity)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
         }

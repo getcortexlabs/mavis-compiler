@@ -32,6 +32,11 @@ export interface Style {
   color?: Color
   fontSize?: number
   fontWeight?: FontWeight
+  /**
+   * Its text, and the text inside it, stays the size it is written at when the person asks the
+   * system for larger text. It grows with that setting otherwise.
+   */
+  fixedText?: true
   /** What it changes to while a condition holds, each case over the ones before it. */
   when?: StyleCase[]
 }

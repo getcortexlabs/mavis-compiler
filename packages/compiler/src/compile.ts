@@ -1,3 +1,4 @@
+import { accessibilityWarnings } from './accessibility.js'
 import { imageAssets } from './assets.js'
 import {
   readTranslations,
@@ -73,20 +74,33 @@ export interface CompileOptions {
 export interface CompileResult {
   files: OutputFile[]
   diagnostics: Diagnostic[]
+  /** What the app builds with all the same, but should be told: what VoiceOver cannot read. */
+  warnings?: Diagnostic[]
 }
 
-export function compile({
-  root,
-  files,
-  app,
-  platform,
-  frontend,
-  target = 'swiftui',
-  backend = targets[target],
-  keepState,
-  theme,
-  translations,
-}: CompileOptions): CompileResult {
+export function compile(options: CompileOptions): CompileResult {
+  let warnings: Diagnostic[] = []
+  const result = emitted(options, (module) => {
+    warnings = accessibilityWarnings(module)
+  })
+  return result.diagnostics.length || !warnings.length ? result : { ...result, warnings }
+}
+
+function emitted(
+  {
+    root,
+    files,
+    app,
+    platform,
+    frontend,
+    target = 'swiftui',
+    backend = targets[target],
+    keepState,
+    theme,
+    translations,
+  }: CompileOptions,
+  lowered: (module: Module) => void,
+): CompileResult {
   const [first = ''] = files
   if (!frontend && files.length) {
     const extension = extname(first)
@@ -110,15 +124,16 @@ export function compile({
   const source = frontend ?? frontends.get(extname(first)) ?? vueFrontend
   const themed = theme === undefined ? undefined : readThemeFile(root, theme)
   if (themed && 'diagnostics' in themed) return { files: [], diagnostics: themed.diagnostics }
-  const lowered = source.lower({ root, files, ...(themed && { theme: themed.variables }) })
-  if (lowered.diagnostics.length > 0) return { files: [], diagnostics: lowered.diagnostics }
-  const images = imageAssets(lowered.module, root)
+  const lowering = source.lower({ root, files, ...(themed && { theme: themed.variables }) })
+  if (lowering.diagnostics.length > 0) return { files: [], diagnostics: lowering.diagnostics }
+  lowered(lowering.module)
+  const images = imageAssets(lowering.module, root)
   if (images.diagnostics.length) return { files: [], diagnostics: images.diagnostics }
-  const natives = nativeSources(lowered.module, root)
+  const natives = nativeSources(lowering.module, root)
   const translated = translations ? readTranslations(root, translations) : undefined
   if (translated && 'diagnostics' in translated)
     return { files: [], diagnostics: translated.diagnostics }
-  const untranslated = translationDiagnostics(lowered.module, translated?.translations)
+  const untranslated = translationDiagnostics(lowering.module, translated?.translations)
   if (untranslated.length) return { files: [], diagnostics: untranslated }
   const options = {
     platform,
@@ -126,31 +141,33 @@ export function compile({
     ...(images.assets.size && { assets: images.assets }),
     ...(natives.size && { natives }),
   }
-  if (!app) return backend.emit(lowered.module, options)
-  const opened = lowered.module.components.find(
+  if (!app) return backend.emit(lowering.module, options)
+  const opened = lowering.module.components.find(
     ({ span }) => resolve(root, span.file) === resolve(root, first),
   )
   if (!opened) throw new Error(`The app has no component to open on in ${first}`)
   const misplaced = [
-    ...linkDiagnostics(lowered.module, opened, app),
-    ...backgroundDiagnostics(lowered.module, opened),
-    ...(reportsErrors(lowered.module.natives) && !app.sentry
+    ...linkDiagnostics(lowering.module, opened, app),
+    ...backgroundDiagnostics(lowering.module, opened),
+    ...(reportsErrors(lowering.module.natives) && !app.sentry
       ? [
           {
             code: 'missing-sentry',
             message:
               'reportError sends to the Sentry project of the app: give mavis.json "sentry": { "dsn": "…" }',
-            span: lowered.module.natives!.find(({ name }) => name === REPORT_ERROR)!.span,
+            span: lowering.module.natives!.find(({ name }) => name === REPORT_ERROR)!.span,
           },
         ]
       : []),
-    ...(target === 'compose' && platform !== 'desktop' ? pushDiagnostics(lowered.module, app) : []),
+    ...(target === 'compose' && platform !== 'desktop'
+      ? pushDiagnostics(lowering.module, app)
+      : []),
   ]
   if (misplaced.length) return { files: [], diagnostics: misplaced }
   const { push, ...given } = app
-  const notified = asksForPush(lowered.module.natives) ? { push: push ?? {} } : {}
+  const notified = asksForPush(lowering.module.natives) ? { push: push ?? {} } : {}
   const apple =
-    platform !== 'desktop' && signsIn(lowered.module.natives).has(SIGN_IN_WITH_APPLE)
+    platform !== 'desktop' && signsIn(lowering.module.natives).has(SIGN_IN_WITH_APPLE)
       ? {
           apple: {
             ...given.apple,
@@ -176,7 +193,7 @@ export function compile({
     ],
     span: opened.span,
   }
-  const kept = keepState ? keptState(lowered.module, opened.name, keepState) : lowered.module
+  const kept = keepState ? keptState(lowering.module, opened.name, keepState) : lowering.module
   const module = sentry ? { ...kept, requirements: [...(kept.requirements ?? []), sentry] } : kept
   return backend.emit(module, {
     ...options,

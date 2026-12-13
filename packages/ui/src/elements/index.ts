@@ -143,6 +143,7 @@ export function resolveView(
       resolveView(child, { ...placing, room, isRoot }, slot),
   })
   const view = definition(reader)
+  const access = reader.access(view)
   reader.finish()
-  return view
+  return view && access && 'style' in view ? { ...view, access } : view
 }

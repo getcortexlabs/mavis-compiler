@@ -1,6 +1,6 @@
 # Images
 
-Use `Image` for a picture. Pass a string `src`, a descriptive `alt` for meaningful images, and a size for a stable layout while the image loads. Omit `alt` or use an empty string for decorative pictures. The default `fit="contain"` shows the whole image. `fit="cover"` fills the frame and crops the overflow.
+Use `Image` for a picture. Pass a string `src`, a descriptive `alt` for meaningful images, and a size for a stable layout while the image loads. A picture that only decorates has no `alt` and is marked `decorative`, so VoiceOver and TalkBack skip it; without either, the build warns. See [Accessibility](/guide/accessibility#images-and-icons). The default `fit="contain"` shows the whole image. `fit="cover"` fills the frame and crops the overflow.
 
 ::: code-group
 

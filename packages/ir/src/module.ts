@@ -276,8 +276,12 @@ export const HAPTIC = 'haptic'
 export const CONFIRM_WITH_BIOMETRICS = 'confirmWithBiometrics'
 export const CURRENT_LOCATION = 'currentLocation'
 export const SHOW_TOAST = 'showToast'
+export const ANNOUNCE = 'announce'
 
-/** The built-ins that reach the device: its links, clipboard, haptics, biometrics, place and toasts. */
+/**
+ * The built-ins that reach the device: its links, clipboard, haptics, biometrics, place, toasts,
+ * and what VoiceOver and TalkBack are told to read out.
+ */
 export const DEVICE = [
   OPEN_URL,
   SHARE,
@@ -287,6 +291,7 @@ export const DEVICE = [
   CONFIRM_WITH_BIOMETRICS,
   CURRENT_LOCATION,
   SHOW_TOAST,
+  ANNOUNCE,
 ]
 
 /** Whether a module calls a built-in that reaches the device, which each target writes. */

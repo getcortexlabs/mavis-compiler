@@ -16,6 +16,8 @@ struct Rating: View {
                         rate(star)
                     } label: {
                         Text(verbatim: symbol(star))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                 }
             }
@@ -33,6 +35,8 @@ struct Rating: View {
             } label: {
                 Text(verbatim: "More stars")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

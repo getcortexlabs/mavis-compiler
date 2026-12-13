@@ -62,7 +62,8 @@ export function changingReads(
 
 function shown(node: ir.View): ir.Expression[] {
   const styled = 'style' in node ? (node.style.when ?? []).map((c) => c.condition) : []
-  return [...styled, ...read(node)]
+  const described = 'style' in node ? ir.accessed(node.access) : []
+  return [...styled, ...described, ...read(node)]
 }
 
 function read(node: ir.View): ir.Expression[] {
@@ -70,6 +71,7 @@ function read(node: ir.View): ir.Expression[] {
     case 'text':
       return [node.content]
     case 'pressable':
+      return node.disabled ? [node.disabled] : []
     case 'button':
       return node.disabled ? [node.label, node.disabled] : [node.label]
     case 'input':

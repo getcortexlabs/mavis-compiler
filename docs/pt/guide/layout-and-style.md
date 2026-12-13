@@ -26,7 +26,7 @@
 </style>
 ```
 
-Por padrão, um filho ocupa o espaço disponível no eixo transversal da pilha. Ao longo da pilha, ele ocupa seu tamanho natural. Tamanho, alinhamento, margem, padding, cor, raio dos cantos e estilos de fonte são resolvidos na IR antes de os modificadores nativos serem gerados. Os tamanhos usam unidades lógicas, expressas em pontos no SwiftUI e em dp no Compose. Os tamanhos de texto nativos usam pontos e sp, respectivamente. As classes sobrepõem as regras de tag, e os atributos do elemento sobrepõem as duas. O compilador relata seletores, propriedades CSS e arranjos de grid sem suporte no próprio código-fonte. Um layout que muda com a largura da janela, como uma lista ao lado do seu detalhe em um iPad, lê [`windowWidth()`](/pt/guide/adaptive-layouts).
+Por padrão, um filho ocupa o espaço disponível no eixo transversal da pilha. Ao longo da pilha, ele ocupa seu tamanho natural. Tamanho, alinhamento, margem, padding, cor, raio dos cantos e estilos de fonte são resolvidos na IR antes de os modificadores nativos serem gerados. Os tamanhos usam unidades lógicas, expressas em pontos no SwiftUI e em dp no Compose. Os tamanhos de texto nativos usam pontos e sp, respectivamente, e crescem com o tamanho de texto que a pessoa escolheu, a não ser que `text-size-adjust: none` os mantenha: veja [Acessibilidade](/pt/guide/accessibility#text-size). As classes sobrepõem as regras de tag, e os atributos do elemento sobrepõem as duas. O compilador relata seletores, propriedades CSS e arranjos de grid sem suporte no próprio código-fonte. Um layout que muda com a largura da janela, como uma lista ao lado do seu detalhe em um iPad, lê [`windowWidth()`](/pt/guide/adaptive-layouts).
 
 ## Largura máxima proporcional {#proportional-maximum-width}
 

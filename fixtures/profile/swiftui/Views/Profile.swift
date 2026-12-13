@@ -58,12 +58,16 @@ struct Profile: View {
             } label: {
                 Text(verbatim: "Save")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             Button {
                 clear()
             } label: {
                 Text(verbatim: "Clear")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

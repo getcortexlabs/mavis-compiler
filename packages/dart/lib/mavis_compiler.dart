@@ -12,6 +12,10 @@ abstract class View {
     int? colSpan,
     Style? style,
     Object? key,
+    String? accessibilityLabel,
+    String? accessibilityHint,
+    String? accessibilityRole,
+    bool? accessibilityHidden,
   });
 }
 
@@ -58,6 +62,7 @@ class Style {
     String? tintColor,
     String? textAlignment,
     bool? textWrap,
+    String? textSizeAdjust,
   });
 }
 
@@ -137,6 +142,10 @@ class ListView extends View {
     required List<View> children,
     super.className,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.row,
     super.col,
     super.key,
@@ -162,6 +171,10 @@ class Picker extends View {
     required void Function(String) onChange,
     super.className,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.row,
     super.col,
     super.key,
@@ -203,7 +216,12 @@ class Column extends View {
     super.col,
     super.rowSpan,
     super.colSpan,
+    bool? accessible,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -217,7 +235,12 @@ class Row extends View {
     super.col,
     super.rowSpan,
     super.colSpan,
+    bool? accessible,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -232,7 +255,12 @@ class Stack extends View {
     super.col,
     super.rowSpan,
     super.colSpan,
+    bool? accessible,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -245,7 +273,12 @@ class Box extends View {
     super.col,
     super.rowSpan,
     super.colSpan,
+    bool? accessible,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -260,7 +293,12 @@ class Grid extends View {
     super.col,
     super.rowSpan,
     super.colSpan,
+    bool? accessible,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -275,6 +313,10 @@ class Scroll extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -295,6 +337,10 @@ class Glass extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -311,6 +357,10 @@ class GlassGroup extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -323,14 +373,18 @@ class Text extends View {
     super.col,
     super.rowSpan,
     super.colSpan,
+    bool? accessibilityLiveRegion,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
 
 class Pressable extends View {
   const Pressable({
-    required String accessibilityLabel,
     required List<View> children,
     bool? disabled,
     void Function()? onClick,
@@ -340,6 +394,10 @@ class Pressable extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -355,6 +413,10 @@ class Button extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -375,6 +437,10 @@ class TextArea extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -411,6 +477,10 @@ class DatePicker extends View {
     required String label,
     super.key,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.row,
     super.col,
     super.className,
@@ -425,6 +495,10 @@ class TimePicker extends View {
     required String label,
     super.key,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.row,
     super.col,
     super.className,
@@ -441,6 +515,10 @@ class Slider<T extends num> extends View {
     num? step,
     super.key,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.row,
     super.col,
     super.className,
@@ -455,6 +533,10 @@ class Menu extends View {
     required void Function(String name) onAction,
     super.key,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.row,
     super.col,
     super.className,
@@ -467,6 +549,10 @@ class WebView extends View {
     required String src,
     super.key,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.row,
     super.col,
     super.className,
@@ -479,6 +565,10 @@ class Video extends View {
     required String src,
     super.key,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.row,
     super.col,
     super.className,
@@ -494,6 +584,10 @@ class GeoMap extends View {
     String? title,
     super.key,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.row,
     super.col,
     super.className,
@@ -507,7 +601,12 @@ class Image extends View {
     String? alt,
     String? fit,
     super.key,
+    bool? decorative,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.row,
     super.col,
     super.className,
@@ -582,6 +681,10 @@ class Form extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -596,6 +699,10 @@ class Section extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -609,6 +716,10 @@ class Progress extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -632,6 +743,10 @@ class Input extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -646,6 +761,10 @@ class Toggle extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -659,6 +778,10 @@ class Icon extends View {
     super.rowSpan,
     super.colSpan,
     super.style,
+    super.accessibilityLabel,
+    super.accessibilityHint,
+    super.accessibilityRole,
+    super.accessibilityHidden,
     super.key,
   });
 }
@@ -847,6 +970,10 @@ external Future<List<double>?> currentLocation(String reason);
 
 /// Shows a short message over the app, which goes away by itself.
 external void showToast(String message);
+
+/// Has VoiceOver or TalkBack read [message] out, when one of them is on: what
+/// an action did, as "Saved" or "3 results", which nothing on the screen says.
+external void announce(String message);
 
 /// Shows a notification [seconds] from now, even when the app is closed, after
 /// asking the person to allow notifications. One scheduled with the same [id]

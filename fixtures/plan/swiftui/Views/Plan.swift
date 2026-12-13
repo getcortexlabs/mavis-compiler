@@ -18,7 +18,7 @@ struct Plan: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(verbatim: "Team plan")
-                .font(.system(size: 30, weight: .bold))
+                .modifier(MvFont(size: 30, weight: .bold))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: "Everything in Free, and shared projects for the whole team, with no limit on how many.")
@@ -48,25 +48,29 @@ struct Plan: View {
                     remove()
                 } label: {
                     Text(verbatim: "-")
-                        .font(.system(size: 22))
+                        .modifier(MvFont(size: 22))
                         .foregroundStyle(Color(red: 0, green: 122 / 255, blue: 1))
                         .frame(width: 44, height: 44)
                         .background(Color(red: 229 / 255, green: 241 / 255, blue: 1))
                         .clipShape(.rect(cornerRadius: 22))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Text(verbatim: "\(seats)")
-                    .font(.system(size: 22, weight: .semibold))
+                    .modifier(MvFont(size: 22, weight: .semibold))
                     .lineLimit(1)
                     .frame(width: 64)
                 Button {
                     seats += 1
                 } label: {
                     Text(verbatim: "+")
-                        .font(.system(size: 22))
+                        .modifier(MvFont(size: 22))
                         .foregroundStyle(Color(red: 0, green: 122 / 255, blue: 1))
                         .frame(width: 44, height: 44)
                         .background(Color(red: 229 / 255, green: 241 / 255, blue: 1))
                         .clipShape(.rect(cornerRadius: 22))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .padding(EdgeInsets(top: 24, leading: 0, bottom: 8, trailing: 0))
@@ -85,6 +89,8 @@ struct Plan: View {
                     .frame(maxWidth: .infinity)
                     .background(Color(red: 0, green: 122 / 255, blue: 1))
                     .clipShape(.rect(cornerRadius: 12))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             if isConfirmed {
                 Text(verbatim: "Thank you")

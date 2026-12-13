@@ -61,6 +61,8 @@ struct Journal: View {
                                     .fontWeight(.semibold)
                                     .foregroundStyle(.white)
                                     .frame(maxHeight: .infinity)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                         }
                         .padding(.horizontal, 20)

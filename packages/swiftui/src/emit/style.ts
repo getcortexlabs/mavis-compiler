@@ -81,8 +81,38 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
         : [`.opacity(${style.opacity})`]),
     ...(changes('margin') ? [`.padding(${choose('margin', insets)})`] : padding(style.margin)),
     ...frame(slots.map(infinite), only(style, slots)),
+    ...(style.fixedText ? ['.dynamicTypeSize(.large)'] : []),
+    ...described(node, site),
   ]
   return { inner, outer }
+}
+
+const TRAITS: Record<ir.AccessRole, string> = {
+  header: '.isHeader',
+  button: '.isButton',
+  link: '.isLink',
+  image: '.isImage',
+}
+
+/** What VoiceOver reads of a view, where it is told more than the view says of itself. */
+function described(node: ir.Boxed, site: Site): string[] {
+  const { access } = node
+  if (!access) return []
+  const said = (value: ir.Expression) => `Text(verbatim: ${expression(value, site)})`
+  const { label, hint, role, hidden, combined, live } = access
+  const read = label ?? (node.kind === 'text' ? node.content : undefined)
+  return [
+    ...(combined ? ['.accessibilityElement(children: .combine)'] : []),
+    ...(label ? [`.accessibilityLabel(${said(label)})`] : []),
+    ...(hint ? [`.accessibilityHint(${said(hint)})`] : []),
+    ...(role ? [`.accessibilityAddTraits(${TRAITS[role]})`] : []),
+    ...(hidden ? [`.accessibilityHidden(${expression(hidden, site)})`] : []),
+    ...(live && read
+      ? [
+          `.onChange(of: ${expression(read, site)}) { _, said in AccessibilityNotification.Announcement(said).post() }`,
+        ]
+      : []),
+  ]
 }
 
 /**
@@ -291,16 +321,15 @@ function text(node: ir.Boxed, site: Site): string[] {
   const choose = chooser(node.style, site)
   const changes = (field: ir.StyleField) => ir.changes(node.style, field).cases.length > 0
   if (changes('fontSize') || changes('fontWeight')) {
-    const size = choose('fontSize', (points) =>
-      points === undefined ? 'nil' : `Font.system(size: ${points})`,
-    )
+    const size = choose('fontSize', (points) => (points === undefined ? 'nil' : String(points)))
     const weighs = choose('fontWeight', (weight) =>
       weight === undefined ? 'nil' : `Font.Weight.${WEIGHTS[weight]}`,
     )
-    if (size !== 'nil') lines.push(`.font(${size})`)
-    if (weighs !== 'nil') lines.push(`.fontWeight(${weighs})`)
+    if (size !== 'nil')
+      lines.push(`.modifier(MvFont(size: ${size}${weighs !== 'nil' ? `, weight: ${weighs}` : ''}))`)
+    else if (weighs !== 'nil') lines.push(`.fontWeight(${weighs})`)
   } else if (fontSize !== undefined) {
-    lines.push(`.font(.system(size: ${fontSize}${weight ? `, weight: ${weight}` : ''}))`)
+    lines.push(`.modifier(MvFont(size: ${fontSize}${weight ? `, weight: ${weight}` : ''}))`)
   } else if (weight) {
     lines.push(`.fontWeight(${weight})`)
   }

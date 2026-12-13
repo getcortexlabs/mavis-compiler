@@ -4,7 +4,16 @@ import type { Span } from './span.js'
 import type { CountedLoop, Statement } from './statement.js'
 import type { Type } from './type.js'
 import { controlRead } from './view.js'
-import type { BarEntry, BarItem, BarWhen, ControlValue, Destination, Screen, View } from './view.js'
+import type {
+  Access,
+  BarEntry,
+  BarItem,
+  BarWhen,
+  ControlValue,
+  Destination,
+  Screen,
+  View,
+} from './view.js'
 
 /** The update is outside the body in the source, even when the body shadows an outer name. */
 /** Whether a `continue` in the body goes on to the next run of this loop, and not of one inside it. */
@@ -517,6 +526,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
     visitor.view?.(node)
     const read = (value: Expression) => visitExpression(value, node.span, visitor)
     if ('style' in node) for (const { condition } of node.style.when ?? []) read(condition)
+    if ('style' in node) for (const value of accessed(node.access)) read(value)
     const binding = (value: ControlValue, span = node.span) => {
       if (value.kind !== 'binding') visitor.write?.(value)
       visitExpression(controlRead(value), span, visitor)
@@ -651,7 +661,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
       case 'pressable':
         if (node.kind === 'pressable') visitViews(node.children, visitor)
         if (node.disabled) read(node.disabled)
-        read(node.label)
+        if (node.kind === 'button') read(node.label)
         visitStatements(node.action, visitor)
         break
       case 'input':
@@ -688,6 +698,12 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         break
     }
   }
+}
+
+/** The values that what is read of a view is worked out from. */
+export function accessed(access: Access | undefined): Expression[] {
+  if (!access) return []
+  return [access.label, access.hint, access.hidden].filter((value) => value !== undefined)
 }
 
 /** A store as a component that shows nothing, for what reads the parts of a component. */

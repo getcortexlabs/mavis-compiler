@@ -41,6 +41,8 @@ struct Todos: View {
             } label: {
                 Text(verbatim: "Add")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             Text(verbatim: summary(remaining))
                 .lineLimit(1)
@@ -57,11 +59,15 @@ struct Todos: View {
                             toggle(todo)
                         } label: {
                             Text(verbatim: todo.done ? "Undo" : "Done")
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         Button {
                             remove(todo)
                         } label: {
                             Text(verbatim: "Remove")
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -73,6 +79,8 @@ struct Todos: View {
                 } label: {
                     Text(verbatim: "Clear done")
                         .frame(maxWidth: .infinity)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
         }

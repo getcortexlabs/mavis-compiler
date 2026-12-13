@@ -30,7 +30,15 @@ const BOX = [
   'color',
   'fontSize',
   'fontWeight',
+  'textSizeAdjust',
 ] as const satisfies (keyof Declared)[]
+
+const ROLES = ['header', 'button', 'link', 'image'] as const
+
+const TRUE: ir.Expression = { kind: 'literal', value: true, type: { kind: 'boolean' } }
+
+/** The views whose state Android reads where it would read a hint. */
+const STATEFUL = new Set<ir.Boxed['kind']>(['toggle', 'slider'])
 
 /** What a case can change, as the app runs: what is drawn, and not where it stands. */
 const CHANGES = new Set<keyof Declared>([
@@ -129,15 +137,71 @@ export class ElementReader {
   }
 
   disabled(): { disabled?: ir.Expression } {
-    const value = this.attribute('disabled')
-    if (!value) return {}
-    if (value.type.kind === 'boolean') return { disabled: value }
+    const disabled = this.condition('disabled')
+    return disabled ? { disabled } : {}
+  }
+
+  /** A boolean attribute that may change as the app runs. */
+  private condition(name: string): ir.Expression | undefined {
+    const value = this.attribute(name)
+    if (!value) return undefined
+    if (value.type.kind === 'boolean') return value
     if (value.kind === 'literal' && ['', 'true', 'false'].includes(String(value.value)))
-      return {
-        disabled: { kind: 'literal', value: value.value !== 'false', type: { kind: 'boolean' } },
-      }
-    this.refuse('unsupported-value', 'disabled needs a boolean value')
-    return {}
+      return { kind: 'literal', value: value.value !== 'false', type: { kind: 'boolean' } }
+    this.refuse('unsupported-value', `${name} needs a boolean value`)
+    return undefined
+  }
+
+  /**
+   * What VoiceOver and TalkBack read of the view, which every view takes. A view that holds others
+   * and is given a label, a hint or a role is read as one element.
+   */
+  access(view: ir.View | undefined): ir.Access | undefined {
+    const label = this.described('accessibilityLabel')
+    const hint = this.described('accessibilityHint')
+    const role = this.constant('accessibilityRole', ROLES)
+    const hidden = this.condition('accessibilityHidden')
+    if (!view || !('style' in view)) return undefined
+    const holds = view.kind === 'stack' || view.kind === 'layers'
+    const combined = holds ? this.boolean('accessible') : undefined
+    const live = view.kind === 'text' ? this.boolean('accessibilityLiveRegion') : undefined
+    const decorative = view.kind === 'picture' ? this.boolean('decorative') : undefined
+    const alt = view.kind === 'picture' ? view.alt : undefined
+    if (decorative && alt && !(alt.kind === 'literal' && alt.value === '')) {
+      this.refuse('unsupported-value', 'A decorative Image is not read, so it has no alt')
+    }
+    if (view.kind === 'picture' && label) {
+      this.refuse(
+        'unsupported-value',
+        'An Image is read by its alt: write accessibilityLabel as alt',
+      )
+    }
+    if (hint && STATEFUL.has(view.kind)) {
+      this.refuse(
+        'unsupported-value',
+        `Android reads whether a ${this.tag} is on or where it stands in the place of a hint: say what it does in its accessibilityLabel`,
+      )
+    }
+    const access: ir.Access = {
+      ...(label && view.kind !== 'picture' && { label }),
+      ...(hint && { hint }),
+      ...(role && { role }),
+      ...(decorative ? { hidden: TRUE } : hidden && { hidden }),
+      ...((combined || (holds && (label || hint || role))) && { combined: true }),
+      ...(live && { live: true }),
+    }
+    return Object.keys(access).length > 0 ? access : undefined
+  }
+
+  /** Text that is read out, which is not left empty. */
+  private described(name: string): ir.Expression | undefined {
+    if (!this.element.attributes.some((attribute) => attribute.name === name)) return undefined
+    const value = this.string(name)
+    if (value?.kind === 'literal' && !String(value.value).trim()) {
+      this.refuse('unsupported-value', `${name} needs some text`)
+      return undefined
+    }
+    return value
   }
 
   string(name: string, fallback?: string): ir.Expression | undefined {
@@ -263,6 +327,7 @@ export class ElementReader {
       color: declared.color,
       fontSize: declared.fontSize,
       fontWeight: declared.fontWeight,
+      fixedText: declared.textSizeAdjust === 'none' || undefined,
     }
     const when = this.changing(edges)
     if (when.length > 0) style.when = when

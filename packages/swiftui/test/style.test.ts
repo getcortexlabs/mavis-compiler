@@ -198,7 +198,7 @@ describe('what a view is drawn with', () => {
       fontWeight: 700,
     }
     expect(modifiers(label(style, { wraps: false }))).toEqual([
-      '.font(.system(size: 20, weight: .bold))',
+      '.modifier(MvFont(size: 20, weight: .bold))',
       '.foregroundStyle(.white)',
       '.lineLimit(1)',
       '.padding(8)',
@@ -226,6 +226,8 @@ describe('what a view is drawn with', () => {
       '        .padding(.vertical, 12)',
       '        .frame(maxWidth: .infinity)',
       '        .background(Color(red: 51 / 255, green: 102 / 255, blue: 153 / 255))',
+      '        .frame(minWidth: 44, minHeight: 44)',
+      '        .contentShape(Rectangle())',
       '}',
       '.padding(.top, 8)',
     ])
@@ -253,10 +255,10 @@ describe('what a view is drawn with', () => {
   })
 
   it('writes a font with what it was given of it', () => {
-    expect(modifiers(label({ fontSize: 17 }))).toEqual(['.font(.system(size: 17))'])
+    expect(modifiers(label({ fontSize: 17 }))).toEqual(['.modifier(MvFont(size: 17))'])
     expect(modifiers(label({ fontWeight: 600 }))).toEqual(['.fontWeight(.semibold)'])
     expect(modifiers(label({ fontSize: 17, fontWeight: 300 }))).toEqual([
-      '.font(.system(size: 17, weight: .light))',
+      '.modifier(MvFont(size: 17, weight: .light))',
     ])
   })
 

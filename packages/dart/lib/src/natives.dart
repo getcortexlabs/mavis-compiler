@@ -103,7 +103,7 @@ class NativeTable {
             'confirmWithBiometrics' || 'currentLocation' => [
               {'name': 'reason', 'type': string},
             ],
-            'showToast' => [
+            'showToast' || 'announce' => [
               {'name': 'message', 'type': string},
             ],
             _ => <Json>[],
@@ -451,6 +451,7 @@ const deviceBuiltIns = {
   'confirmWithBiometrics',
   'currentLocation',
   'showToast',
+  'announce',
 };
 
 /// The built-ins that give nothing back.
@@ -461,6 +462,7 @@ const voidBuiltIns = {
   'copyToClipboard',
   'haptic',
   'showToast',
+  'announce',
 };
 
 /// What a push token asks of Android: Firebase Cloud Messaging, and showing
@@ -489,6 +491,7 @@ const settledBuiltIns = {
   'copyToClipboard',
   'haptic',
   'showToast',
+  'announce',
 };
 
 /// What a built-in that asks the person for something asks, with an example
