@@ -339,15 +339,16 @@ function formatted(node: ir.Formatted, site: Site): string {
 
 /** Positions are numbers that may have a fraction, as JavaScript's are. */
 function slice(node: ir.Slice, site: Site): string {
-  if (node.of.type.kind === 'string') {
+  const text = node.of.type.kind === 'string'
+  if (text && !unpaired(node.of)) {
     refuse(
       site,
       'unsupported-slice',
-      'slice on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold',
+      'slice on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold: slice the text of toISOString() or toFixed() where it is written, as date.toISOString().slice(0, 10)',
     )
     return '""'
   }
-  site.needs.add('slice')
+  site.needs.add(text ? 'textSlice' : 'slice')
   const inner = before(site, false)
   const positions = [node.start, ...(node.end ? [node.end] : [])].map((position) =>
     position.type.kind === 'integer'
@@ -355,6 +356,23 @@ function slice(node: ir.Slice, site: Site): string {
       : expression(position, inner),
   )
   return `${primary(node.of, site)}.mvSlice(${positions.join(', ')})`
+}
+
+/**
+ * Whether a string can hold no character that takes two UTF-16 code units, as the text of
+ * `toISOString()` and `toFixed()`, which only has ASCII in it, and what is sliced of one.
+ */
+function unpaired(node: ir.Expression): boolean {
+  switch (node.kind) {
+    case 'dateText':
+      return node.format.kind === 'iso'
+    case 'fixed':
+      return true
+    case 'slice':
+      return unpaired(node.of)
+    default:
+      return false
+  }
 }
 
 /** Swift's own `max` and `min` are JavaScript's for integers, which are never NaN or -0. */

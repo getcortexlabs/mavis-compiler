@@ -20,6 +20,7 @@ export type Helper =
   | 'pad'
   | 'roundedHalfUp'
   | 'slice'
+  | 'textSlice'
   | 'sort'
   | 'split'
   | 'extremum'
@@ -328,6 +329,22 @@ const STRING: Helpers = [
       '    while padding.count < target - units.count { padding += fill }',
       '    padding.removeLast(padding.count - (target - units.count))',
       '    return String(decoding: atStart ? padding + units : units + padding, as: UTF16.self)',
+      '}',
+    ],
+  ],
+  [
+    'textSlice',
+    [
+      "/// JavaScript's `slice(start, end)` on a string, which counts UTF-16 code units, for a string",
+      '/// that holds no character that takes two of them, and so is never cut inside one.',
+      'func mvSlice(_ start: Double, _ end: Double = .infinity) -> String {',
+      '    let units = Array(utf16)',
+      '    func position(_ value: Double) -> Int {',
+      '        let whole = value.isNaN ? 0 : value.rounded(.towardZero)',
+      '        return Int(whole < 0 ? Swift.max(Double(units.count) + whole, 0) : Swift.min(whole, Double(units.count)))',
+      '    }',
+      '    let first = position(start), last = position(end)',
+      '    return first < last ? String(decoding: units[first..<last], as: UTF16.self) : ""',
       '}',
     ],
   ],

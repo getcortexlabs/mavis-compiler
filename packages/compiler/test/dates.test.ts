@@ -1,6 +1,8 @@
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 import { afterEach, describe, expect, it } from 'vitest'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
 import { compile, type Target } from '../src/compile.js'
@@ -116,6 +118,45 @@ export default function Planner() {
 }
 `
 
+const civil = `function sample(): string {
+  const amount = 12.5
+  let text = ''
+  for (const day of ['2028-02-29', '2027-12-31', '2028-01-31', '1999-03-01']) {
+    const next = new Date(day)
+    next.setUTCMonth(next.getUTCMonth() + 1)
+    text += new Date(day).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
+    text += \` \${next.toISOString().slice(0, 10)} \${next.toISOString().slice(-14, -5)}\`
+    text += \` \${next.toISOString().slice(0, 10).slice(5)} \${next.toISOString().slice(30)}|\`
+  }
+  return text + amount.toFixed(2).slice(1) + amount.toFixed(1).slice(-9, 99)
+}
+`
+
+const days = `<script setup lang="ts">
+import { computed, ref } from 'vue'
+
+const due = ref('2028-02-29')
+const shown = computed(() =>
+  new Date(due.value).toLocaleDateString(undefined, { dateStyle: 'long', timeZone: 'UTC' }),
+)
+
+function nextMonth() {
+  const next = new Date(due.value)
+  next.setUTCMonth(next.getUTCMonth() + 1)
+  due.value = next.toISOString().slice(0, 10)
+}
+
+${civil}</script>
+
+<template>
+  <Column>
+    <DatePicker v-model="due" label="Due date" />
+    <Text :text="shown + sample()" />
+    <Button text="Next month" @click="nextMonth" />
+  </Column>
+</template>
+`
+
 describe('dates', () => {
   it('writes them in Swift', () => {
     const result = build(project({ 'Agenda.vue': agenda }), 'Agenda.vue', 'swiftui')
@@ -149,6 +190,83 @@ describe('dates', () => {
     const result = build(dir, 'Planner.tsx', 'swiftui')
     expect(result.diagnostics).toEqual([])
     expect(typecheck(swiftSources(dir, result)).stderr).toBe('')
+  })
+
+  it('keeps a day of a DatePicker the same day, shown, moved and written back', () => {
+    const dir = project({ 'Days.vue': days })
+    const swift = text(build(dir, 'Days.vue', 'swiftui'))
+    expect(swift).toContain('due = next.iso.mvSlice(Double(0), Double(10))')
+    expect(swift).toContain('func mvSlice(_ start: Double, _ end: Double = .infinity) -> String {')
+    const kotlin = build(dir, 'Days.vue', 'compose')
+    expect(kotlin.diagnostics).toEqual([])
+    expect(text(kotlin)).toContain('next.iso.mvSlice(0L.toDouble(), 10L.toDouble())')
+  })
+
+  it.skipIf(!hasSwift)(
+    'writes the same days in Swift as JavaScript does, in every time zone',
+    { timeout: 120_000 },
+    () => {
+      const dir = project({ 'Days.vue': days })
+      const result = compile({
+        root: dir,
+        files: [join(dir, 'Days.vue')],
+        target: 'swiftui',
+        platform: 'desktop',
+      })
+      expect(result.diagnostics).toEqual([])
+      const main = join(dir, 'main.swift')
+      writeFileSync(
+        main,
+        [...result.files.map(({ contents }) => contents), ''].join('\n') +
+          'extension Days { func probe() -> String { sample() } }\nprint(Days().probe())\n',
+      )
+      const binary = join(dir, 'days')
+      const built = spawnSync(
+        'xcrun',
+        ['--sdk', 'macosx', 'swiftc', '-target', 'arm64-apple-macos14.0', '-o', binary, main],
+        { encoding: 'utf8' },
+      )
+      expect(built.status, built.stderr).toBe(0)
+      const { outputText } = ts.transpileModule(civil, {
+        compilerOptions: { target: ts.ScriptTarget.ES2023 },
+      })
+      const expected = new Function(`${outputText}\nreturn sample()`)()
+      expect(expected).toContain('February 29, 2028 2028-03-29 T00:00:00 03-29 |')
+      for (const zone of [
+        'America/Los_Angeles',
+        'Asia/Tokyo',
+        'Pacific/Kiritimati',
+        'Pacific/Pago_Pago',
+      ]) {
+        const run = spawnSync(binary, { encoding: 'utf8', env: { ...process.env, TZ: zone } })
+        expect(run.stdout.trimEnd(), zone).toBe(expected)
+      }
+    },
+  )
+
+  it('refuses a slice of other text in Swift, which can cut a character in half', () => {
+    const dir = project({
+      'Cut.vue': `<script setup lang="ts">
+import { ref } from 'vue'
+const due = ref(new Date())
+function run(): string {
+  const iso = due.value.toISOString()
+  return iso.slice(0, 10) + due.value.toLocaleDateString().slice(0, 2)
+}
+</script>
+
+<template>
+  <Text :text="run()" />
+</template>
+`,
+    })
+    const message =
+      'slice on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold: slice the text of toISOString() or toFixed() where it is written, as date.toISOString().slice(0, 10)'
+    expect(build(dir, 'Cut.vue', 'swiftui').diagnostics.map(({ message }) => message)).toEqual([
+      message,
+      message,
+    ])
+    expect(build(dir, 'Cut.vue', 'compose').diagnostics).toEqual([])
   })
 
   it('refuses what each engine writes its own way, and a date that would be shared', () => {

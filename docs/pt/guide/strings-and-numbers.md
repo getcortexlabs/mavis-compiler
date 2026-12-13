@@ -62,10 +62,10 @@ Um número que só guarda inteiros continua sendo um `Int`, e é escrito como te
 
 `split` recebe um separador escrito ali mesmo como string. Ele procura o separador entre as unidades de código UTF-16, como o JavaScript faz, e mantém os pedaços vazios: `'a,,b'.split(',')` é `['a', '', 'b']`, e `''.split(',')` é `['']`. `split('')` corta uma string em unidades de código, o que pode deixar metade de um caractere, então é recusado. Um limite também é, por enquanto.
 
-`slice(start, end)` em uma string conta unidades de código UTF-16, como `.length` faz. Ele pode cortar ao meio um caractere como `😀`. O Compose mantém essa metade, como o JavaScript faz. Uma string do Swift não consegue guardá-la, então o SwiftUI recusa `slice` em uma string:
+`slice(start, end)` em uma string conta unidades de código UTF-16, como `.length` faz. Ele pode cortar ao meio um caractere como `😀`. O Compose mantém essa metade, como o JavaScript faz. Uma string do Swift não consegue guardá-la, então o SwiftUI recusa `slice` em uma string. O texto de `toISOString()` e de `toFixed()` só tem ASCII, então o SwiftUI o fatia onde ele é escrito, como em `date.toISOString().slice(0, 10)`, que é o [dia de uma data](/pt/guide/dates#working-with-the-day). Qualquer outro texto é recusado, mesmo quando é o mesmo texto guardado em uma variável:
 
 ```
-src/Initials.vue:6:3: error: slice on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold [unsupported-slice]
+src/Initials.vue:6:3: error: slice on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold: slice the text of toISOString() or toFixed() where it is written, as date.toISOString().slice(0, 10) [unsupported-slice]
 ```
 
 ## Substituindo e preenchendo {#replacing-and-padding}
