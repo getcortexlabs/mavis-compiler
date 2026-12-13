@@ -59,7 +59,14 @@ jobs:
           profile: pixel_6
           disable-animations: true
           working-directory: examples/expenses
-          script: node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json
+          script: node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json || { mkdir -p "$RUNNER_TEMP/screen"; adb exec-out screencap -p > "$RUNNER_TEMP/screen/screen.png"; adb shell uiautomator dump /sdcard/screen.xml; adb pull /sdcard/screen.xml "$RUNNER_TEMP/screen/"; adb logcat -d > "$RUNNER_TEMP/screen/logcat.txt"; exit 1; }
+      - name: Keep what the emulator showed when a flow failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-${{ matrix.framework }}-screen
+          path: ${{ runner.temp }}/screen
+          if-no-files-found: ignore
   ios:
     name: iOS (${{ matrix.framework }})
     runs-on: macos-26
