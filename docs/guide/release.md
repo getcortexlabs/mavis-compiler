@@ -56,7 +56,7 @@ mavis-compiler build src/App.vue --app Shop --out ios --release
 
 ## Android
 
-The Gradle project has the version and build in `build.gradle.kts`. The icon is adaptive: the image fills what every launcher shows, on white. From Android 12 the app starts on the color of the splash, with its image in the middle.
+The Gradle project has the version and build in `build.gradle.kts`. The icon is adaptive: the image fills what every launcher shows, on white. From Android 12 the app starts on the color of the splash, with its image in the middle, and the splash goes away at the app's first frame, without the fade the system adds.
 
 ```sh
 MAVIS_UPLOAD_KEYSTORE=~/keys/upload.jks \

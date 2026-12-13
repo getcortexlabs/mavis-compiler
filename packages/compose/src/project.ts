@@ -357,7 +357,8 @@ export function packaged(
           path: src + 'MainActivity.kt',
           contents: `package ${base}
 
-${opens || auths ? 'import android.content.Intent\n' : ''}import android.os.Bundle
+${opens || auths ? 'import android.content.Intent\n' : ''}import android.os.Build
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -373,7 +374,8 @@ ${root}\nimport ${base}.designsystem.MvTheme${measures ? `\nimport ${base}.platf
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)${asks ? '\n        MvPermissions.activity = this' : ''}${keeps ? '\n        MvFiles.directory = filesDir' : ''}${refreshes ? `\n        MvBackground.schedule(this, ${background!.minutes})` : ''}${caches ? '\n        MvOffline.directory = java.io.File(cacheDir, "mavis-http")' : ''}${opens ? `\n        if (savedInstanceState == null${auths ? ' && !MvAuth.received(intent)' : ''}) ${opened('intent?')}` : ''}
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { it.remove() }${asks ? '\n        MvPermissions.activity = this' : ''}${keeps ? '\n        MvFiles.directory = filesDir' : ''}${refreshes ? `\n        MvBackground.schedule(this, ${background!.minutes})` : ''}${caches ? '\n        MvOffline.directory = java.io.File(cacheDir, "mavis-http")' : ''}${opens ? `\n        if (savedInstanceState == null${auths ? ' && !MvAuth.received(intent)' : ''}) ${opened('intent?')}` : ''}
         setContent {
             val dark = isSystemInDarkTheme()
             DisposableEffect(dark) {

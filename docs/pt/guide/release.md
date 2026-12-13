@@ -56,7 +56,7 @@ mavis-compiler build src/App.vue --app Shop --out ios --release
 
 ## Android {#android}
 
-O projeto Gradle tem a versão e o build em `build.gradle.kts`. O ícone é adaptativo: a imagem preenche o que todo launcher mostra, sobre branco. A partir do Android 12, o app inicia com a cor da tela de abertura, com a imagem dela no centro.
+O projeto Gradle tem a versão e o build em `build.gradle.kts`. O ícone é adaptativo: a imagem preenche o que todo launcher mostra, sobre branco. A partir do Android 12, o app inicia com a cor da tela de abertura, com a imagem dela no centro, e a tela de abertura sai no primeiro quadro do app, sem o esmaecimento que o sistema acrescenta.
 
 ```sh
 MAVIS_UPLOAD_KEYSTORE=~/keys/upload.jks \
