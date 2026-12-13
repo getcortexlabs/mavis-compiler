@@ -21,6 +21,7 @@ export type Helper =
   | 'roundedHalfUp'
   | 'slice'
   | 'textSlice'
+  | 'substring'
   | 'sort'
   | 'split'
   | 'extremum'
@@ -345,6 +346,18 @@ const STRING: Helpers = [
       '    }',
       '    let first = position(start), last = position(end)',
       '    return first < last ? String(decoding: units[first..<last], as: UTF16.self) : ""',
+      '}',
+    ],
+  ],
+  [
+    'substring',
+    [
+      "/// Dart's `substring(start, end)` on a string that holds no character that takes two UTF-16 code",
+      '/// units: positions that are not in order within the string stop the app, as Dart throws a `RangeError`.',
+      'func mvSubstring(_ start: Int, _ end: Int? = nil) -> String {',
+      '    let units = Array(utf16), last = end ?? units.count',
+      '    precondition(0 <= start && start <= last && last <= units.count, "RangeError: \\(start)..<\\(last) is not within 0..<\\(units.count)")',
+      '    return String(decoding: units[start..<last], as: UTF16.self)',
       '}',
     ],
   ],

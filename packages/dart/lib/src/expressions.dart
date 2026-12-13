@@ -55,7 +55,7 @@ extension Expressions on Lower {
           if (value['type']['kind'] == 'date')
             fail(
               piece,
-              'Write a date as text with formatDate(date) or date.toUtc().toIso8601String().',
+              'Write a date as text with formatDate(date) or date.toIso8601String().',
               'unsupported-date',
             );
           if (!{'integer', 'string', 'boolean'}.contains(value['type']['kind']))
@@ -529,6 +529,9 @@ extension Expressions on Lower {
         args = n.argumentList.arguments,
         target = n.target;
     final elem = n.methodName.element;
+    if (!n.isCascaded) {
+      if (parsedDate(n) case final made?) return made;
+    }
     if (n.isCascaded || n.operator?.lexeme == '?.')
       fail(n, 'Null-aware and cascade calls are unsupported.');
     if (fromVocabulary(elem) && name == 't') return translation(n);
@@ -610,6 +613,41 @@ extension Expressions on Lower {
     if (ty == 'string') {
       if (args.isEmpty && {'trim', 'toUpperCase', 'toLowerCase'}.contains(name))
         return {'kind': 'rewrite', 'method': name, 'of': of, 'type': string};
+      if ({'padLeft', 'padRight'}.contains(name) && args.length <= 2) {
+        final padding = args.length == 2 ? args[1] : null;
+        if (padding != null &&
+            (padding is! SimpleStringLiteral || padding.value.length > 1))
+          fail(
+            padding,
+            '$name takes a padding of one character written in place, as $name(2, \'0\').',
+          );
+        return {
+          'kind': 'textEdit',
+          'method': name == 'padLeft' ? 'padStart' : 'padEnd',
+          'of': of,
+          'arguments': [
+            asDouble(expr(args.first)),
+            literal(
+              padding is SimpleStringLiteral ? padding.value : ' ',
+              string,
+            ),
+          ],
+          'type': string,
+        };
+      }
+      if (name == 'substring' && args.length <= 2) {
+        final positions = [for (final arg in args) expr(arg)];
+        if (positions.any((p) => p['type']['kind'] != 'integer'))
+          fail(n, 'substring takes an int start and end.');
+        return {
+          'kind': 'slice',
+          'of': of,
+          'start': positions.first,
+          if (positions.length == 2) 'end': positions.last,
+          'checked': true,
+          'type': string,
+        };
+      }
       if (args.length == 1 &&
           {'contains', 'startsWith', 'endsWith'}.contains(name))
         return {

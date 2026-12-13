@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { afterEach, describe, expect, it } from 'vitest'
+import { hasDart } from '../../../test/support/dart.js'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
 import { compile, type Target } from '../src/compile.js'
 
@@ -157,6 +158,96 @@ ${civil}</script>
 </template>
 `
 
+const dartCivil = `  String sample() {
+    var text = '';
+    final texts = [
+      '2028-02-29', '20280229', '+002028-02-29T12', '2028-02-29 10:30:15,5',
+      '2028-01-31T25:61:00Z', '2028-02-29T10:30-03:00', '2028-02-29T10:30 +0530',
+      '2028-13-45', '2028-00-00T00:00:00.000z', '2028-02-29T10:30:15.123000789z',
+      '2028-02-29T1030', '20280229T103015.5+01', '2028-02-29T24:00', '20280229T10',
+      '2028-02-29T10:30:00.5 Z', '2028-02-29Z', '2028-2-29', '', 'nope', '2028-02-29T',
+      '2028-02-29T10:30:', '2028-02-29T10:3', '2028-02-29 10:30+3', '2028-02-29T10:30:15.',
+      '\u0662\u0660\u0662\u0668-02-29',
+    ];
+    for (var at = 0; at < texts.length; at++) {
+      final date = DateTime.tryParse(texts[at])?.toLocal();
+      if (date == null) {
+        text += 'none|';
+      } else {
+        text += '\${date.toIso8601String()} \${date.toUtc().toIso8601String()} ';
+        text += '\${date.millisecondsSinceEpoch} \${date.weekday}|';
+      }
+    }
+    final instants = [
+      '+275760-09-13T00:00:00.000Z', '+275760-09-13T00:00:00.001Z', '-271821-04-20T00:00Z',
+      '-271821-04-19T23:59Z', '-0001-12-31T23:59:59.999Z', '0050-03-01T00:00Z',
+      '123456-01-01T00:00Z', '-000000-01-01T00:00Z', '+12345-06-07T08:09Z',
+    ];
+    for (var at = 0; at < instants.length; at++) {
+      final date = DateTime.tryParse(instants[at])?.toLocal();
+      text += date == null
+          ? 'none|'
+          : '\${date.toUtc().toIso8601String()} \${date.millisecondsSinceEpoch}|';
+    }
+    final years = [50, 0, 99, 100, -5, 1900, 2028];
+    for (var at = 0; at < years.length; at++) {
+      final made = DateTime(years[at], 2, 29);
+      final next = DateTime(made.year, made.month + 1, made.day);
+      text += '\${next.toIso8601String().substring(0, 10)} \${made.year.toString().padLeft(4, '0')} ';
+      text += '\${next.month.toString().padLeft(2)}\${next.day.toString().padRight(3, '.')}|';
+    }
+    final day = DateTime.parse('2028-01-31').toLocal();
+    final later = DateTime(day.year, day.month + 1, day.day);
+    return text + later.toIso8601String().substring(0, 10) + '7'.padLeft(3, '');
+  }
+`
+
+const dartDays = `import 'package:mavis_compiler/mavis_compiler.dart';
+
+class Days extends Component {
+  String due = '2028-02-29';
+
+  DateTime get day => DateTime.tryParse(due)?.toLocal() ?? DateTime.now();
+
+  String get shown => formatDate(day, dateStyle: 'long');
+
+  void nextMonth() {
+    final next = DateTime(day.year, day.month + 1, day.day);
+    due = next.toIso8601String().substring(0, 10);
+  }
+
+${dartCivil}
+  @override
+  View build() => Column(
+    children: [
+      DatePicker(value: due, onChange: (value) => due = value, label: 'Due date'),
+      Text(shown + sample()),
+      Button('Next month', onClick: nextMonth),
+    ],
+  );
+}
+`
+
+/** The generated Swift built into one program that prints what `sample()` gives. */
+function swiftProgram(dir: string, result: ReturnType<typeof build>, view: string): string {
+  const main = join(dir, 'main.swift')
+  writeFileSync(
+    main,
+    [...result.files.map(({ contents }) => contents), ''].join('\n') +
+      `extension ${view} { func probe() -> String { sample() } }\nprint(${view}().probe())\n`,
+  )
+  const binary = join(dir, 'probe')
+  const built = spawnSync(
+    'xcrun',
+    ['--sdk', 'macosx', 'swiftc', '-target', 'arm64-apple-macos14.0', '-o', binary, main],
+    { encoding: 'utf8' },
+  )
+  expect(built.status, built.stderr).toBe(0)
+  return binary
+}
+
+const ZONES = ['America/Los_Angeles', 'Asia/Tokyo', 'Pacific/Kiritimati', 'Pacific/Pago_Pago']
+
 describe('dates', () => {
   it('writes them in Swift', () => {
     const result = build(project({ 'Agenda.vue': agenda }), 'Agenda.vue', 'swiftui')
@@ -214,19 +305,7 @@ describe('dates', () => {
         platform: 'desktop',
       })
       expect(result.diagnostics).toEqual([])
-      const main = join(dir, 'main.swift')
-      writeFileSync(
-        main,
-        [...result.files.map(({ contents }) => contents), ''].join('\n') +
-          'extension Days { func probe() -> String { sample() } }\nprint(Days().probe())\n',
-      )
-      const binary = join(dir, 'days')
-      const built = spawnSync(
-        'xcrun',
-        ['--sdk', 'macosx', 'swiftc', '-target', 'arm64-apple-macos14.0', '-o', binary, main],
-        { encoding: 'utf8' },
-      )
-      expect(built.status, built.stderr).toBe(0)
+      const binary = swiftProgram(dir, result, 'Days')
       const { outputText } = ts.transpileModule(civil, {
         compilerOptions: { target: ts.ScriptTarget.ES2023 },
       })
@@ -241,6 +320,93 @@ describe('dates', () => {
         const run = spawnSync(binary, { encoding: 'utf8', env: { ...process.env, TZ: zone } })
         expect(run.stdout.trimEnd(), zone).toBe(expected)
       }
+    },
+  )
+
+  it('reads and writes the day of a DatePicker in Dart as Dart does', { timeout: 60_000 }, () => {
+    const dir = project({ 'app.dart': dartDays })
+    const swift = build(dir, 'app.dart', 'swiftui')
+    expect(swift.diagnostics).toEqual([])
+    const written = text(swift)
+    expect(written).toContain('(MvDate.tryParse(due) ?? MvDate.now())')
+    expect(written).toContain('due = next.iso8601(utc: false).mvSubstring(0, 10)')
+    expect(written).toContain('utc: false, exactYear: true)')
+    expect(written).toContain('let day = MvDate.tryParse("2028-01-31")!')
+    expect(written).toContain('func mvSubstring(_ start: Int, _ end: Int? = nil) -> String {')
+    const kotlin = build(dir, 'app.dart', 'compose')
+    expect(kotlin.diagnostics).toEqual([])
+    const kt = text(kotlin)
+    expect(kt).toContain('(MvDate.tryParse(this.due) ?: MvDate.now())')
+    expect(kt).toContain('this.due = next.iso8601(false).mvSubstring(0L, 10L)')
+    expect(kt).toContain('false, true)')
+    expect(kt).toContain(
+      'internal fun String.mvSubstring(start: Long, end: Long = length.toLong()): String {',
+    )
+  })
+
+  it.skipIf(!hasSwift || !hasDart)(
+    'reads, moves and writes dates in Swift as Dart does, in every time zone',
+    { timeout: 180_000 },
+    () => {
+      const dir = project({ 'app.dart': dartDays })
+      const result = compile({
+        root: dir,
+        files: [join(dir, 'app.dart')],
+        target: 'swiftui',
+        platform: 'desktop',
+      })
+      expect(result.diagnostics).toEqual([])
+      const binary = swiftProgram(dir, result, 'Days')
+      const script = join(dir, 'probe.dart')
+      writeFileSync(
+        script,
+        `class Probe {\n${dartCivil}}\n\nvoid main() => print(Probe().sample());\n`,
+      )
+      for (const zone of ZONES) {
+        const env = { ...process.env, TZ: zone }
+        const dart = spawnSync('dart', [script], { encoding: 'utf8', env })
+        expect(dart.status, dart.stderr).toBe(0)
+        const expected = dart.stdout.trimEnd()
+        expect(expected).toContain('0000-03-29 0000')
+        expect(spawnSync(binary, { encoding: 'utf8', env }).stdout.trimEnd(), zone).toBe(expected)
+      }
+    },
+  )
+
+  it(
+    'refuses in Dart what would read a date in UTC, and a padding of more than one character',
+    { timeout: 120_000 },
+    () => {
+      const refused = (member: string) =>
+        build(
+          project({
+            'app.dart': `import 'package:mavis_compiler/mavis_compiler.dart';
+
+class Odd extends Component {
+  String due = '2028-02-29';
+
+${member}
+
+  @override
+  View build() => Text(due);
+}
+`,
+          }),
+          'app.dart',
+          'swiftui',
+        ).diagnostics.map(({ message }) => message)
+      expect(refused('  DateTime get day => DateTime.parse(due);')).toEqual([
+        'DateTime.parse gives a DateTime in UTC for a text with an offset: read it in local time, as DateTime.parse(text).toLocal().',
+      ])
+      expect(refused('  DateTime? get day => DateTime.tryParse(due);')).toEqual([
+        'DateTime.tryParse gives a DateTime in UTC for a text with an offset: read it in local time, as DateTime.tryParse(text)?.toLocal().',
+      ])
+      expect(refused("  String get code => due.padLeft(12, 'ab');")).toEqual([
+        "padLeft takes a padding of one character written in place, as padLeft(2, '0').",
+      ])
+      expect(refused('  String get year => due.substring(0, 4);')).toEqual([
+        'substring on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold: substring the text of toIso8601String() or fixed() where it is written, as date.toIso8601String().substring(0, 10)',
+      ])
     },
   )
 

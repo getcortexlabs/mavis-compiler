@@ -84,6 +84,22 @@ class MvDate(time: Double) {
                 ".${padded(part(Part.MILLISECONDS, true).toInt(), 3)}Z"
         }
 
+    /**
+     * Dart's `toIso8601String()`: a year from -9999 to 9999 in four digits after its sign, and in
+     * local time without an offset unless `utc`.
+     */
+    fun iso8601(utc: Boolean): String {
+        if (time.isNaN()) return "Invalid Date"
+        fun padded(value: Int, width: Int) = abs(value).toString().padStart(width, '0')
+        val year = part(Part.YEAR, utc).toInt()
+        val written = if (year in -9999..9999) (if (year < 0) "-" else "") + padded(year, 4)
+        else (if (year < 0) "-" else "+") + padded(year, 6)
+        fun two(part: Part) = padded(part(part, utc).toInt(), 2)
+        return "$written-${padded(part(Part.MONTH, utc).toInt() + 1, 2)}-${two(Part.DAY)}" +
+            "T${two(Part.HOURS)}:${two(Part.MINUTES)}:${two(Part.SECONDS)}" +
+            ".${padded(part(Part.MILLISECONDS, utc).toInt(), 3)}" + (if (utc) "Z" else "")
+    }
+
     /** The date as a locale writes it: by a skeleton of the fields it shows, or by a style from 0, full, to 3, short. */
     fun text(locale: String? = null, skeleton: String? = null, dateStyle: Int = -1, timeStyle: Int = -1, timeZone: String? = null): String =
         if (time.isNaN()) "Invalid Date" else mvDateText(time, locale, skeleton, dateStyle, timeStyle, timeZone)
@@ -93,10 +109,14 @@ class MvDate(time: Double) {
 
         fun now(): MvDate = MvDate(System.currentTimeMillis().toDouble())
 
-        /** The year, the month from 0, the day and the time of day that follow, in local time unless `utc`. */
-        fun parts(parts: List<Double>, utc: Boolean): MvDate {
+        /**
+         * The year, the month from 0, the day and the time of day that follow, in local time unless
+         * `utc`. A year from 0 to 99 is one from 1900 to 1999, as JavaScript takes it, unless
+         * `exactYear`, as Dart takes it.
+         */
+        fun parts(parts: List<Double>, utc: Boolean, exactYear: Boolean = false): MvDate {
             var year = parts[0]
-            if (year.isFinite() && truncate(year) in 0.0..99.0) year = 1900 + truncate(year)
+            if (!exactYear && year.isFinite() && truncate(year) in 0.0..99.0) year = 1900 + truncate(year)
             fun given(position: Int, otherwise: Double) = parts.getOrElse(position) { otherwise }
             val date = makeDate(
                 makeDay(year, given(1, 0.0), given(2, 1.0)),
@@ -106,6 +126,90 @@ class MvDate(time: Double) {
         }
 
         fun parse(text: String): MvDate = MvDate(parseTime(text) ?: Double.NaN)
+
+        /**
+         * Dart's `DateTime.tryParse(text)?.toLocal()`: a day, then a time after a `T` or a space,
+         * then an offset, in the forms Dart reads, with what overflows a part carried into the next
+         * one. A day alone and a time without an offset are in local time. A fraction past the
+         * milliseconds is left out, and a text that is not a date gives nothing.
+         */
+        fun tryParse(text: String): MvDate? {
+            for (width in intArrayOf(6, 5, 4)) {
+                val (given, utc) = dartParts(text, width) ?: continue
+                val date = parts(given, utc, true)
+                return if (date.time.isNaN()) null else date
+            }
+            return null
+        }
+
+        /** The parts of a text that Dart's pattern for dates matches with a year of so many digits. */
+        private fun dartParts(text: String, yearWidth: Int): Pair<List<Double>, Boolean>? {
+            var at = 0
+            fun digits(count: Int): Int? {
+                if (at + count > text.length || !text.substring(at, at + count).all { it in '0'..'9' }) return null
+                return text.substring(at, at + count).toInt().also { at += count }
+            }
+            fun skip(characters: String): Char? =
+                if (at < text.length && text[at] in characters) text[at++] else null
+            val negative = skip("+-") == '-'
+            val year = digits(yearWidth) ?: return null
+            skip("-")
+            val month = digits(2) ?: return null
+            skip("-")
+            val day = digits(2) ?: return null
+            val clock = intArrayOf(0, 0, 0, 0)
+            var utc = false
+            if (at < text.length) {
+                if (skip("T ") == null) return null
+                clock[0] = digits(2) ?: return null
+                var start = at
+                skip(":")
+                val minutes = digits(2)
+                if (minutes != null) {
+                    clock[1] = minutes
+                    start = at
+                    skip(":")
+                    val seconds = digits(2)
+                    if (seconds != null) {
+                        clock[2] = seconds
+                        start = at
+                        if (skip(".,") != null) {
+                            val first = at
+                            while (at < text.length && text[at] in '0'..'9') at++
+                            if (at == first) return null
+                            clock[3] = (text.substring(first, minOf(at, first + 3)) + "00").substring(0, 3).toInt()
+                        } else {
+                            at = start
+                        }
+                    } else {
+                        at = start
+                    }
+                } else {
+                    at = start
+                }
+                start = at
+                skip(" ")
+                if (skip("zZ") != null) {
+                    utc = true
+                } else {
+                    val sign = skip("+-")
+                    if (sign != null) {
+                        val hours = digits(2) ?: return null
+                        val before = at
+                        skip(":")
+                        val given = digits(2)
+                        if (given == null) at = before
+                        clock[1] -= (if (sign == '-') -1 else 1) * (hours * 60 + (given ?: 0))
+                        utc = true
+                    } else {
+                        at = start
+                    }
+                }
+            }
+            if (at != text.length) return null
+            val parts = listOf(if (negative) -year else year, month - 1, day) + clock.toList()
+            return parts.map { it.toDouble() } to utc
+        }
 
         private fun day(time: Double) = floor(time / MS_PER_DAY)
 

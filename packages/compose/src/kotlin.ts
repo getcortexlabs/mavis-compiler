@@ -333,6 +333,10 @@ export function expr(e: ir.Expression, ctx: Context): string {
       return e.fallback ? `(${found} ?: ${read(e.fallback)})` : `(${found})`
     }
     case 'slice': {
+      if (e.checked) {
+        const positions = [e.start, ...(e.end ? [e.end] : [])].map(read)
+        return needed(ctx, 'collections', `${read(e.of)}.mvSubstring(${positions.join(', ')})`)
+      }
       const positions = [e.start, ...(e.end ? [e.end] : [])].map(double)
       return needed(ctx, 'collections', `${read(e.of)}.mvSlice(${positions.join(', ')})`)
     }
@@ -362,6 +366,7 @@ export function expr(e: ir.Expression, ctx: Context): string {
     case 'dateText': {
       const { format } = e
       if (format.kind === 'iso') return `${read(e.of)}.iso`
+      if (format.kind === 'iso8601') return `${read(e.of)}.iso8601(${format.utc})`
       const styles = ['full', 'long', 'medium', 'short']
       const options = [
         format.locale !== undefined && `locale = ${quote(format.locale)}`,
@@ -397,9 +402,9 @@ function madeDate({ from }: ir.MakeDate, ctx: Context): string {
     case 'time':
       return `MvDate(${double(from.time)})`
     case 'text':
-      return `MvDate.parse(${read(from.text)})`
+      return from.dart ? `MvDate.tryParse(${read(from.text)})` : `MvDate.parse(${read(from.text)})`
     case 'parts':
-      return `MvDate.parts(listOf(${from.parts.map(double).join(', ')}), ${from.utc})`
+      return `MvDate.parts(listOf(${from.parts.map(double).join(', ')}), ${from.utc}${from.exactYear ? ', true' : ''})`
   }
 }
 

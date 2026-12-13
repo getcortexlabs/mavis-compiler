@@ -14,9 +14,10 @@ struct MvDate: Hashable, Sendable {
     }
 
     /// The year, the month from 0, the day and the time of day that follow, in local time unless `utc`.
-    init(parts: [Double], utc: Bool) {
+    /// A year from 0 to 99 is one from 1900 to 1999, as JavaScript takes it, unless `exactYear`, as Dart takes it.
+    init(parts: [Double], utc: Bool, exactYear: Bool = false) {
         var year = parts[0]
-        if year.isFinite, (0...99).contains(year.rounded(.towardZero)) { year = 1900 + year.rounded(.towardZero) }
+        if !exactYear, year.isFinite, (0...99).contains(year.rounded(.towardZero)) { year = 1900 + year.rounded(.towardZero) }
         let given = { (position: Int, otherwise: Double) in position < parts.count ? parts[position] : otherwise }
         let date = MvDate.makeDate(
             MvDate.makeDay(year, given(1, 0), given(2, 1)),
@@ -26,6 +27,93 @@ struct MvDate: Hashable, Sendable {
 
     init(parsing text: String) {
         self.init(time: MvDate.parse(text) ?? .nan)
+    }
+
+    /// Dart's `DateTime.tryParse(text)?.toLocal()`: a day, then a time after a `T` or a space, then
+    /// an offset, in the forms Dart reads, with what overflows a part carried into the next one. A
+    /// day alone and a time without an offset are in local time. A fraction past the milliseconds is
+    /// left out, and a text that is not a date gives nothing.
+    static func tryParse(_ text: String) -> MvDate? {
+        let units = Array(text.utf16)
+        for width in [6, 5, 4] {
+            guard let (parts, utc) = dartParts(units, yearWidth: width) else { continue }
+            let date = MvDate(parts: parts, utc: utc, exactYear: true)
+            return date.time.isNaN ? nil : date
+        }
+        return nil
+    }
+
+    /// The parts of a text that Dart's pattern for dates matches with a year of so many digits.
+    private static func dartParts(_ units: [UInt16], yearWidth: Int) -> (parts: [Double], utc: Bool)? {
+        var at = 0
+        func digits(_ count: Int) -> Int? {
+            guard count > 0, at + count <= units.count else { return nil }
+            var value = 0
+            for unit in units[at..<at + count] {
+                guard (48...57).contains(unit) else { return nil }
+                value = value * 10 + Int(unit - 48)
+            }
+            at += count
+            return value
+        }
+        func skip(_ characters: String) -> UInt16? {
+            guard at < units.count, characters.utf16.contains(units[at]) else { return nil }
+            at += 1
+            return units[at - 1]
+        }
+        let negative = skip("+-") == 45
+        guard let year = digits(yearWidth) else { return nil }
+        _ = skip("-")
+        guard let month = digits(2) else { return nil }
+        _ = skip("-")
+        guard let day = digits(2) else { return nil }
+        var clock = [0, 0, 0, 0], utc = false
+        if at < units.count {
+            guard skip("T ") != nil, let hours = digits(2) else { return nil }
+            clock[0] = hours
+            var start = at
+            _ = skip(":")
+            if let minutes = digits(2) {
+                clock[1] = minutes
+                start = at
+                _ = skip(":")
+                if let seconds = digits(2) {
+                    clock[2] = seconds
+                    start = at
+                    if skip(".,") != nil {
+                        let first = at
+                        while at < units.count, (48...57).contains(units[at]) { at += 1 }
+                        guard at > first else { return nil }
+                        let fraction = units[first..<Swift.min(at, first + 3)].map { Int($0 - 48) }
+                        clock[3] = (fraction + [0, 0, 0]).prefix(3).reduce(0) { $0 * 10 + $1 }
+                    } else {
+                        at = start
+                    }
+                } else {
+                    at = start
+                }
+            } else {
+                at = start
+            }
+            start = at
+            _ = skip(" ")
+            if skip("zZ") != nil {
+                utc = true
+            } else if let sign = skip("+-") {
+                guard let hours = digits(2) else { return nil }
+                var minutes = 0
+                let before = at
+                _ = skip(":")
+                if let given = digits(2) { minutes = given } else { at = before }
+                clock[1] -= (sign == 45 ? -1 : 1) * (hours * 60 + minutes)
+                utc = true
+            } else {
+                at = start
+            }
+        }
+        guard at == units.count else { return nil }
+        let parts = [negative ? -year : year, month - 1, day] + clock
+        return (parts.map(Double.init), utc)
     }
 
     enum Part { case time, year, month, day, weekday, hours, minutes, seconds, milliseconds, offset }
@@ -95,6 +183,21 @@ struct MvDate: Hashable, Sendable {
         return "\(written)-\(String(format: "%02d", Int(part(.month, utc: true)) + 1))-\(two(.day))"
             + "T\(two(.hours)):\(two(.minutes)):\(two(.seconds))"
             + ".\(String(format: "%03d", Int(part(.milliseconds, utc: true))))Z"
+    }
+
+    /// Dart's `toIso8601String()`: a year from -9999 to 9999 in four digits after its sign, and in
+    /// local time without an offset unless `utc`.
+    func iso8601(utc: Bool) -> String {
+        guard time.isFinite else { return "Invalid Date" }
+        let year = Int(part(.year, utc: utc))
+        let width = (-9999...9999).contains(year) ? 4 : 6
+        let digits = String(abs(year))
+        let written = (year < 0 ? "-" : width == 6 ? "+" : "")
+            + String(repeating: "0", count: Swift.max(width - digits.count, 0)) + digits
+        let two = { (part: Part) in String(format: "%02d", Int(self.part(part, utc: utc))) }
+        return "\(written)-\(String(format: "%02d", Int(part(.month, utc: utc)) + 1))-\(two(.day))"
+            + "T\(two(.hours)):\(two(.minutes)):\(two(.seconds))"
+            + ".\(String(format: "%03d", Int(part(.milliseconds, utc: utc))))\(utc ? "Z" : "")"
     }
 
     enum Style { case full, long, medium, short }

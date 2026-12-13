@@ -44,4 +44,19 @@ function nextMonth() {
 - `setUTCDate`, `setUTCMonth` e `setUTCFullYear` movem o dia e levam adiante o que transborda, como o JavaScript faz: um mês depois de 31 de janeiro de 2028 é 2 de março.
 - `toISOString()` escreve a data em UTC, então os dez primeiros caracteres são o dia de novo. O SwiftUI fatia o texto de `toISOString()` onde ele é escrito, como aqui, porque ele só tem ASCII. Ele recusa [fatiar outros textos](/pt/guide/strings-and-numbers#splitting-and-slicing).
 
-O frontend Dart mantém o dia como string por enquanto: `DateTime.parse` é recusado, porque o Dart lê um dia sozinho no horário local e o JavaScript lê em UTC.
+O Dart lê um dia sozinho no horário local, então no Dart o dia não precisa de UTC. Leia o dia com `DateTime.tryParse(due)?.toLocal()`, que é `null` para um dia vazio ou inválido, e escreva de volta com `toIso8601String().substring(0, 10)`:
+
+```dart
+DateTime get day => DateTime.tryParse(due)?.toLocal() ?? DateTime.now();
+
+String get shown => formatDate(day, dateStyle: 'long');
+
+void nextMonth() {
+  final next = DateTime(day.year, day.month + 1, day.day);
+  due = next.toIso8601String().substring(0, 10);
+}
+```
+
+- O `toLocal()` é obrigatório. Para um texto com offset, o Dart dá um `DateTime` em UTC, e aqui um `DateTime` fica no horário local. Sem ele, o build falha e diz o que escrever.
+- `DateTime.parse(due).toLocal()` também funciona, mas para o app quando o texto não é uma data, como o Dart lança uma `FormatException`. Um DatePicker pode guardar um dia vazio, então prefira `tryParse`.
+- O texto é lido com o padrão do `DateTime.parse` do Dart, incluindo formas compactas como `20280229`. Uma parte que transborda passa para a próxima, como no Dart: `2028-02-30` é 1º de março. Uma fração além dos milissegundos fica de fora, porque aqui uma data guarda milissegundos.

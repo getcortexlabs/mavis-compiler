@@ -22,7 +22,17 @@ extension Dates on Lower {
             position == 1 ? month(arg) : number(arg),
         ];
         if (parts.length == 1) parts.add(literal(0, decimal));
-        return made({'kind': 'parts', 'parts': parts, 'utc': false});
+        final year = args.first;
+        final written =
+            year is IntegerLiteral &&
+            year.value != null &&
+            (year.value! < 0 || year.value! > 99);
+        return made({
+          'kind': 'parts',
+          'parts': parts,
+          'utc': false,
+          if (!written) 'exactYear': true,
+        });
       case 'utc':
         return fail(
           n,
@@ -118,6 +128,7 @@ extension Dates on Lower {
         'type': boolean,
       };
     }
+    if (name == 'toLocal' && args.isEmpty) return of;
     if (name == 'toUtc')
       fail(
         n,
@@ -127,27 +138,68 @@ extension Dates on Lower {
     return null;
   }
 
-  /// `date.toUtc().toIso8601String()`, as `toISOString()` writes it.
+  /// `date.toIso8601String()` in local time, without an offset, and
+  /// `date.toUtc().toIso8601String()` in UTC, as Dart writes them.
   Json? isoText(MethodInvocation n) {
     final inner = n.target;
     if (n.methodName.name != 'toIso8601String' ||
-        n.argumentList.arguments.isNotEmpty)
+        n.argumentList.arguments.isNotEmpty ||
+        inner == null)
       return null;
-    if (inner is! MethodInvocation ||
-        inner.methodName.name != 'toUtc' ||
-        inner.target == null ||
-        !isDate(inner.target!.staticType))
-      fail(
-        n,
-        'Write date.toUtc().toIso8601String(): a local date is written without its offset.',
-        'unsupported-date',
-      );
+    final utc =
+        inner is MethodInvocation &&
+        inner.methodName.name == 'toUtc' &&
+        inner.argumentList.arguments.isEmpty &&
+        inner.target != null &&
+        isDate(inner.target!.staticType);
+    final of = utc ? inner.target! : inner;
+    if (!isDate(of.staticType)) return null;
     return {
       'kind': 'dateText',
-      'of': expr(inner.target!),
-      'format': {'kind': 'iso'},
+      'of': expr(of),
+      'format': {'kind': 'iso8601', 'utc': utc},
       'type': string,
     };
+  }
+
+  /// Whether a call is `DateTime.parse(text)` or `DateTime.tryParse(text)`.
+  bool isDateParse(Expression? n) {
+    if (n is! MethodInvocation) return false;
+    final target = n.target;
+    return target is SimpleIdentifier &&
+        target.name == 'DateTime' &&
+        {'parse', 'tryParse'}.contains(n.methodName.name) &&
+        n.argumentList.arguments.length == 1;
+  }
+
+  /// `DateTime.parse(text).toLocal()` and `DateTime.tryParse(text)?.toLocal()`, which read a
+  /// text as Dart does, in local time: `parse` stops the app on a text that is not a date, as
+  /// Dart throws, and `tryParse` gives null.
+  Json? parsedDate(MethodInvocation n) {
+    final inner = n.target;
+    if (isDateParse(n)) {
+      final name = n.methodName.name;
+      fail(
+        n,
+        'DateTime.$name gives a DateTime in UTC for a text with an offset: read it in local time, as DateTime.$name(text)${name == 'tryParse' ? '?' : ''}.toLocal().',
+        'unsupported-date',
+      );
+    }
+    if (n.methodName.name != 'toLocal' ||
+        n.argumentList.arguments.isNotEmpty ||
+        !isDateParse(inner))
+      return null;
+    inner as MethodInvocation;
+    final text = expr(inner.argumentList.arguments.single);
+    if (text['type']['kind'] != 'string')
+      fail(inner, 'DateTime.${inner.methodName.name} reads a String.');
+    final made = {
+      'kind': 'makeDate',
+      'from': {'kind': 'text', 'text': text, 'dart': true},
+      'type': {'kind': 'optional', 'of': date},
+    };
+    if (inner.methodName.name == 'tryParse') return made;
+    return {'kind': 'unwrap', 'value': made, 'type': date};
   }
 
   /// `formatDate(date, locale: …, dateStyle: …, timeStyle: …)`.
