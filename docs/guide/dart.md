@@ -28,7 +28,7 @@ dart pub get
 pnpm ios
 ```
 
-Edit `lib/app.dart`. Pub resolves `package:mavis-compiler` from `node_modules/@rafaelaugusto/mavis-compiler-dart`, so install the JavaScript packages before running Pub. The creator also accepts `--install` to run both steps. `pnpm build` generates all selected projects and `dart analyze lib` checks the authored app. [Quick start](/guide/quick-start) · [Expenses in Vue, React and Dart](/guide/example)
+Edit `lib/app.dart`. Pub resolves `package:mavis-compiler` from `node_modules/@rafaelaugusto/mavis-compiler-dart`, so install the JavaScript packages before running Pub. The creator also accepts `--install` to run both steps. `pnpm build` generates all selected projects and `dart analyze lib` checks the authored app. The first build compiles the Dart frontend into a snapshot of about 65 MB in `.dart_tool/mavis_compiler`, and the builds after it start from that snapshot in under a second. A new version of the compiler or of the resolved packages writes a new one. [Quick start](/guide/quick-start) · [Expenses in Vue, React and Dart](/guide/example)
 
 ## From Dart to native UI
 
