@@ -3,7 +3,7 @@ import type { DefaultTheme } from 'vitepress'
 type Status = 'new' | 'updated'
 
 /** The latest release on npm. A page is marked for what that release brought to it. */
-export const RELEASE = '0.7.0'
+export const RELEASE = '0.7.1'
 
 /** What changed in what Mavis Compiler compiles, by page. Reviewed at each release, not at each edit. */
 const marks: Record<string, { status: Status; release: string; what: string }> = {
@@ -98,8 +98,8 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   },
   dart: {
     status: 'updated',
-    release: '0.7.0',
-    what: 'Accessibility, DateTime.tryParse, toIso8601String, padLeft and substring',
+    release: '0.7.1',
+    what: 'Builds that start from a snapshot of the frontend, in under a second',
   },
   background: {
     status: 'new',
@@ -118,8 +118,13 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   },
   release: {
     status: 'updated',
-    release: '0.5.0',
-    what: 'sentry and ios.storekit in mavis.json',
+    release: '0.7.1',
+    what: "The Android splash leaves at the app's first frame",
+  },
+  relay: {
+    status: 'updated',
+    release: '0.7.1',
+    what: 'Results with the splash that leaves at the first frame',
   },
   app: {
     status: 'updated',
@@ -149,7 +154,7 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
     release: '0.6.0',
     what: 'The rest of an array and rest parameters',
   },
-  status: { status: 'updated', release: '0.7.0', what: 'What 0.7.0 brought' },
+  status: { status: 'updated', release: '0.7.1', what: 'What 0.7.1 brought' },
   timers: {
     status: 'new',
     release: '0.6.0',
@@ -172,9 +177,9 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
     what: 'text-size-adjust, and text that grows with the system',
   },
   accessibility: {
-    status: 'new',
-    release: '0.7.0',
-    what: 'Labels, hints, roles, groups, text that grows with the system, room to touch and announce',
+    status: 'updated',
+    release: '0.7.1',
+    what: 'An empty alt marks an image as decorative',
   },
   pressable: {
     status: 'updated',
@@ -183,8 +188,8 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   },
   images: {
     status: 'updated',
-    release: '0.7.0',
-    what: 'decorative, and a warning for a picture without alt',
+    release: '0.7.1',
+    what: 'An empty alt marks an image as decorative',
   },
   dates: {
     status: 'updated',
@@ -204,16 +209,17 @@ const releasedIn: Record<Language, string> = { en: 'in', pt: 'na versão' }
 
 /** What the marks of the latest release say, in Portuguese. */
 const inPortuguese: Record<string, string> = {
-  accessibility:
-    'Rótulos, dicas, papéis, grupos, texto que cresce com o sistema, área de toque e announce',
+  accessibility: 'Um alt vazio marca a imagem como decorativa',
   pressable: 'Lido pelo texto que contém quando não tem rótulo',
-  images: 'decorative, e um aviso para uma imagem sem alt',
+  images: 'Um alt vazio marca a imagem como decorativa',
   'layout-and-style': 'text-size-adjust, e texto que cresce com o sistema',
   'native-apis': 'announce',
   dates: 'O dia mostrado, movido e escrito de volta igual em qualquer fuso, também no Dart',
   'strings-and-numbers': 'Fatiar toISOString no SwiftUI, e padLeft, padRight e substring no Dart',
-  dart: 'Acessibilidade, DateTime.tryParse, toIso8601String, padLeft e substring',
-  status: 'O que a 0.7.0 trouxe',
+  dart: 'Builds que partem de um snapshot do frontend, em menos de um segundo',
+  release: 'A tela de abertura do Android sai no primeiro quadro do app',
+  relay: 'Resultados com a tela de abertura que sai no primeiro quadro',
+  status: 'O que a 0.7.1 trouxe',
 }
 
 const escape = (value: string) =>
