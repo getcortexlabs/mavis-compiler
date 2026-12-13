@@ -176,6 +176,7 @@ export interface Elements {
   Image: Drawn & {
     src: string
     assets?: string[]
+    /** What VoiceOver and TalkBack read. Written empty, as on the web, the image is decorative. */
     alt?: string
     /** Shows nothing that has to be read, so VoiceOver and TalkBack skip it. */
     decorative?: boolean

@@ -165,8 +165,12 @@ export class ElementReader {
     const holds = view.kind === 'stack' || view.kind === 'layers'
     const combined = holds ? this.boolean('accessible') : undefined
     const live = view.kind === 'text' ? this.boolean('accessibilityLiveRegion') : undefined
-    const decorative = view.kind === 'picture' ? this.boolean('decorative') : undefined
     const alt = view.kind === 'picture' ? view.alt : undefined
+    const blank =
+      alt?.kind === 'literal' &&
+      alt.value === '' &&
+      this.element.attributes.some(({ name }) => name === 'alt')
+    const decorative = view.kind === 'picture' ? this.boolean('decorative') || blank : undefined
     if (decorative && alt && !(alt.kind === 'literal' && alt.value === '')) {
       this.refuse('unsupported-value', 'A decorative Image is not read, so it has no alt')
     }

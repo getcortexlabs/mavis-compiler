@@ -246,6 +246,69 @@ describe('accessibility', () => {
     ])
   })
 
+  it.each([
+    [
+      'Vue',
+      'App.vue',
+      `<template>
+  <Column>
+    <Image src="https://example.com/a.png" alt="" class="icon" />
+    <Image src="https://example.com/b.png" class="icon" />
+  </Column>
+</template>
+
+<style scoped>
+.icon {
+  width: 24;
+  height: 24;
+}
+</style>
+`,
+    ],
+    [
+      'React',
+      'App.tsx',
+      `import { Column, Image } from '@rafaelaugusto/mavis-compiler-react/ui'
+
+export default function App() {
+  return (
+    <Column>
+      <Image src="https://example.com/a.png" alt="" style={{ width: 24, height: 24 }} />
+      <Image src="https://example.com/b.png" style={{ width: 24, height: 24 }} />
+    </Column>
+  )
+}
+`,
+    ],
+    [
+      'Dart',
+      'app.dart',
+      `import 'package:mavis_compiler/mavis_compiler.dart';
+
+class App extends Component {
+  @override
+  View build() => Column(children: [
+    Image(src: 'https://example.com/a.png', alt: '', style: Style(width: 24, height: 24)),
+    Image(src: 'https://example.com/b.png', style: Style(width: 24, height: 24)),
+  ]);
+}
+`,
+    ],
+  ])(
+    'takes an empty alt in %s as the web does, for a decorative image',
+    { timeout: 60_000 },
+    (_, entry, source) => {
+      const { result } = build({ [entry]: source }, entry, 'swiftui')
+      expect(messages(result)).toEqual([])
+      expect(result.warnings?.map(({ message }) => message)).toEqual([
+        'This Image has no alt, so VoiceOver and TalkBack skip it: describe it in alt, or mark it decorative',
+      ])
+      const swift = file(result, 'Views/App.swift')
+      expect(swift.match(/\.accessibilityHidden\(true\)/g)).toHaveLength(1)
+      expect(swift.indexOf('.accessibilityHidden(true)')).toBeLessThan(swift.indexOf('b.png'))
+    },
+  )
+
   it('refuses what cannot be read the same everywhere', () => {
     const { result } = build(
       {
