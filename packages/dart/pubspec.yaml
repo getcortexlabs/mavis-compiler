@@ -1,6 +1,6 @@
 name: mavis_compiler
 description: Dart components and the static Dart frontend of Mavis Compiler.
-version: 0.5.0
+version: 0.6.0
 publish_to: none
 environment:
   sdk: ^3.10.0
