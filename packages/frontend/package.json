@@ -1,6 +1,6 @@
 {
   "name": "@rafaelaugusto/mavis-compiler-frontend",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Component discovery, layout and type checking shared by Mavis Compiler source frontends.",
   "type": "module",
   "exports": {
@@ -19,10 +19,10 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.7.0",
-    "@rafaelaugusto/mavis-compiler-typescript": "0.7.0",
+    "@rafaelaugusto/mavis-compiler-ir": "0.7.1",
+    "@rafaelaugusto/mavis-compiler-typescript": "0.7.1",
     "typescript": "~6.0.3",
-    "@rafaelaugusto/mavis-compiler-ui": "0.7.0"
+    "@rafaelaugusto/mavis-compiler-ui": "0.7.1"
   },
   "repository": {
     "type": "git",
