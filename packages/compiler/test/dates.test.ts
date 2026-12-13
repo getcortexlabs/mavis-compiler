@@ -373,14 +373,28 @@ describe('dates', () => {
     },
   )
 
-  it(
-    'refuses in Dart what would read a date in UTC, and a padding of more than one character',
-    { timeout: 120_000 },
-    () => {
-      const refused = (member: string) =>
-        build(
-          project({
-            'app.dart': `import 'package:mavis_compiler/mavis_compiler.dart';
+  const DART_REFUSED: [string, string][] = [
+    [
+      '  DateTime get day => DateTime.parse(due);',
+      'DateTime.parse gives a DateTime in UTC for a text with an offset: read it in local time, as DateTime.parse(text).toLocal().',
+    ],
+    [
+      '  DateTime? get day => DateTime.tryParse(due);',
+      'DateTime.tryParse gives a DateTime in UTC for a text with an offset: read it in local time, as DateTime.tryParse(text)?.toLocal().',
+    ],
+    [
+      "  String get code => due.padLeft(12, 'ab');",
+      "padLeft takes a padding of one character written in place, as padLeft(2, '0').",
+    ],
+    [
+      '  String get year => due.substring(0, 4);',
+      'substring on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold: substring the text of toIso8601String() or fixed() where it is written, as date.toIso8601String().substring(0, 10)',
+    ],
+  ]
+
+  it.each(DART_REFUSED)('refuses in Dart %s', { timeout: 120_000 }, (member, message) => {
+    const dir = project({
+      'app.dart': `import 'package:mavis_compiler/mavis_compiler.dart';
 
 class Odd extends Component {
   String due = '2028-02-29';
@@ -391,24 +405,10 @@ ${member}
   View build() => Text(due);
 }
 `,
-          }),
-          'app.dart',
-          'swiftui',
-        ).diagnostics.map(({ message }) => message)
-      expect(refused('  DateTime get day => DateTime.parse(due);')).toEqual([
-        'DateTime.parse gives a DateTime in UTC for a text with an offset: read it in local time, as DateTime.parse(text).toLocal().',
-      ])
-      expect(refused('  DateTime? get day => DateTime.tryParse(due);')).toEqual([
-        'DateTime.tryParse gives a DateTime in UTC for a text with an offset: read it in local time, as DateTime.tryParse(text)?.toLocal().',
-      ])
-      expect(refused("  String get code => due.padLeft(12, 'ab');")).toEqual([
-        "padLeft takes a padding of one character written in place, as padLeft(2, '0').",
-      ])
-      expect(refused('  String get year => due.substring(0, 4);')).toEqual([
-        'substring on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold: substring the text of toIso8601String() or fixed() where it is written, as date.toIso8601String().substring(0, 10)',
-      ])
-    },
-  )
+    })
+    const result = build(dir, 'app.dart', 'swiftui')
+    expect(result.diagnostics.map(({ message }) => message)).toEqual([message])
+  })
 
   it('refuses a slice of other text in Swift, which can cut a character in half', () => {
     const dir = project({
