@@ -162,7 +162,7 @@ const name = ref('Ana')
     const swift = compile({ root, files: [entry], platform: 'desktop', target: 'swiftui' })
     expect(swift.files).toEqual([])
     expect(swift.diagnostics.map(({ code, message }) => `${code}: ${message}`)).toEqual([
-      'unsupported-slice: slice on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold',
+      'unsupported-slice: slice on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold: slice the text of toISOString() or toFixed() where it is written, as date.toISOString().slice(0, 10)',
     ])
     const kotlin = compile({ root, files: [entry], platform: 'desktop', target: 'compose' })
     expect(kotlin.diagnostics).toEqual([])

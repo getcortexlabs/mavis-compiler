@@ -29,6 +29,12 @@ internal fun String.mvSlice(start: Double, end: Double = Double.POSITIVE_INFINIT
     return if (first < last) substring(first, last) else ""
 }
 
+/** Dart's `substring`: positions that are not in order within the string stop the app, as Dart throws a RangeError. */
+internal fun String.mvSubstring(start: Long, end: Long = length.toLong()): String {
+    if (start < 0 || start > end || end > length) throw IndexOutOfBoundsException("RangeError: $start..$end is not within 0..$length")
+    return substring(start.toInt(), end.toInt())
+}
+
 // A merge sort keeps equal elements in order and, unlike TimSort, never throws on a comparison that contradicts itself.
 internal fun <T> List<T>.mvSorted(after: (T, T) -> Boolean): List<T> {
     var items = toMutableList()

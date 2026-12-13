@@ -149,7 +149,7 @@ describe('Dart as the other frontends', () => {
     expect(swift).toContain('launch.time < today.time')
     expect(swift).toContain('today.text(locale: "pt-BR", date: .long)')
     expect(swift).toContain('mvModulo(Int(today.part(.weekday)) + 6, 7) + 1')
-    expect(swift).toContain('launch.iso')
+    expect(swift).toContain('launch.iso8601(utc: true)')
   })
 
   it('animates the condition a Transition holds', { timeout: 60_000 }, () => {
@@ -176,11 +176,7 @@ describe('Dart as the other frontends', () => {
     ],
     [
       "String get shown => '$today';",
-      'Write a date as text with formatDate(date) or date.toUtc().toIso8601String().',
-    ],
-    [
-      'String get shown => today.toIso8601String();',
-      'Write date.toUtc().toIso8601String(): a local date is written without its offset.',
+      'Write a date as text with formatDate(date) or date.toIso8601String().',
     ],
     [
       "Future<void> load() async {\n    await fetchJson('https://example.com');\n    final found = await fetchJson('https://example.com');\n    text = '$found';\n  }",

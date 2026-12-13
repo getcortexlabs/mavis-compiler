@@ -213,14 +213,19 @@ function madeDate({ from }: ir.MakeDate, site: Site): string {
     case 'time':
       return `MvDate(time: ${double(from.time, site)})`
     case 'text':
-      return `MvDate(parsing: ${expression(from.text, site)})`
-    case 'parts':
-      return `MvDate(parts: [${from.parts.map((part) => double(part, site)).join(', ')}], utc: ${from.utc})`
+      return from.dart
+        ? `MvDate.tryParse(${expression(from.text, site)})`
+        : `MvDate(parsing: ${expression(from.text, site)})`
+    case 'parts': {
+      const parts = from.parts.map((part) => double(part, site)).join(', ')
+      return `MvDate(parts: [${parts}], utc: ${from.utc}${from.exactYear ? ', exactYear: true' : ''})`
+    }
   }
 }
 
 function dateText({ of, format }: ir.DateText, site: Site): string {
   if (format.kind === 'iso') return `${primary(of, site)}.iso`
+  if (format.kind === 'iso8601') return `${primary(of, site)}.iso8601(utc: ${format.utc})`
   const options = [
     format.locale !== undefined && `locale: "${escaped(format.locale)}"`,
     format.skeleton !== undefined && `skeleton: "${escaped(format.skeleton)}"`,
@@ -339,15 +344,25 @@ function formatted(node: ir.Formatted, site: Site): string {
 
 /** Positions are numbers that may have a fraction, as JavaScript's are. */
 function slice(node: ir.Slice, site: Site): string {
-  if (node.of.type.kind === 'string') {
+  const text = node.of.type.kind === 'string'
+  if (text && !unpaired(node.of)) {
+    const [method, texts, example] = node.checked
+      ? ['substring', 'toIso8601String() or fixed()', 'date.toIso8601String().substring(0, 10)']
+      : ['slice', 'toISOString() or toFixed()', 'date.toISOString().slice(0, 10)']
     refuse(
       site,
       'unsupported-slice',
-      'slice on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold',
+      `${method} on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold: ${method} the text of ${texts} where it is written, as ${example}`,
     )
     return '""'
   }
-  site.needs.add('slice')
+  if (node.checked) {
+    site.needs.add('substring')
+    const positions = [node.start, ...(node.end ? [node.end] : [])]
+    const inner = before(site, false)
+    return `${primary(node.of, site)}.mvSubstring(${positions.map((position) => expression(position, inner)).join(', ')})`
+  }
+  site.needs.add(text ? 'textSlice' : 'slice')
   const inner = before(site, false)
   const positions = [node.start, ...(node.end ? [node.end] : [])].map((position) =>
     position.type.kind === 'integer'
@@ -355,6 +370,24 @@ function slice(node: ir.Slice, site: Site): string {
       : expression(position, inner),
   )
   return `${primary(node.of, site)}.mvSlice(${positions.join(', ')})`
+}
+
+/**
+ * Whether a string can hold no character that takes two UTF-16 code units, as the text of
+ * `toISOString()`, `toIso8601String()` and `toFixed()`, which only has ASCII in it, and what is
+ * sliced of one.
+ */
+function unpaired(node: ir.Expression): boolean {
+  switch (node.kind) {
+    case 'dateText':
+      return node.format.kind === 'iso' || node.format.kind === 'iso8601'
+    case 'fixed':
+      return true
+    case 'slice':
+      return unpaired(node.of)
+    default:
+      return false
+  }
 }
 
 /** Swift's own `max` and `min` are JavaScript's for integers, which are never NaN or -0. */

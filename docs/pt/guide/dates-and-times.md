@@ -67,7 +67,7 @@ src/Agenda.vue:12:3: error: A date that is already held somewhere else would be 
 
 ## Como texto {#as-text}
 
-`toISOString()` escreve `2024-01-15T10:30:00.000Z`. `toLocaleDateString`, `toLocaleTimeString`, `toLocaleString` e `new Intl.DateTimeFormat(locale, options).format(date)` recebem uma tag de idioma e estas opções:
+`toISOString()` escreve `2024-01-15T10:30:00.000Z`, e `toISOString().slice(0, 10)` é o dia em UTC, como um [DatePicker](/pt/guide/dates#working-with-the-day) o guarda. `toLocaleDateString`, `toLocaleTimeString`, `toLocaleString` e `new Intl.DateTimeFormat(locale, options).format(date)` recebem uma tag de idioma e estas opções:
 
 - `dateStyle` e `timeStyle`: `full`, `long`, `medium` ou `short`.
 - `weekday`, `year`, `month`, `day`, `hour`, `minute` e `second`, cada um como o JavaScript os aceita, com `hour12`.

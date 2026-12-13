@@ -62,16 +62,20 @@ export type Expression =
 /**
  * A `Date`: the milliseconds since 1970 in UTC, as JavaScript keeps it, which are not a number
  * for an invalid date. `parts` are the year, the month from 0 and the day, hours, minutes,
- * seconds and milliseconds that follow, in local time unless `utc`.
+ * seconds and milliseconds that follow, in local time unless `utc`. A year from 0 to 99 is one
+ * from 1900 to 1999, as JavaScript takes it, unless `exactYear`, as Dart takes it.
+ *
+ * A text is read as JavaScript reads it, or with `dart` as Dart's `DateTime.tryParse(text)
+ * ?.toLocal()` reads it, which gives nothing for a text that is not a date.
  */
 export interface MakeDate {
   kind: 'makeDate'
   from:
     | { kind: 'now' }
     | { kind: 'time'; time: Expression }
-    | { kind: 'text'; text: Expression }
-    | { kind: 'parts'; parts: Expression[]; utc: boolean }
-  type: { kind: 'date' }
+    | { kind: 'text'; text: Expression; dart?: true }
+    | { kind: 'parts'; parts: Expression[]; utc: boolean; exactYear?: true }
+  type: { kind: 'date' } | { kind: 'optional'; of: { kind: 'date' } }
 }
 
 export type DatePartName =
@@ -98,14 +102,16 @@ export interface DatePart {
 export type DateStyle = 'full' | 'long' | 'medium' | 'short'
 
 /**
- * A date as text: `toISOString()`, or as a locale writes it, by a style or by the fields that
- * a skeleton of Unicode date symbols asks for, as `Intl.DateTimeFormat` builds one.
+ * A date as text: `toISOString()`, Dart's `toIso8601String()` in local time or in UTC, or as a
+ * locale writes it, by a style or by the fields that a skeleton of Unicode date symbols asks
+ * for, as `Intl.DateTimeFormat` builds one.
  */
 export interface DateText {
   kind: 'dateText'
   of: Expression
   format:
     | { kind: 'iso' }
+    | { kind: 'iso8601'; utc: boolean }
     | {
         kind: 'locale'
         locale?: string
@@ -589,12 +595,16 @@ export interface Find {
  * The elements of an array, or the UTF-16 code units of a string, from `start` up to `end`, as
  * JavaScript's `slice` takes them: a fraction is dropped, a position below zero counts from the
  * end, NaN is 0, and what falls outside is left out. Without an `end`, it goes to the last one.
+ *
+ * A `checked` one is Dart's `substring`, of a string by integers: positions that are not in
+ * order within the string stop the app, as Dart throws a `RangeError`.
  */
 export interface Slice {
   kind: 'slice'
   of: Expression
   start: Expression
   end: Expression | undefined
+  checked?: true
   type: Type
 }
 
