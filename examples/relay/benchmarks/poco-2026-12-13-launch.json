@@ -1,0 +1,481 @@
+{
+  "display_refresh_hz": 90.0,
+  "device": "M2103K19PG",
+  "android": "16",
+  "screen": [1080, 2400],
+  "density": 2.75,
+  "clock_ticks_per_second": 100,
+  "android_build": "Redmi/camellia/camellia:13/TP1A.220624.014/V14.0.6.0.TKSMIXM:user/release-keys",
+  "abi": "arm64-v8a",
+  "peak_refresh_rate_setting": "null",
+  "animations": {
+    "window_animation_scale": "1.0",
+    "transition_animation_scale": "1.0",
+    "animator_duration_scale": "null"
+  },
+  "apps": {
+    "Mavis Compiler": {
+      "package": "dev.mavis.relay",
+      "apk_sha256": "80fc9aa6a57be0e75c64947adf998235c2dbdeda7c8ca465eb2331563e5743bd",
+      "installed_bytes": 1318280,
+      "art": "speed",
+      "title_bounds": [0, 844, 1080, 1048]
+    },
+    "NitroUI Vue": {
+      "package": "com.getcortexlabs.papo",
+      "apk_sha256": "df62b4d8a3397e362582b5aa70504b9fa24f8776aa9512fc5ebc0abd78c09f24",
+      "installed_bytes": 26311451,
+      "art": "speed",
+      "title_bounds": [0, 801, 1080, 1005]
+    },
+    "NitroUI React": {
+      "package": "com.getcortexlabs.relaynitro",
+      "apk_sha256": "b6421415b7fad9e20bcf224ea0094eba6b2b3901e177f1c623b7623cce30742d",
+      "installed_bytes": 28425275,
+      "art": "speed",
+      "title_bounds": [228, 841, 933, 895]
+    },
+    "React Native": {
+      "package": "com.getcortexlabs.relaynative",
+      "apk_sha256": "9acf9649e308c5d36328a80b176b9f32dc3d6663e9874334a542c3e292ab178c",
+      "installed_bytes": 24321124,
+      "art": "speed",
+      "title_bounds": [0, 802, 1080, 1005]
+    }
+  },
+  "cold": [
+    {
+      "round": 1,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 242,
+      "process_start_ms": 303282510.0,
+      "recording": "01-dev.mavis.relay.mp4",
+      "visible_ms": 308.1,
+      "contrast80_ms": 308.1
+    },
+    {
+      "round": 1,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 415,
+      "process_start_ms": 303286460.0,
+      "recording": "01-com.getcortexlabs.papo.mp4",
+      "visible_ms": 458.4,
+      "contrast80_ms": 458.4
+    },
+    {
+      "round": 1,
+      "app": "React Native",
+      "android_ttid_ms": 234,
+      "process_start_ms": 303290200.0,
+      "recording": "01-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 452.2,
+      "contrast80_ms": 540.5
+    },
+    {
+      "round": 1,
+      "app": "NitroUI React",
+      "android_ttid_ms": 195,
+      "process_start_ms": 303294070.0,
+      "recording": "01-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 368.3,
+      "contrast80_ms": 602.3
+    },
+    {
+      "round": 2,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 390,
+      "process_start_ms": 303298970.0,
+      "recording": "02-com.getcortexlabs.papo.mp4",
+      "visible_ms": 436.5,
+      "contrast80_ms": 436.5
+    },
+    {
+      "round": 2,
+      "app": "NitroUI React",
+      "android_ttid_ms": 197,
+      "process_start_ms": 303302460.0,
+      "recording": "02-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 339.9,
+      "contrast80_ms": 585.1
+    },
+    {
+      "round": 2,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 262,
+      "process_start_ms": 303306270.0,
+      "recording": "02-dev.mavis.relay.mp4",
+      "visible_ms": 349.7,
+      "contrast80_ms": 349.7
+    },
+    {
+      "round": 2,
+      "app": "React Native",
+      "android_ttid_ms": 248,
+      "process_start_ms": 303310480.0,
+      "recording": "02-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 452.3,
+      "contrast80_ms": 553.2
+    },
+    {
+      "round": 3,
+      "app": "NitroUI React",
+      "android_ttid_ms": 212,
+      "process_start_ms": 303314600.0,
+      "recording": "03-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 379.0,
+      "contrast80_ms": 624.4
+    },
+    {
+      "round": 3,
+      "app": "React Native",
+      "android_ttid_ms": 236,
+      "process_start_ms": 303320030.0,
+      "recording": "03-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 454.2,
+      "contrast80_ms": 553.2
+    },
+    {
+      "round": 3,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 392,
+      "process_start_ms": 303323870.0,
+      "recording": "03-com.getcortexlabs.papo.mp4",
+      "visible_ms": 435.6,
+      "contrast80_ms": 435.6
+    },
+    {
+      "round": 3,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 267,
+      "process_start_ms": 303328120.0,
+      "recording": "03-dev.mavis.relay.mp4",
+      "visible_ms": 326.9,
+      "contrast80_ms": 326.9
+    },
+    {
+      "round": 4,
+      "app": "React Native",
+      "android_ttid_ms": 241,
+      "process_start_ms": 303331790.0,
+      "recording": "04-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 453.1,
+      "contrast80_ms": 554.3
+    },
+    {
+      "round": 4,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 235,
+      "process_start_ms": 303335260.0,
+      "recording": "04-dev.mavis.relay.mp4",
+      "visible_ms": 307.2,
+      "contrast80_ms": 307.2
+    },
+    {
+      "round": 4,
+      "app": "NitroUI React",
+      "android_ttid_ms": 202,
+      "process_start_ms": 303339020.0,
+      "recording": "04-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 367.9,
+      "contrast80_ms": 601.7
+    },
+    {
+      "round": 4,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 372,
+      "process_start_ms": 303342820.0,
+      "recording": "04-com.getcortexlabs.papo.mp4",
+      "visible_ms": 418.3,
+      "contrast80_ms": 418.3
+    },
+    {
+      "round": 5,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 268,
+      "process_start_ms": 303346600.0,
+      "recording": "05-dev.mavis.relay.mp4",
+      "visible_ms": 339.6,
+      "contrast80_ms": 339.6
+    },
+    {
+      "round": 5,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 378,
+      "process_start_ms": 303350010.0,
+      "recording": "05-com.getcortexlabs.papo.mp4",
+      "visible_ms": 415.5,
+      "contrast80_ms": 415.5
+    },
+    {
+      "round": 5,
+      "app": "React Native",
+      "android_ttid_ms": 226,
+      "process_start_ms": 303353560.0,
+      "recording": "05-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 438.9,
+      "contrast80_ms": 549.2
+    },
+    {
+      "round": 5,
+      "app": "NitroUI React",
+      "android_ttid_ms": 206,
+      "process_start_ms": 303357050.0,
+      "recording": "05-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 364.1,
+      "contrast80_ms": 609.2
+    },
+    {
+      "round": 6,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 389,
+      "process_start_ms": 303360960.0,
+      "recording": "06-com.getcortexlabs.papo.mp4",
+      "visible_ms": 432.7,
+      "contrast80_ms": 432.7
+    },
+    {
+      "round": 6,
+      "app": "NitroUI React",
+      "android_ttid_ms": 228,
+      "process_start_ms": 303364770.0,
+      "recording": "06-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 387.2,
+      "contrast80_ms": 632.3
+    },
+    {
+      "round": 6,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 249,
+      "process_start_ms": 303368750.0,
+      "recording": "06-dev.mavis.relay.mp4",
+      "visible_ms": 304.1,
+      "contrast80_ms": 304.1
+    },
+    {
+      "round": 6,
+      "app": "React Native",
+      "android_ttid_ms": 249,
+      "process_start_ms": 303372560.0,
+      "recording": "06-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 459.2,
+      "contrast80_ms": 559.9
+    },
+    {
+      "round": 7,
+      "app": "NitroUI React",
+      "android_ttid_ms": 207,
+      "process_start_ms": 303376670.0,
+      "recording": "07-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 366.3,
+      "contrast80_ms": 611.3
+    },
+    {
+      "round": 7,
+      "app": "React Native",
+      "android_ttid_ms": 234,
+      "process_start_ms": 303380660.0,
+      "recording": "07-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 449.9,
+      "contrast80_ms": 538.0
+    },
+    {
+      "round": 7,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 406,
+      "process_start_ms": 303384370.0,
+      "recording": "07-com.getcortexlabs.papo.mp4",
+      "visible_ms": 448.6,
+      "contrast80_ms": 448.6
+    },
+    {
+      "round": 7,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 245,
+      "process_start_ms": 303388310.0,
+      "recording": "07-dev.mavis.relay.mp4",
+      "visible_ms": 287.9,
+      "contrast80_ms": 287.9
+    },
+    {
+      "round": 8,
+      "app": "React Native",
+      "android_ttid_ms": 236,
+      "process_start_ms": 303393240.0,
+      "recording": "08-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 452.4,
+      "contrast80_ms": 541.6
+    },
+    {
+      "round": 8,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 240,
+      "process_start_ms": 303397070.0,
+      "recording": "08-dev.mavis.relay.mp4",
+      "visible_ms": 313.9,
+      "contrast80_ms": 313.9
+    },
+    {
+      "round": 8,
+      "app": "NitroUI React",
+      "android_ttid_ms": 204,
+      "process_start_ms": 303401640.0,
+      "recording": "08-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 370.1,
+      "contrast80_ms": 604.2
+    },
+    {
+      "round": 8,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 387,
+      "process_start_ms": 303405550.0,
+      "recording": "08-com.getcortexlabs.papo.mp4",
+      "visible_ms": 438.9,
+      "contrast80_ms": 438.9
+    },
+    {
+      "round": 9,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 238,
+      "process_start_ms": 303408880.0,
+      "recording": "09-dev.mavis.relay.mp4",
+      "visible_ms": 305.4,
+      "contrast80_ms": 305.4
+    },
+    {
+      "round": 9,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 376,
+      "process_start_ms": 303412570.0,
+      "recording": "09-com.getcortexlabs.papo.mp4",
+      "visible_ms": 427.5,
+      "contrast80_ms": 427.5
+    },
+    {
+      "round": 9,
+      "app": "React Native",
+      "android_ttid_ms": 242,
+      "process_start_ms": 303416190.0,
+      "recording": "09-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 473.3,
+      "contrast80_ms": 550.1
+    },
+    {
+      "round": 9,
+      "app": "NitroUI React",
+      "android_ttid_ms": 208,
+      "process_start_ms": 303420110.0,
+      "recording": "09-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 361.4,
+      "contrast80_ms": 606.1
+    },
+    {
+      "round": 10,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 392,
+      "process_start_ms": 303425010.0,
+      "recording": "10-com.getcortexlabs.papo.mp4",
+      "visible_ms": 438.6,
+      "contrast80_ms": 438.6
+    },
+    {
+      "round": 10,
+      "app": "NitroUI React",
+      "android_ttid_ms": 210,
+      "process_start_ms": 303428850.0,
+      "recording": "10-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 361.8,
+      "contrast80_ms": 595.5
+    },
+    {
+      "round": 10,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 240,
+      "process_start_ms": 303433270.0,
+      "recording": "10-dev.mavis.relay.mp4",
+      "visible_ms": 303.5,
+      "contrast80_ms": 303.5
+    },
+    {
+      "round": 10,
+      "app": "React Native",
+      "android_ttid_ms": 240,
+      "process_start_ms": 303437200.0,
+      "recording": "10-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 453.6,
+      "contrast80_ms": 555.5
+    },
+    {
+      "round": 11,
+      "app": "NitroUI React",
+      "android_ttid_ms": 200,
+      "process_start_ms": 303440960.0,
+      "recording": "11-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 347.0,
+      "contrast80_ms": 592.6
+    },
+    {
+      "round": 11,
+      "app": "React Native",
+      "android_ttid_ms": 237,
+      "process_start_ms": 303445670.0,
+      "recording": "11-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 447.3,
+      "contrast80_ms": 559.2
+    },
+    {
+      "round": 11,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 392,
+      "process_start_ms": 303449650.0,
+      "recording": "11-com.getcortexlabs.papo.mp4",
+      "visible_ms": 446.6,
+      "contrast80_ms": 446.6
+    },
+    {
+      "round": 11,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 243,
+      "process_start_ms": 303453340.0,
+      "recording": "11-dev.mavis.relay.mp4",
+      "visible_ms": 313.2,
+      "contrast80_ms": 313.2
+    },
+    {
+      "round": 12,
+      "app": "React Native",
+      "android_ttid_ms": 242,
+      "process_start_ms": 303457180.0,
+      "recording": "12-com.getcortexlabs.relaynative.mp4",
+      "visible_ms": 474.1,
+      "contrast80_ms": 551.9
+    },
+    {
+      "round": 12,
+      "app": "Mavis Compiler",
+      "android_ttid_ms": 245,
+      "process_start_ms": 303460630.0,
+      "recording": "12-dev.mavis.relay.mp4",
+      "visible_ms": 332.6,
+      "contrast80_ms": 332.6
+    },
+    {
+      "round": 12,
+      "app": "NitroUI React",
+      "android_ttid_ms": 201,
+      "process_start_ms": 303464460.0,
+      "recording": "12-com.getcortexlabs.relaynitro.mp4",
+      "visible_ms": 371.3,
+      "contrast80_ms": 616.0
+    },
+    {
+      "round": 12,
+      "app": "NitroUI Vue",
+      "android_ttid_ms": 383,
+      "process_start_ms": 303468390.0,
+      "recording": "12-com.getcortexlabs.papo.mp4",
+      "visible_ms": 429.3,
+      "contrast80_ms": 429.3
+    }
+  ],
+  "scroll": []
+}

@@ -288,6 +288,13 @@ describe('an Android app for Google Play', () => {
     )
   })
 
+  it('takes the splash away at its first frame, without the fade of the system', () => {
+    const result = build(project({ 'App.vue': screen }), {}, 'compose')
+    expect(file(result, 'Shop/src/main/kotlin/com/example/shop/MainActivity.kt')).toContain(
+      '        super.onCreate(savedInstanceState)\n        if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { it.remove() }\n',
+    )
+  })
+
   it('keeps what it had without mavis.json', () => {
     const result = build(project({ 'App.vue': screen }), {}, 'compose')
     expect(file(result, 'Shop/build.gradle.kts')).toContain(

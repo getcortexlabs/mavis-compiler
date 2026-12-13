@@ -60,24 +60,30 @@ The installed React Native and NitroUI React APK hashes match the three-way vide
 
 ## POCO M3 Pro 5G results
 
-Measured on December 9, 2026, on a POCO M3 Pro 5G (model `M2103K19PG`). The system reports Android 16 (`ro.build.version.release`). The build fingerprint recorded with it, `Redmi/camellia/camellia:13/TP1A.220624.014/V14.0.6.0.TKSMIXM`, is that of the stock Android 13 firmware. The display ran at 90 Hz. Each app completed 12 cold launches and four scrolling trials. Running the original Relay image detector on the same recordings returned the same two visual endpoints in all 48 launches.
+Measured on December 13, 2026, on a POCO M3 Pro 5G (model `M2103K19PG`). The system reports Android 16 (`ro.build.version.release`). The build fingerprint recorded with it, `Redmi/camellia/camellia:13/TP1A.220624.014/V14.0.6.0.TKSMIXM`, is that of the stock Android 13 firmware. The display ran at 90 Hz, and the four packages were compiled with `speed`. The Mavis Compiler build takes the system splash away at the app's first frame, without the fade Android adds, as every generated Android app does.
 
 Each launch cell gives the median of the 12 launches, ± their sample standard deviation, and the fastest and slowest launch. Times are in milliseconds.
 
 | App            | First visible title | Title at 80% contrast | Android initial display |
 | -------------- | ------------------- | --------------------- | ----------------------- |
-| React Native   | 459 ± 7 (449–473)   | 560 ± 10 (545–583)    | 241 ± 8 (229–262)       |
-| NitroUI React  | 371 ± 13 (353–399)  | 610 ± 15 (589–645)    | 213 ± 10 (204–240)      |
-| NitroUI Vue    | 429 ± 19 (401–468)  | 429 ± 19 (401–468)    | 386 ± 18 (353–419)      |
-| Mavis Compiler | 430 ± 11 (408–445)  | 585 ± 10 (564–600)    | 264 ± 10 (249–279)      |
+| React Native   | 453 ± 10 (439–474)  | 553 ± 7 (538–560)     | 238 ± 6 (226–249)       |
+| NitroUI React  | 367 ± 13 (340–387)  | 605 ± 13 (585–632)    | 205 ± 9 (195–228)       |
+| NitroUI Vue    | 436 ± 12 (416–458)  | 436 ± 12 (416–458)    | 390 ± 12 (372–415)      |
+| Mavis Compiler | 311 ± 18 (288–350)  | 311 ± 18 (288–350)    | 244 ± 11 (235–268)      |
 
-Mavis Compiler and NitroUI Vue show the first title at medians of 430 and 429 ms, and at means of 429 and 434 ms. Both differences are well inside the spread of either app, and the kernel start clock has 10 ms ticks. On this measure the two are tied. NitroUI React was faster than both in every launch. React Native was slower, with a median 29 ms above Mavis Compiler’s.
+Mavis Compiler shows the whole inbox at a median of 311 ms, 56 ms before NitroUI React and 125 ms before NitroUI Vue. It was faster than NitroUI React in 11 of the 12 rounds. Its first visible title already has its full contrast, as NitroUI Vue's does, because the splash leaves in one frame. NitroUI React and React Native fade in, so the ordering changes when the threshold changes. Earlier the same day, the 0.7.0 build, which kept the system fade, showed the first title at 410 ± 11 ms and reached 80% contrast at 568 ± 10 ms. Between the two sessions the other three apps moved by 8 ms or less.
+
+The splash code does not run while a list scrolls, so the scrolling trials come from the 0.7.0 session.
 
 | App            | Scroll frame p95, four trials | Median p95 | Janky / rendered |
 | -------------- | ----------------------------- | ---------: | ---------------: |
-| React Native   | 9, 11, 9, 11                  |         10 |        4 / 1,739 |
-| NitroUI React  | 7, 7, 7, 7                    |          7 |        0 / 1,594 |
-| NitroUI Vue    | 7, 7, 7, 7                    |          7 |        0 / 1,595 |
-| Mavis Compiler | 8, 8, 8, 11                   |          8 |        0 / 1,561 |
+| React Native   | 11, 11, 11, 11                |         11 |        6 / 1,817 |
+| NitroUI React  | 7, 10, 10, 10                 |         10 |        0 / 1,669 |
+| NitroUI Vue    | 7, 7, 7, 7                    |          7 |        0 / 1,652 |
+| Mavis Compiler | 8, 8, 8, 11                   |          8 |        0 / 1,694 |
 
-On the optimized Vue build the first detected title also met the 80% contrast threshold. The three other builds fade in, so the ordering changes when the threshold changes. Each list’s scroll physics affect how many frames it renders. [Individual samples, APK hashes and device configuration](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/relay/benchmarks/poco-android16.json)
+Installed, the Mavis Compiler APK takes 1.3 MB, NitroUI Vue 26.3 MB, NitroUI React 28.4 MB and React Native 24.3 MB. Each list’s scroll physics affect how many frames it renders.
+
+On December 9, before 0.7.0 and with the system fade, Mavis Compiler showed the first title at 430 ± 11 ms, tied with NitroUI Vue at 429 ± 19 ms.
+
+[Launches](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/relay/benchmarks/poco-2026-12-13-launch.json) · [0.7.0 launches and scrolling](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/relay/benchmarks/poco-2026-12-13-0.7.0.json) · [December 9](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/relay/benchmarks/poco-android16.json)
