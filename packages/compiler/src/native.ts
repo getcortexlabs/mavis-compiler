@@ -253,6 +253,14 @@ export function showToast(message: string): void {
   void message
 }
 
+/**
+ * Has VoiceOver or TalkBack read a message out, when one of them is on: what an action did, as
+ * "Saved" or "3 results", which nothing on the screen says.
+ */
+export function announce(message: string): void {
+  void message
+}
+
 /** Declares what the natives of this file need: `requirements({ permissions: { camera: '…' } })`. */
 export function requirements(needed: Requirements): void {
   void needed

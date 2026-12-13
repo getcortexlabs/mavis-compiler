@@ -31,6 +31,7 @@ const pages: Record<string, string> = {
   '/guide/transitions': 'Transições',
   '/guide/images': 'Imagens',
   '/guide/glass': 'Liquid Glass',
+  '/guide/accessibility': 'Acessibilidade',
   '/guide/screens': 'Telas e barras',
   '/guide/tabs': 'Abas',
   '/guide/search': 'Busca',

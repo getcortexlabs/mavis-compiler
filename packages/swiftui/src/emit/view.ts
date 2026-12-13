@@ -297,12 +297,11 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         out.block('VStack(spacing: 0) {', () =>
           views(node.children, { ...site, within: 'vertical' }),
         )
-        modified([...inner, '.contentShape(Rectangle())'], false)
+        modified([...inner, ...reachable(site), '.contentShape(Rectangle())'], false)
       })
       modified(
         [
           '.buttonStyle(MvPressStyle())',
-          `.accessibilityLabel(${text(node.label, site)})`,
           ...(node.disabled ? [`.disabled(${expression(node.disabled, site)})`] : []),
           ...outer,
         ],
@@ -316,7 +315,7 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       out.indent(() => statements(node.action, out, site))
       out.block('} label: {', () => {
         out.line(text(node.label, site))
-        modified(inner, true)
+        modified([...inner, ...reachable(site, true)], true)
       })
       modified(
         [
@@ -546,6 +545,15 @@ function row(items: ir.Expression, children: ir.View[], out: Writer, site: Site)
  */
 function onDesktop(site: Site, modifier: string): string[] {
   return site.platform === 'desktop' ? [modifier] : []
+}
+
+/**
+ * What makes a control in the hand at least 44 points each way to touch, as Apple asks, without
+ * changing what is drawn of it.
+ */
+function reachable(site: Site, shaped = false): string[] {
+  if (site.platform === 'desktop') return []
+  return ['.frame(minWidth: 44, minHeight: 44)', ...(shaped ? ['.contentShape(Rectangle())'] : [])]
 }
 
 /** Whether a view ends on a line that a modifier is indented under, not on what closes it. */

@@ -52,12 +52,16 @@ struct Ledger: View {
                     } label: {
                         Text(verbatim: "Copy")
                             .frame(maxWidth: .infinity)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     Button {
                         isOpen = false
                     } label: {
                         Text(verbatim: "Close")
                             .frame(maxWidth: .infinity)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -67,6 +71,8 @@ struct Ledger: View {
                 } label: {
                     Text(verbatim: "Open")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
         }

@@ -447,9 +447,10 @@ describe.each(['mobile', 'desktop'] as const)('what is made for %s', (platform) 
   }
 
   it('compiles with nothing refused', { timeout: 30_000 }, () => {
-    const { directory, files, diagnostics } = built()
+    const { directory, files, diagnostics, warnings } = built()
     rmSync(directory, { recursive: true })
     expect(diagnostics).toEqual([])
+    expect(warnings).toBeUndefined()
     expect(files.map(({ path }) => path.split('/').slice(1).join('/'))).toEqual([
       'Package.swift',
       'Sources/App/MyAppApp.swift',
@@ -457,6 +458,7 @@ describe.each(['mobile', 'desktop'] as const)('what is made for %s', (platform) 
       'Sources/Views/App.swift',
       'Sources/Views/TaskRow.swift',
       'Sources/Support/MvComputed.swift',
+      'Sources/Support/MvFont.swift',
     ])
   })
 

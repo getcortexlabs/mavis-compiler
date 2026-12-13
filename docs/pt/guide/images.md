@@ -1,6 +1,6 @@
 # Imagens
 
-Use `Image` para uma figura. Passe um `src` em string, um `alt` descritivo para imagens que têm significado e um tamanho para manter o layout estável enquanto a imagem carrega. Omita `alt` ou use uma string vazia para figuras decorativas. O `fit="contain"` padrão mostra a imagem inteira. `fit="cover"` preenche o quadro e corta o que sobra.
+Use `Image` para uma figura. Passe um `src` em string, um `alt` descritivo para imagens que têm significado e um tamanho para manter o layout estável enquanto a imagem carrega. Uma figura que só enfeita não tem `alt` e é marcada como `decorative`, para que o VoiceOver e o TalkBack a pulem; sem nenhum dos dois, o build avisa. Veja [Acessibilidade](/pt/guide/accessibility#images-and-icons). O `fit="contain"` padrão mostra a imagem inteira. `fit="cover"` preenche o quadro e corta o que sobra.
 
 ::: code-group
 

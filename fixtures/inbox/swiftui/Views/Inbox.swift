@@ -34,6 +34,8 @@ struct Inbox: View {
             } label: {
                 Text(verbatim: "Receive")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -111,8 +111,9 @@ describe('styles that change', () => {
         '.background((active ? Color(red: 238 / 255, green: 238 / 255, blue: 1) : Color.clear))',
       )
       expect(swift).toContain('.clipShape(.rect(cornerRadius: (active ? 12 : 0)))')
-      expect(swift).toContain('.font(Font.system(size: 17))')
-      expect(swift).toContain('.fontWeight((active ? Font.Weight.bold : nil))')
+      expect(swift).toContain(
+        '.modifier(MvFont(size: 17, weight: (active ? Font.Weight.bold : nil)))',
+      )
       expect(swift).toContain(
         '.foregroundStyle((active ? AnyShapeStyle(Color(red: 10 / 255, green: 132 / 255, blue: 1)) : AnyShapeStyle(.foreground)))',
       )
@@ -153,7 +154,7 @@ describe('styles that change', () => {
       'swiftui',
     )
     expect(result.diagnostics).toEqual([])
-    expect(view(result, 'Views/App.swift')).toContain('.font(Font.system(size: 17))')
+    expect(view(result, 'Views/App.swift')).toContain('.modifier(MvFont(size: 17')
   })
 
   it('lets a style written on the element win over a class that changes', () => {

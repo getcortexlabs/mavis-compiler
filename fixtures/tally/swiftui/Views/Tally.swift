@@ -29,11 +29,15 @@ struct Tally: View {
                     score -= 1
                 } label: {
                     Text(verbatim: "Lose")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Button {
                     score += 1
                 } label: {
                     Text(verbatim: "Win")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

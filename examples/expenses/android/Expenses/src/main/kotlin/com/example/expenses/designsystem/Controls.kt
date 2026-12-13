@@ -18,10 +18,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -54,10 +63,51 @@ internal fun MvTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun MvButton(text: String, modifier: Modifier, style: TextStyle, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(modifier.alpha(if (enabled) 1f else 0.38f).clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+internal fun MvButton(text: String, modifier: Modifier, style: TextStyle, enabled: Boolean = true, hint: String? = null, onClick: () -> Unit) {
+    Box(Modifier.mvTouchTarget().then(modifier).alpha(if (enabled) 1f else 0.38f).clickable(enabled = enabled, onClickLabel = hint, role = Role.Button, onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
         BasicText(text, style = style)
     }
+}
+
+/** The least a control is each way to touch: 48 dp in the hand, as Material asks. */
+private val MvTouchSize = 48.dp
+
+/**
+ * Keeps room for a control to be touched, MvTouchSize each way, without changing what is drawn of
+ * it: it stands in the middle of that room, and a touch anywhere in it reaches it.
+ */
+internal fun Modifier.mvTouchTarget(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val least = MvTouchSize.roundToPx()
+    val width = maxOf(placeable.width, minOf(least, constraints.maxWidth))
+    val height = maxOf(placeable.height, minOf(least, constraints.maxHeight))
+    layout(width, height) { placeable.place((width - placeable.width) / 2, (height - placeable.height) / 2) }
+}
+
+/** What TalkBack reads of a view, where it is told more than the view says of itself. */
+internal fun Modifier.mvAccess(
+    label: String? = null,
+    hint: String? = null,
+    role: String? = null,
+    merge: Boolean = false,
+    live: Boolean = false,
+    hidden: Boolean = false,
+): Modifier = if (hidden) clearAndSetSemantics { } else semantics(mergeDescendants = merge) {
+    if (label != null) contentDescription = label
+    if (hint != null) stateDescription = hint
+    when (role) {
+        "header" -> heading()
+        "button", "link" -> this.role = Role.Button
+        "image" -> this.role = Role.Image
+    }
+    if (live) liveRegion = LiveRegionMode.Polite
+}
+
+/** What it holds keeps its text at the size it is written at, whatever text size the person chose. */
+@Composable
+internal fun MvFixedText(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, 1f), content = content)
 }
 
 @Composable
@@ -115,7 +165,7 @@ internal fun MvAction(label: String, icon: String?, onClick: () -> Unit) = MvAct
 @Composable
 internal fun MvAction(label: String, icon: String?, enabled: Boolean, onClick: () -> Unit) {
     if (icon == null || !symbols.containsKey(icon)) {
-        MvButton(label, Modifier, MvTextStyle.current.copy(color = MvAccent), enabled, onClick)
+        MvButton(label, Modifier, MvTextStyle.current.copy(color = MvAccent), enabled, onClick = onClick)
     } else {
         Box(Modifier.size(48.dp).alpha(if (enabled) 1f else 0.38f).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
             MvIcon(icon, Modifier.size(24.dp), MvAccent, null)

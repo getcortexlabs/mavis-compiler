@@ -53,6 +53,10 @@ internal object MvToasts {
     var shown by mutableStateOf(0)
 }
 
+/** A screen reader on a computer reads the window as it is, and has nothing read out from Compose. */
+@Suppress("UNUSED_PARAMETER")
+fun announce(message: String) {}
+
 /** Shows a short message over the app, which goes away by itself. */
 fun showToast(message: String) {
     MvToasts.message = message

@@ -28,6 +28,8 @@ struct ExpenseDetail: View {
                         } label: {
                             Text(verbatim: "Edit amount")
                                 .frame(maxWidth: .infinity)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         if !expense.isPaid {
                             Button {
@@ -35,6 +37,8 @@ struct ExpenseDetail: View {
                             } label: {
                                 Text(verbatim: "Mark as paid")
                                     .frame(maxWidth: .infinity)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                         }
                     }

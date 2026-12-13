@@ -131,6 +131,11 @@ import UIKit
     }
 }
 
+/// Has VoiceOver read a message out, when it is on.
+@MainActor func announce(message: String) {
+    AccessibilityNotification.Announcement(message).post()
+}
+
 /// Shows a short message over the app, which goes away by itself.
 @MainActor func showToast(message: String) {
     MvToasts.shared.show(message)

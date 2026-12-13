@@ -19,6 +19,8 @@ export interface Style extends Partial<Record<`${'margin' | 'padding'}${Side}`, 
   fontWeight?: Size
   textAlignment?: string
   textWrap?: boolean | string
+  /** `none` keeps the text at its size when the person asks the system for larger text. */
+  textSizeAdjust?: 'auto' | 'none'
 }
 
 /** Where a child of a grid stands. A component shown in a grid takes it too. */
@@ -30,6 +32,23 @@ export interface Cell {
 }
 
 export type Layout = Style & Cell
+
+/** What VoiceOver and TalkBack read of an element, past what it says of itself. */
+export interface Accessible {
+  /** Read in place of what the element shows. */
+  accessibilityLabel?: string
+  /** Read after a pause, to say what happens when it is used. */
+  accessibilityHint?: string
+  accessibilityRole?: 'header' | 'button' | 'link' | 'image'
+  /** While it holds, the element and all it holds are not read. */
+  accessibilityHidden?: boolean
+}
+
+/** An element that takes up room of its own, and is read by VoiceOver and TalkBack. */
+type Drawn = Layout & Accessible
+
+/** What it holds is read as one element, with one stop, as a row of a list is. */
+type Grouped = { accessible?: boolean }
 
 /** The names a control gives the value it shows, which it reports with `onChange`. */
 export type Bound = 'value' | 'checked' | 'open' | 'path'
@@ -100,13 +119,13 @@ export interface Elements {
   Sheet: Control<'open', boolean>
   Request: RequestAttributes<unknown>
   Socket: SocketAttributes
-  Column: Layout & Spacing
-  Row: Layout & Spacing
-  Stack: Layout & Axis & Spacing
-  Box: Layout
-  Grid: Layout & Tracks
-  Scroll: Layout & Axis
-  List: Layout & {
+  Column: Drawn & Grouped & Spacing
+  Row: Drawn & Grouped & Spacing
+  Stack: Drawn & Grouped & Axis & Spacing
+  Box: Drawn & Grouped
+  Grid: Drawn & Grouped & Tracks
+  Scroll: Drawn & Axis
+  List: Drawn & {
     initialAnchor?: 'start' | 'end'
     followEnd?: boolean
     scrollTo?: string | number
@@ -120,7 +139,7 @@ export interface Elements {
     onAction?: (name: string) => void
     onDelete?: () => void
   }
-  Glass: Layout &
+  Glass: Drawn &
     Tracks & {
       radius?: Size
       variant?: 'regular' | 'clear'
@@ -128,11 +147,11 @@ export interface Elements {
       fallback?: 'blur'
       tint?: string
     }
-  GlassGroup: Layout & Tracks & Spacing
-  Text: Layout & Caption
-  Pressable: Layout & Click & { accessibilityLabel: string }
-  Button: Layout & Caption & Click
-  Input: Layout &
+  GlassGroup: Drawn & Tracks & Spacing
+  Text: Drawn & Caption & { accessibilityLiveRegion?: boolean }
+  Pressable: Drawn & Click
+  Button: Drawn & Caption & Click
+  Input: Drawn &
     Control<'value', string> &
     Focus & {
       placeholder?: string
@@ -142,22 +161,29 @@ export interface Elements {
       onSubmit?: () => void
       error?: string
     }
-  TextArea: Layout &
+  TextArea: Drawn &
     Control<'value', string> &
     Focus & { placeholder?: string; minLines?: number; maxLines?: number }
-  DatePicker: Layout & Control<'value', string> & { label: string }
-  TimePicker: Layout & Control<'value', string> & { label: string }
-  Slider: Layout & Control<'value', number> & { min?: number; max?: number; step?: number }
-  Menu: Layout & { label: string; actions: string[]; onAction: (name: string) => void }
-  WebView: Layout & { src: string }
-  Video: Layout & { src: string }
-  Map: Layout & { latitude: number; longitude: number; zoom?: number; title?: string }
-  Picker: Layout & Control<'value', string> & { label: string; options: string[] }
-  Toggle: Layout & Control<'checked', boolean>
-  Image: Layout & { src: string; assets?: string[]; alt?: string; fit?: 'contain' | 'cover' }
-  Icon: Layout & { name: SymbolName }
-  Progress: Layout & { label?: string }
-  Form: Layout
-  Section: Layout & { title: string }
+  DatePicker: Drawn & Control<'value', string> & { label: string }
+  TimePicker: Drawn & Control<'value', string> & { label: string }
+  Slider: Drawn & Control<'value', number> & { min?: number; max?: number; step?: number }
+  Menu: Drawn & { label: string; actions: string[]; onAction: (name: string) => void }
+  WebView: Drawn & { src: string }
+  Video: Drawn & { src: string }
+  Map: Drawn & { latitude: number; longitude: number; zoom?: number; title?: string }
+  Picker: Drawn & Control<'value', string> & { label: string; options: string[] }
+  Toggle: Drawn & Control<'checked', boolean>
+  Image: Drawn & {
+    src: string
+    assets?: string[]
+    alt?: string
+    /** Shows nothing that has to be read, so VoiceOver and TalkBack skip it. */
+    decorative?: boolean
+    fit?: 'contain' | 'cover'
+  }
+  Icon: Drawn & { name: SymbolName }
+  Progress: Drawn & { label?: string }
+  Form: Drawn
+  Section: Drawn & { title: string }
   Transition: { name?: 'fade' | 'slide' | 'scale' }
 }

@@ -24,6 +24,8 @@ export interface Declared {
   fontWeight?: ir.FontWeight
   textAlignment?: ir.Placement
   textWrap?: boolean
+  /** `none` keeps text at its size when the person asks the system for larger text. */
+  textSizeAdjust?: 'auto' | 'none'
   tintColor?: ir.Color
 }
 
@@ -178,6 +180,12 @@ export const PROPERTIES: Property[] = [
   property('font-size', 'fontSize', LENGTH, length),
   property('font-weight', 'fontWeight', 'normal, bold or a hundred from 100 to 900', weight),
   property('text-align', 'textAlignment', listed(TEXT), oneOf(TEXT), 'textAlignment'),
+  property(
+    'text-size-adjust',
+    'textSizeAdjust',
+    'auto, which grows with the text size the person chose, or none',
+    oneOf({ auto: 'auto' as const, none: 'none' as const }),
+  ),
   {
     css: 'white-space',
     attribute: 'textWrap',

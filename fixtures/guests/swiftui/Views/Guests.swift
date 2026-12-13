@@ -36,12 +36,16 @@ struct Guests: View {
             } label: {
                 Text(verbatim: "Invite")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             Button {
                 clear()
             } label: {
                 Text(verbatim: "Clear")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             ForEach(waiting, id: \.self) { name in
                 HStack(spacing: 0) {
@@ -51,6 +55,8 @@ struct Guests: View {
                         guests.append(name)
                     } label: {
                         Text(verbatim: "Seat")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

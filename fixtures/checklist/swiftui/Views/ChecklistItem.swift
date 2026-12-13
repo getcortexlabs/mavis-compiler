@@ -26,6 +26,8 @@ struct ChecklistItem: View {
                     save()
                 } label: {
                     Text(verbatim: "Save")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             } else {
                 Text(verbatim: title)
@@ -34,16 +36,22 @@ struct ChecklistItem: View {
                     onToggle(!done)
                 } label: {
                     Text(verbatim: done ? "Undo" : "Done")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Button {
                     edit()
                 } label: {
                     Text(verbatim: "Edit")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Button {
                     onRemove()
                 } label: {
                     Text(verbatim: "Remove")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
         }

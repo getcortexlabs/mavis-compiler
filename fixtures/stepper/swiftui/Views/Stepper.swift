@@ -46,11 +46,15 @@ struct Stepper: View {
                     remove()
                 } label: {
                     Text(verbatim: "-")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Button {
                     add()
                 } label: {
                     Text(verbatim: "+")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -59,6 +63,8 @@ struct Stepper: View {
             } label: {
                 Text(verbatim: isLocked ? "Unlock" : "Lock")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             if Double(quantity) >= Double(limit) / 2.0 && !isFull {
                 Text(verbatim: "Past the middle")

@@ -26,7 +26,7 @@
 </style>
 ```
 
-A child fills the available space across a stack by default. Along the stack it takes its natural size. Size, alignment, margin, padding, color, corner radius and font styles are resolved into the IR before native modifiers are generated. Sizes use logical units, expressed in points in SwiftUI and dp in Compose. Native text sizes use points and sp respectively. Classes override tag rules, and element attributes override both. The compiler reports unsupported selectors, CSS properties and grid arrangements at the source. A layout that changes with the width of the window, as a list beside its detail on an iPad, reads [`windowWidth()`](/guide/adaptive-layouts).
+A child fills the available space across a stack by default. Along the stack it takes its natural size. Size, alignment, margin, padding, color, corner radius and font styles are resolved into the IR before native modifiers are generated. Sizes use logical units, expressed in points in SwiftUI and dp in Compose. Native text sizes use points and sp respectively, and grow with the text size the person chose unless `text-size-adjust: none` keeps them: see [Accessibility](/guide/accessibility#text-size). Classes override tag rules, and element attributes override both. The compiler reports unsupported selectors, CSS properties and grid arrangements at the source. A layout that changes with the width of the window, as a list beside its detail on an iPad, reads [`windowWidth()`](/guide/adaptive-layouts).
 
 ## Proportional maximum width
 

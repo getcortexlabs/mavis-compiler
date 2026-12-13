@@ -49,6 +49,8 @@ struct Cart: View {
                         add(name)
                     } label: {
                         Text(verbatim: name)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                 }
             }
@@ -74,6 +76,8 @@ struct Cart: View {
                 } label: {
                     Text(verbatim: "Drop the first")
                         .frame(maxWidth: .infinity)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             TextField(text: $code) {
@@ -84,6 +88,8 @@ struct Cart: View {
             } label: {
                 Text(verbatim: "Redeem")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             Text(verbatim: "\(coupons.count) coupons, \((coupons.firstIndex(of: "TEN") ?? -1) + 1)")
                 .lineLimit(1)

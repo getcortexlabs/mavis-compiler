@@ -872,7 +872,11 @@ export const compose: ir.Backend = {
     }
     const own = (layer: Layer, path: string, contents: string) =>
       files.push(support(base, layer, path, contents))
-    own('designsystem', 'Controls.kt', template('MavisControls.kt'))
+    own(
+      'designsystem',
+      'Controls.kt',
+      template('MavisControls.kt').replace('/* touch size */', platform === 'mobile' ? '48' : '0'),
+    )
     if (module.components.some((each) => each.links))
       own('designsystem', 'Links.kt', template('MavisLinks.kt'))
     if (hasDestinations) {

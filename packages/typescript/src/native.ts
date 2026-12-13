@@ -23,6 +23,7 @@ const SETTLED = new Set([
   ir.COPY_TO_CLIPBOARD,
   ir.HAPTIC,
   ir.SHOW_TOAST,
+  ir.ANNOUNCE,
   ir.CANCEL_NOTIFICATION,
   ir.REPORT_ERROR,
   ir.WINDOW_WIDTH,
@@ -143,6 +144,10 @@ const BUILT_INS: Readonly<Record<string, Pick<ir.NativeFunction, 'parameters' | 
     result: ir.optional({ kind: 'array', element: { kind: 'double' } }),
   },
   [ir.SHOW_TOAST]: {
+    parameters: [{ name: 'message', type: { kind: 'string' } }],
+    result: undefined,
+  },
+  [ir.ANNOUNCE]: {
     parameters: [{ name: 'message', type: { kind: 'string' } }],
     result: undefined,
   },

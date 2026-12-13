@@ -12,21 +12,15 @@ export function button(element: ElementReader): ir.Button {
   }
 }
 
-export function pressable(element: ElementReader): ir.Pressable | undefined {
-  const label = element.string('accessibilityLabel')
+export function pressable(element: ElementReader): ir.Pressable {
   const children = element.children({ width: 'room', height: 'content' })
   if (!children.length) element.refuse('unsupported-layout', 'A Pressable needs content')
-  if (label?.kind === 'literal' && !String(label.value).trim())
-    element.refuse('unsupported-value', 'A Pressable needs a nonempty accessibility label')
-  return (
-    label && {
-      kind: 'pressable',
-      label,
-      children,
-      ...element.disabled(),
-      action: element.event('click') ?? [],
-      style: element.box(),
-      span: element.span,
-    }
-  )
+  return {
+    kind: 'pressable',
+    children,
+    ...element.disabled(),
+    action: element.event('click') ?? [],
+    style: element.box(),
+    span: element.span,
+  }
 }

@@ -108,6 +108,12 @@ suspend fun currentLocation(reason: String): List<Double>? {
     }
 }
 
+/** Has TalkBack read a message out, when it is on. */
+@Suppress("DEPRECATION")
+fun announce(message: String) {
+    MvPermissions.activity?.window?.decorView?.announceForAccessibility(message)
+}
+
 /** Shows a short message over the app, which goes away by itself. */
 fun showToast(message: String) {
     val context = mvContext() ?: return

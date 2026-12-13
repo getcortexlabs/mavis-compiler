@@ -32,12 +32,14 @@ struct ExpenseRow: View {
                     onOpen()
                 } label: {
                     Text(verbatim: expense.title)
-                        .font(.system(size: 17, weight: .semibold))
+                        .modifier(MvFont(size: 17, weight: .semibold))
                         .foregroundStyle(Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255))
                         .frame(maxWidth: .infinity)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Text(verbatim: expense.amount.fixed(2))
-                    .font(.system(size: 17))
+                    .modifier(MvFont(size: 17))
                     .foregroundStyle(Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255))
                     .lineLimit(1)
             }
@@ -45,7 +47,7 @@ struct ExpenseRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) {
                 Text(verbatim: expense.isPaid ? "Paid" : "Still to pay")
-                    .font(.system(size: 13))
+                    .modifier(MvFont(size: 13))
                     .foregroundStyle(Color(red: 60 / 255, green: 60 / 255, blue: 67 / 255).opacity(0.6))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,17 +55,21 @@ struct ExpenseRow: View {
                     onToggle()
                 } label: {
                     Text(verbatim: expense.isPaid ? "Undo" : "Pay")
-                        .font(.system(size: 15))
+                        .modifier(MvFont(size: 15))
                         .foregroundStyle(Color(red: 0, green: 122 / 255, blue: 1))
                         .padding(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 0))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Button {
                     onRemove()
                 } label: {
                     Text(verbatim: "Remove")
-                        .font(.system(size: 15))
+                        .modifier(MvFont(size: 15))
                         .foregroundStyle(Color(red: 1, green: 59 / 255, blue: 48 / 255))
                         .padding(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 0))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

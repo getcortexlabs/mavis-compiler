@@ -9,11 +9,11 @@ struct PlanRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(verbatim: label)
-                .font(.system(size: 17))
+                .modifier(MvFont(size: 17))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: value)
-                .font(.system(size: 17))
+                .modifier(MvFont(size: 17))
                 .foregroundStyle(Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255))
                 .lineLimit(1)
         }

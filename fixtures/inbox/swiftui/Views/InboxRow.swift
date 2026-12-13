@@ -31,11 +31,15 @@ struct InboxRow: View {
                 onOpen(message)
             } label: {
                 Text(verbatim: "Open")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             Button {
                 onArchive(message)
             } label: {
                 Text(verbatim: "Archive")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

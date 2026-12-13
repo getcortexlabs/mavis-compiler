@@ -169,7 +169,9 @@ describe('slots', () => {
     try {
       const path = join(dir, 'Panel.swift')
       writeFileSync(path, `${view}\nlet shown = Panel(title: "Alone")\n`)
-      const checked = typecheck([path], 'desktop')
+      const font = join(dir, 'MvFont.swift')
+      writeFileSync(font, source(swift.files, 'MvFont.swift'))
+      const checked = typecheck([path, font], 'desktop')
       expect(checked.status, checked.stderr).toBe(0)
     } finally {
       rmSync(dir, { recursive: true, force: true })

@@ -36,6 +36,7 @@ const sidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Transitions', link: '/guide/transitions' },
       { text: 'Images', link: '/guide/images' },
       { text: 'Liquid Glass', link: '/guide/glass' },
+      { text: 'Accessibility', link: '/guide/accessibility' },
     ],
   },
   {

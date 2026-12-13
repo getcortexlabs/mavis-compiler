@@ -15,6 +15,8 @@ struct Counter: View {
             } label: {
                 Text(verbatim: "Increment")
                     .frame(maxWidth: .infinity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

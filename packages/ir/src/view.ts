@@ -5,8 +5,11 @@ import type { Color, Placement, Style } from './style.js'
 
 export type View = Boxed | Screen | Navigation | Tabs | Instance | Slot | When | Each | ListItem
 
-/** A view that takes up room of its own, with a `style` that says how. */
-export type Boxed =
+/**
+ * A view that takes up room of its own, with a `style` that says how, and what VoiceOver and
+ * TalkBack read of it.
+ */
+export type Boxed = { access?: Access } & (
   | Form
   | Section
   | Progress
@@ -28,6 +31,24 @@ export type Boxed =
   | WebPage
   | Video
   | MapView
+)
+
+/** What VoiceOver and TalkBack read of a view, past what the view says of itself. */
+export interface Access {
+  /** Read in place of what the view shows. */
+  label?: Expression
+  /** Read after a pause, to say what happens when it is used. */
+  hint?: Expression
+  role?: AccessRole
+  /** A boolean: while it holds, the view and all it holds are not read at all. */
+  hidden?: Expression
+  /** What it holds is read as one element, with one stop. */
+  combined?: true
+  /** What it shows is read out each time it changes. */
+  live?: true
+}
+
+export type AccessRole = 'header' | 'button' | 'link' | 'image'
 
 export interface Form {
   kind: 'form'
@@ -299,7 +320,8 @@ export interface Button {
   span: Span
 }
 
-export interface Pressable extends Omit<Button, 'kind'> {
+/** What it holds, read as one element: its label is what is read of it. */
+export interface Pressable extends Omit<Button, 'kind' | 'label'> {
   kind: 'pressable'
   children: View[]
 }

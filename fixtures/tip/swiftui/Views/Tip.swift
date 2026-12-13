@@ -33,16 +33,22 @@ struct Tip: View {
                     percent = 10
                 } label: {
                     Text(verbatim: "10%")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Button {
                     percent = 15
                 } label: {
                     Text(verbatim: "15%")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Button {
                     percent = 20
                 } label: {
                     Text(verbatim: "20%")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -51,6 +57,8 @@ struct Tip: View {
                     leave()
                 } label: {
                     Text(verbatim: "-")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Text(verbatim: "\(people) people")
                     .lineLimit(1)
@@ -58,6 +66,8 @@ struct Tip: View {
                     join()
                 } label: {
                     Text(verbatim: "+")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

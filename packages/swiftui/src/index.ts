@@ -100,7 +100,7 @@ export const swiftui: Backend = {
       native.add('MvLog')
     }
     if (sources.some((source) => /\bMvLog\b/.test(source.contents))) native.add('MvLog')
-    for (const control of ['MvTimePicker', 'MvWebView', 'MvVideo', 'MvMapView'])
+    for (const control of ['MvTimePicker', 'MvWebView', 'MvVideo', 'MvMapView', 'MvFont'])
       if (sources.some((source) => new RegExp(`\\b${control}\\(`).test(source.contents)))
         native.add(control)
     if (sources.some((source) => /\bmvDoubles\(/.test(source.contents))) native.add('MvSlider')

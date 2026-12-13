@@ -1,6 +1,6 @@
 # APIs do dispositivo
 
-Links, compartilhamento, área de transferência, haptics, biometria, a localização do dispositivo e toasts são funções de `@rafaelaugusto/mavis-compiler/native`, que o Dart tem em `package:mavis_compiler/mavis_compiler.dart`. Cada uma é escrita para todos os destinos: sem código nativo e sem permissão para declarar à mão.
+Links, compartilhamento, área de transferência, haptics, biometria, a localização do dispositivo, toasts e anúncios são funções de `@rafaelaugusto/mavis-compiler/native`, que o Dart tem em `package:mavis_compiler/mavis_compiler.dart`. Cada uma é escrita para todos os destinos: sem código nativo e sem permissão para declarar à mão.
 
 ::: code-group
 
@@ -71,6 +71,7 @@ void copy() {
 | `confirmWithBiometrics(reason)` | Pede que a pessoa mostre que é ela. Resolve se ela mostrou                                      | Face ID, Touch ID ou o código de acesso   | `BiometricPrompt`, a partir do Android 9 | Resolve `false`                    |
 | `currentLocation(reason)`       | Resolve `[latitude, longitude]` depois que a pessoa permite, ou null                            | Core Location, enquanto o app está em uso | Os serviços de localização               | Resolve `null`                     |
 | `showToast(message)`            | Mostra uma mensagem curta sobre o app, que some sozinha                                         | Uma cápsula na parte de baixo da janela   | Um `Toast`                               | Uma cápsula na janela              |
+| `announce(message)`             | Faz o VoiceOver ou o TalkBack ler uma mensagem, quando um deles está ligado                     | `AccessibilityNotification.Announcement`  | `announceForAccessibility`               | Nada                               |
 
 `currentLocation` e `confirmWithBiometrics` recebem `await` em uma função assíncrona, e o motivo delas é um literal: é o que o iOS mostra quando pergunta, e o build o escreve no app junto com a permissão que o Android pede.
 
