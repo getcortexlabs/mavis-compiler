@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrollLinked } from '@rafaelaugusto/jolt/web/scroll'
 import { ref } from 'vue'
 import { useMotion } from './motion'
 
@@ -14,7 +15,8 @@ useMotion((motion) => {
   )
   const line = root.value!.querySelector<HTMLElement>('.reading-line')!
   line.hidden = false
-  motion.scrollLinked(
+  scrollLinked(
+    motion,
     document,
     line,
     { scaleX: [0.001, 1] },

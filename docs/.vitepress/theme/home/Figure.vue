@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rollTo } from '@rafaelaugusto/jolt/web/text'
 import { ref, watch } from 'vue'
 import { useMotion } from '../motion'
 
@@ -11,7 +12,7 @@ const motion = useMotion()
 
 watch(
   () => props.value,
-  (value) => motion().rollTo(figure.value!, value),
+  (value) => rollTo(motion(), figure.value!, value),
 )
 </script>
 

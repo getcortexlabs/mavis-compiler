@@ -19,7 +19,7 @@
     "docs:preview": "vitepress preview docs"
   },
   "devDependencies": {
-    "@rafaelaugusto/jolt": "^0.1.0-rc.22",
+    "@rafaelaugusto/jolt": "^0.1.0-rc.23",
     "@types/node": "^26.6.11",
     "@types/react": "^18.3.32",
     "pinia": "^4.1.0",

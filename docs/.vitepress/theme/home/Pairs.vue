@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { press } from '@rafaelaugusto/jolt/web/press'
+import { viewportEnter } from '@rafaelaugusto/jolt/web/scroll'
 import { withBase } from 'vitepress'
 import { ref } from 'vue'
 import { useMotion } from '../motion'
@@ -31,12 +33,12 @@ const text = useText()
 
 useMotion((motion) => {
   const rows = [...root.value!.querySelectorAll<HTMLElement>('.pair')]
-  motion.viewportEnter(rows, {
+  viewportEnter(motion, rows, {
     keyframes: { y: [30, 0], opacity: [0, 1] },
     transition: { duration: 620, ease: 'easeOut', stagger: 70 },
     threshold: 0.15,
   })
-  rows.forEach((row) => motion.press(row, { scale: 0.985 }, { transition: 'snappy' }))
+  rows.forEach((row) => press(motion, row, { scale: 0.985 }, { transition: 'snappy' }))
 })
 </script>
 

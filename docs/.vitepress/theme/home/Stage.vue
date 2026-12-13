@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { fullEngine } from '@rafaelaugusto/jolt/web/engine'
+import { drawPath } from '@rafaelaugusto/jolt/web/stroke'
 import { withBase } from 'vitepress'
 import { ref } from 'vue'
 import { useMotion } from '../motion'
@@ -13,13 +15,14 @@ const stage = ref<HTMLElement>()
 const mavis = ref<HTMLElement>()
 const thread = ref<SVGPathElement>()
 
-useMotion((motion) => {
+useMotion((runtime) => {
+  const motion = fullEngine(runtime)
   motion.animate(
     [...stage.value!.querySelectorAll<HTMLElement>('.code-card, .phone')],
     { y: [48, 0], opacity: [0, 1] },
     { duration: 800, ease: 'easeOut', delay: 250, stagger: 140 },
   )
-  motion.drawPath(thread.value!, { progress: 0 }).animate(1, { duration: 1100, delay: 700 })
+  drawPath(motion, thread.value!, { progress: 0 }).animate(1, { duration: 1100, delay: 700 })
   const flight = motion.animate(
     mavis.value!,
     { path: 'M -230 150 C -170 -40 -70 -70 0 0', opacity: [0, 1, 1], scale: [0.7, 1] },

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AnimateOptions, Keyframes, SpringName } from '@rafaelaugusto/jolt/web'
+import { animateLayout } from '@rafaelaugusto/jolt/web/layout'
 import { computed, nextTick, ref } from 'vue'
 import { pressable, useMotion } from '../motion'
 import type { Part } from './excerpts'
@@ -68,7 +69,7 @@ const vPress = pressable(motion)
 
 /** Changes what the list holds, and lets the rows that stay travel to where they now are. */
 function rearrange(change: () => void) {
-  motion().animateLayout(list.value!, change, 'smooth')
+  animateLayout(motion(), list.value!, change, 'smooth')
 }
 
 function toggle(expense: Expense) {
