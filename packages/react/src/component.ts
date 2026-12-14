@@ -41,6 +41,7 @@ import { render } from './jsx.js'
 import { importsContext, provided, type Provided } from './context.js'
 import { SELECTED, zustandHook, zustandRead } from './zustand.js'
 import { ROUTER_MODULES } from './router.js'
+import { isNavigationType, makesStack, NAVIGATION_MODULES } from './navigation.js'
 
 type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression
 
@@ -119,6 +120,7 @@ function componentFunction(
         from === BACKGROUND_MODULE ||
         from === I18N_MODULE ||
         ROUTER_MODULES.has(from) ||
+        NAVIGATION_MODULES.has(from) ||
         c?.isTypeOnly ||
         (!c && sheets.has(from)) ||
         (c?.name && imports.has(c.name.text))
@@ -144,6 +146,13 @@ function componentFunction(
       )
         continue
     }
+    if (
+      ts.isVariableStatement(s) &&
+      s.declarationList.declarations.every(({ initializer }) =>
+        makesStack(initializer, context.checker),
+      )
+    )
+      continue
     throw refuse(
       context,
       s,
@@ -183,10 +192,15 @@ function declareProps(
       'A function component takes one required props object',
     )
   const type = c.checker.getTypeAtLocation(param)
+  const navigation = new Set<string>()
   for (const p of c.checker.getPropertiesOfType(type)) {
     const decl = p.valueDeclaration ?? p.declarations?.[0] ?? param
     const span = c.span(decl.getSourceFile() === param.getSourceFile() ? decl : param)
     const pt = c.checker.getTypeOfSymbolAtLocation(p, param)
+    if ((p.name === 'navigation' || p.name === 'route') && isNavigationType(pt)) {
+      navigation.add(p.name)
+      continue
+    }
     const [signature] = pt.getCallSignatures()
     if (
       p.flags & ts.SymbolFlags.Optional &&
@@ -270,11 +284,50 @@ function declareProps(
       throw refuse(c, e, 'unsupported-props', 'Destructure each required prop by name')
     const name = (e.propertyName ?? e.name).getText(),
       sym = bindings.symbol(e.name)!
+    if (navigation.has(name)) {
+      if (name === 'navigation') bindings.navigators.add(sym)
+      else declareRoute(fn, e.name, bindings, c, out)
+      continue
+    }
     const prop = bindings.props.get(name),
       event = bindings.callbacks.get(name)
     if (prop) bindings.held.set(sym, prop)
     if (event) bindings.events.set(sym, event)
   }
+}
+
+/**
+ * The route that a screen of React Navigation is given: each `route.params.id` that it reads is a
+ * prop that the stack gives it, from the param of its path.
+ */
+export function declareRoute(
+  fn: FunctionNode,
+  route: ts.Identifier,
+  bindings: ReactBindings,
+  c: Context,
+  out: Omit<ir.Component, 'view'>,
+) {
+  const symbol = bindings.symbol(route)
+  if (symbol) bindings.routeObjects.add(symbol)
+  const visit = (node: ts.Node): void => {
+    const params = ts.isPropertyAccessExpression(node) ? node.expression : undefined
+    if (
+      params &&
+      ts.isPropertyAccessExpression(params) &&
+      params.name.text === 'params' &&
+      ts.isIdentifier(params.expression) &&
+      bindings.symbol(params.expression) === symbol
+    ) {
+      const name = (node as ts.PropertyAccessExpression).name.text
+      if (!bindings.props.has(name)) {
+        const type = lowerType(c.checker.getTypeAtLocation(node), node, c)
+        bindings.props.set(name, { kind: 'prop', name, type })
+        out.props.push({ name, type, span: c.span(node) })
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  if (fn.body) visit(fn.body)
 }
 
 export function lowerComponent(
@@ -324,6 +377,19 @@ export function lowerComponent(
   }
   own.forEach(fields)
   declareProps(fn, bindings, c, out)
+  for (const s of defs) {
+    if (!ts.isVariableStatement(s)) continue
+    for (const d of s.declarationList.declarations) {
+      const hook =
+        d.initializer && ts.isCallExpression(d.initializer)
+          ? imported(d.initializer.expression, c.checker)
+          : undefined
+      if (!hook || !NAVIGATION_MODULES.has(hook.from) || !ts.isIdentifier(d.name)) continue
+      const symbol = bindings.symbol(d.name)
+      if (hook.name === 'useNavigation' && symbol) bindings.navigators.add(symbol)
+      if (hook.name === 'useRoute') declareRoute(fn, d.name, bindings, c, out)
+    }
+  }
   const members = new Set([...bindings.props.keys(), ...bindings.callbacks.keys()])
   /** The call of a hook whose declarations are being read, and the names that call gives them. */
   let scope: HookScope | undefined
@@ -547,6 +613,16 @@ export function lowerComponent(
       if (ts.isCallExpression(init) && c.shared?.composable(init.expression))
         throw refuse(c, d, 'unsupported-hook', DESTRUCTURE_HOOK)
       const routing = ts.isCallExpression(init) ? imported(init.expression, c.checker) : undefined
+      if (routing && NAVIGATION_MODULES.has(routing.from)) {
+        if (['useNavigation', 'useRoute'].includes(routing.name) && ts.isIdentifier(d.name))
+          continue
+        throw refuse(
+          c,
+          init,
+          'unsupported-navigation',
+          `${routing.name} is not supported yet: a screen goes elsewhere with useNavigation, and reads its params with useRoute`,
+        )
+      }
       if (routing && ROUTER_MODULES.has(routing.from)) {
         if (routing.name === 'useNavigate' && ts.isIdentifier(d.name)) {
           const symbol = bindings.symbol(d.name)

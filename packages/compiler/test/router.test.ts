@@ -260,3 +260,205 @@ export default function Home() {
     )
   })
 })
+
+const navigationTypes = `import type { ReactElement, ReactNode } from 'react'
+
+export type ParamListBase = Record<string, object | undefined>
+
+type Args<P extends ParamListBase, N extends keyof P> = undefined extends P[N]
+  ? [screen: N, params?: P[N]]
+  : [screen: N, params: P[N]]
+
+export interface NavigationProp<P extends ParamListBase = ParamListBase> {
+  navigate<N extends keyof P>(...args: Args<P, N>): void
+  goBack(): void
+}
+
+export interface RouteProp<P extends ParamListBase, N extends keyof P = keyof P> {
+  key: string
+  name: N
+  params: P[N]
+}
+
+export declare function NavigationContainer(props: { children: ReactNode }): ReactElement | null
+export declare function useNavigation<T = NavigationProp>(): T
+export declare function useRoute<T = RouteProp<ParamListBase>>(): T
+export declare function useIsFocused(): boolean
+`
+
+const stackTypes = `import type { ReactElement, ReactNode } from 'react'
+import type { NavigationProp, ParamListBase, RouteProp } from '@react-navigation/native'
+
+type Args<P extends ParamListBase, N extends keyof P> = undefined extends P[N]
+  ? [screen: N, params?: P[N]]
+  : [screen: N, params: P[N]]
+
+export interface NativeStackNavigationProp<P extends ParamListBase, N extends keyof P = keyof P>
+  extends NavigationProp<P> {
+  push<M extends keyof P>(...args: Args<P, M>): void
+  replace<M extends keyof P>(...args: Args<P, M>): void
+  pop(): void
+  popToTop(): void
+}
+
+export type NativeStackScreenProps<P extends ParamListBase, N extends keyof P = keyof P> = {
+  navigation: NativeStackNavigationProp<P, N>
+  route: RouteProp<P, N>
+}
+
+export declare function createNativeStackNavigator<P extends ParamListBase>(): {
+  Navigator: (props: { initialRouteName?: keyof P; children: ReactNode }) => ReactElement | null
+  Screen: <N extends keyof P>(props: {
+    name: N
+    component: (props: any) => ReactElement | null
+  }) => ReactElement | null
+}
+`
+
+const navigation: Record<string, string> = {
+  'node_modules/@react-navigation/native/package.json':
+    '{ "name": "@react-navigation/native", "types": "index.d.ts" }',
+  'node_modules/@react-navigation/native/index.d.ts': navigationTypes,
+  'node_modules/@react-navigation/native-stack/package.json':
+    '{ "name": "@react-navigation/native-stack", "types": "index.d.ts" }',
+  'node_modules/@react-navigation/native-stack/index.d.ts': stackTypes,
+  'types.ts': `export type RootStackParamList = {
+  Home: undefined
+  Profile: { id: string }
+  Settings: undefined
+}
+`,
+  'App.tsx': `import { NavigationContainer } from '@react-navigation/native'
+import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import Home from './screens/Home'
+import Profile from './screens/Profile'
+import Settings from './screens/Settings'
+import type { RootStackParamList } from './types'
+
+const Stack = createNativeStackNavigator<RootStackParamList>()
+
+export default function App() {
+  return (
+    <NavigationContainer>
+      <Stack.Navigator initialRouteName="Home">
+        <Stack.Screen name="Home" component={Home} />
+        <Stack.Screen name="Profile" component={Profile} />
+        <Stack.Screen name="Settings" component={Settings} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  )
+}
+`,
+  'screens/Home.tsx': `import type { NativeStackScreenProps } from '@react-navigation/native-stack'
+import { Button, Column, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+import type { RootStackParamList } from '../types'
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Home'>
+
+export default function Home({ navigation }: Props) {
+  return (
+    <Screen>
+      <Column>
+        <Button onClick={() => navigation.navigate('Profile', { id: '7' })}>Open Ana</Button>
+        <Button onClick={() => navigation.push('Settings')}>Settings</Button>
+      </Column>
+    </Screen>
+  )
+}
+`,
+  'screens/Profile.tsx': `import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import { Button, Column, Screen, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import type { RootStackParamList } from '../types'
+
+export default function Profile() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const route = useRoute<RouteProp<RootStackParamList, 'Profile'>>()
+  return (
+    <Screen>
+      <Column>
+        <Text>{'Profile ' + route.params.id}</Text>
+        <Button onClick={() => navigation.goBack()}>Back</Button>
+        <Button onClick={() => navigation.popToTop()}>Home</Button>
+      </Column>
+    </Screen>
+  )
+}
+`,
+  'screens/Settings.tsx': `import type { NativeStackScreenProps } from '@react-navigation/native-stack'
+import { Button, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+import type { RootStackParamList } from '../types'
+
+export default function Settings({ navigation }: NativeStackScreenProps<RootStackParamList, 'Settings'>) {
+  return (
+    <Screen>
+      <Button onClick={() => navigation.replace('Profile', { id: '8' })}>Ana</Button>
+    </Screen>
+  )
+}
+`,
+}
+
+describe('React Navigation', () => {
+  it('shows a native stack, and goes from screen to screen with the params of each', () => {
+    const result = build(project(navigation), 'App.tsx', 'swiftui')
+    expect(result.diagnostics).toEqual([])
+    const app = file(result, 'App.swift')
+    expect(app).toContain('NavigationStack(path: Bindable(RouterStore.shared).path) {')
+    expect(app).toContain('routeMatches(route: route, pattern: "/Profile/:id")')
+    expect(app).toContain('routeParam(route: route, pattern: "/Profile/:id", name: "id")')
+    const home = file(result, 'Home.swift')
+    expect(home).toContain('routerPush("/Profile/7")')
+    expect(home).toContain('routerPush("/Settings")')
+    const profile = file(result, 'Profile.swift')
+    expect(profile).toContain('routerBack()')
+    expect(profile).toContain('RouterStore.shared.path = []')
+    expect(profile).toContain('let id: String')
+    expect(file(result, 'Settings.swift')).toContain('routerReplace("/Profile/8")')
+    const compose = build(project(navigation), 'App.tsx', 'compose')
+    expect(compose.diagnostics).toEqual([])
+  })
+
+  it.skipIf(!hasSwift)('type-checks in Swift', { timeout: 120_000 }, () => {
+    const dir = project(navigation)
+    const result = build(dir, 'App.tsx', 'swiftui')
+    expect(result.diagnostics).toEqual([])
+    const out = join(dir, 'out')
+    const paths = result.files
+      .filter(({ path }) => path.endsWith('.swift') && path.includes('/Sources/'))
+      .map(({ path, contents }) => {
+        const written = join(out, path)
+        mkdirSync(dirname(written), { recursive: true })
+        writeFileSync(written, contents)
+        return written
+      })
+    expect(typecheck(paths).stderr).toBe('')
+  })
+
+  it('says what of the navigation it cannot take', () => {
+    const result = build(
+      project({
+        ...navigation,
+        'screens/Home.tsx': `import { useIsFocused, useNavigation } from '@react-navigation/native'
+import { Button, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+
+export default function Home() {
+  const navigation = useNavigation()
+  const focused = useIsFocused()
+  return (
+    <Screen>
+      <Button onClick={() => navigation.navigate('Profile', { id: '7' })}>Open Ana</Button>
+    </Screen>
+  )
+}
+`,
+      }),
+      'App.tsx',
+      'swiftui',
+    )
+    expect(result.diagnostics.map(({ message }) => message)).toEqual([
+      'A Navigation holds the Screen it starts with',
+      'useIsFocused is not supported yet: a screen goes elsewhere with useNavigation, and reads its params with useRoute',
+    ])
+  })
+})
