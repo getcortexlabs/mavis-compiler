@@ -188,6 +188,51 @@ export default function Profile() {
 
 `navigate(path)` abre a tela de um caminho, `navigate(path, { replace: true })` a coloca no lugar da que está no topo e `navigate(-1)` volta. Uma tela separa os params do caminho com `useParams`, que viram props de texto que a rota entrega a ela. `react-router-dom` é lido como `react-router`. `useLocation`, rotas aninhadas, loaders, actions e `Link` ainda não têm suporte.
 
+## Com React Navigation {#with-react-navigation}
+
+Um native stack do [React Navigation](https://reactnavigation.org) também é uma `Navigation`. A primeira tela dele, ou a que `initialRouteName` nomeia, é a que ele mostra primeiro, e cada tela recebe os params que o tipo de params dela declara:
+
+```ts [types.ts]
+export type RootStackParamList = { Home: undefined; Profile: { id: string } }
+```
+
+```tsx [App.tsx]
+import { NavigationContainer } from '@react-navigation/native'
+import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import Home from './screens/Home'
+import Profile from './screens/Profile'
+import type { RootStackParamList } from './types'
+
+const Stack = createNativeStackNavigator<RootStackParamList>()
+
+export default function App() {
+  return (
+    <NavigationContainer>
+      <Stack.Navigator initialRouteName="Home">
+        <Stack.Screen name="Home" component={Home} />
+        <Stack.Screen name="Profile" component={Profile} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  )
+}
+```
+
+```tsx [screens/Home.tsx]
+import type { NativeStackScreenProps } from '@react-navigation/native-stack'
+import { Button, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+import type { RootStackParamList } from '../types'
+
+export default function Home({ navigation }: NativeStackScreenProps<RootStackParamList, 'Home'>) {
+  return (
+    <Screen>
+      <Button onClick={() => navigation.navigate('Profile', { id: '7' })}>Open Ana</Button>
+    </Screen>
+  )
+}
+```
+
+Uma tela recebe `navigation` e `route` como props, ou por `useNavigation()` e `useRoute()`. `navigate` e `push` abrem uma tela sobre as outras, `replace` a coloca no lugar da tela do topo, `goBack` e `pop` tiram a tela do topo, e `popToTop` volta para a primeira. Cada `route.params.id` que uma tela lê é uma prop que o stack entrega a ela. Por enquanto um param é texto, e `navigation` recebe os params escritos ali mesmo, tipados pelo tipo de params dela, como em `useNavigation<NativeStackNavigationProp<RootStackParamList>>()`. As views de uma tela são as do Mavis Compiler, com `Screen` na raiz e uma `Toolbar` para o título. As `options` de uma tela, tabs e drawers, navigators aninhados e os outros hooks ainda não têm suporte.
+
 ## Escolhendo entre componentes de tela {#choosing-between-screen-components}
 
 Use um modelo de rota quando entradas diferentes devem abrir telas diferentes. No Expenses, cada entrada guarda o nome de uma tela e um `Expense` tipado. Selecionar uma linha adiciona uma entrada de detalhe. Escolher **Edit amount** na tela de detalhe adiciona uma entrada de edição para essa despesa.

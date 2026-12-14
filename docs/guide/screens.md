@@ -188,6 +188,51 @@ export default function Profile() {
 
 `navigate(path)` opens the screen of a path, `navigate(path, { replace: true })` puts it in the place of the one on top, and `navigate(-1)` goes back. A screen takes the params of its path apart with `useParams`, which become props of text that the route gives it. `react-router-dom` is read as `react-router`. `useLocation`, nested routes, loaders, actions and `Link` are not supported yet.
 
+## With React Navigation
+
+A native stack of [React Navigation](https://reactnavigation.org) is a `Navigation` too. Its first screen, or the one `initialRouteName` names, is the one it starts with, and each screen takes the params that its type of params declares:
+
+```ts [types.ts]
+export type RootStackParamList = { Home: undefined; Profile: { id: string } }
+```
+
+```tsx [App.tsx]
+import { NavigationContainer } from '@react-navigation/native'
+import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import Home from './screens/Home'
+import Profile from './screens/Profile'
+import type { RootStackParamList } from './types'
+
+const Stack = createNativeStackNavigator<RootStackParamList>()
+
+export default function App() {
+  return (
+    <NavigationContainer>
+      <Stack.Navigator initialRouteName="Home">
+        <Stack.Screen name="Home" component={Home} />
+        <Stack.Screen name="Profile" component={Profile} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  )
+}
+```
+
+```tsx [screens/Home.tsx]
+import type { NativeStackScreenProps } from '@react-navigation/native-stack'
+import { Button, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+import type { RootStackParamList } from '../types'
+
+export default function Home({ navigation }: NativeStackScreenProps<RootStackParamList, 'Home'>) {
+  return (
+    <Screen>
+      <Button onClick={() => navigation.navigate('Profile', { id: '7' })}>Open Ana</Button>
+    </Screen>
+  )
+}
+```
+
+A screen gets `navigation` and `route` as props, or through `useNavigation()` and `useRoute()`. `navigate` and `push` open a screen over the others, `replace` puts it in the place of the one on top, `goBack` and `pop` take the one on top away, and `popToTop` goes back to the first. Each `route.params.id` that a screen reads is a prop that the stack gives it. A param is text for now, and `navigation` takes the params in place, typed by its type of params, as in `useNavigation<NativeStackNavigationProp<RootStackParamList>>()`. The views of a screen are those of Mavis Compiler, with `Screen` as their root and a `Toolbar` for its title. The `options` of a screen, tabs and drawers, nested navigators, and the other hooks are not supported yet.
+
 ## Choosing between screen components
 
 Use a route model when different entries should open different screens. In Expenses, each entry holds a screen name and a typed `Expense`. Selecting a row appends a detail entry. Choosing **Edit amount** on the detail screen appends an editor entry for that expense.

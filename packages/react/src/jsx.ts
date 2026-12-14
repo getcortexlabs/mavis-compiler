@@ -25,6 +25,7 @@ import { decodeHTML } from 'entities'
 import ts from 'typescript'
 import { routerNavigation } from '@rafaelaugusto/mavis-compiler-frontend'
 import { ROUTER_MODULES } from './router.js'
+import { NAVIGATION_MODULES, stackOf, stackRoutes } from './navigation.js'
 import { isProvider } from './context.js'
 import { UI, imported, type ReactBindings } from './bindings.js'
 
@@ -228,6 +229,21 @@ export function render(
     if (isProvider(node.tagName, c.checker)) {
       if (props.length) return fail(props[0]!, 'A provider takes only what it shows')
       return children(kids)
+    }
+    if (origin && NAVIGATION_MODULES.has(origin.from) && origin.name === 'NavigationContainer') {
+      if (props.length) return fail(props[0]!, 'A NavigationContainer takes only what it shows')
+      return children(kids)
+    }
+    const stack =
+      ts.isPropertyAccessExpression(node.tagName) && node.tagName.name.text === 'Navigator'
+        ? stackOf(node.tagName.expression, c.checker)
+        : undefined
+    if (stack) {
+      const element = ts.isJsxOpeningElement(node) ? node.parent : undefined
+      if (!element)
+        return fail(node.tagName, 'A Navigator holds its Screens', 'unsupported-navigation')
+      const routes = stackRoutes(element, stack, c)
+      return routerNavigation(routes, (name) => imports.get(name), c, c.span(node))
     }
     if (origin && ROUTER_MODULES.has(origin.from) && origin.name === 'RouterProvider') {
       const read = bindings.routes

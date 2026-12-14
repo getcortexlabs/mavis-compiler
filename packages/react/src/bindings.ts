@@ -13,6 +13,7 @@ import {
 import ts from 'typescript'
 import type { Routes } from '@rafaelaugusto/mavis-compiler-frontend'
 import type { Member, Provided } from './context.js'
+import { navigated } from './navigation.js'
 
 export const UI = '@rafaelaugusto/mavis-compiler-react/ui'
 
@@ -56,6 +57,10 @@ export class ReactBindings implements Bindings {
   routes?: Routes
   /** What `const navigate = useNavigate()` calls `navigate`. */
   readonly navigates = new Set<ts.Symbol>()
+  /** The navigation of React Navigation, as a screen is given it or `useNavigation()` gives it. */
+  readonly navigators = new Set<ts.Symbol>()
+  /** The route of React Navigation, whose `route.params.id` reads the prop `id`. */
+  readonly routeObjects = new Set<ts.Symbol>()
   private readonly pending = new Map<ts.Symbol, ir.StateReference>()
   /** What one call of a hook declared, by the table it belongs to, while that call is read. */
   private call: Tables | undefined
@@ -64,6 +69,16 @@ export class ReactBindings implements Bindings {
 
   /** `navigate('/profile/7')`, `navigate(path, { replace: true })` and `navigate(-1)`. */
   updates(node: ts.Expression, context: Context): ir.Statement[] | undefined {
+    const navigation =
+      ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+        ? this.symbol(node.expression.expression)
+        : undefined
+    if (navigation && this.navigators.has(navigation))
+      return navigated(
+        node as ts.CallExpression,
+        ((node as ts.CallExpression).expression as ts.PropertyAccessExpression).name.text,
+        context,
+      )
     if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return undefined
     const symbol = this.checker.getSymbolAtLocation(node.expression)
     if (!symbol || !this.navigates.has(symbol)) return undefined
@@ -133,6 +148,15 @@ export class ReactBindings implements Bindings {
     return this.lookup(this.provided, node.expression)?.get(node.name.text)
   }
   read(node: ts.Node): Held | undefined {
+    const params = ts.isPropertyAccessExpression(node) ? node.expression : undefined
+    const route =
+      params && ts.isPropertyAccessExpression(params) && params.name.text === 'params'
+        ? this.symbol(params.expression)
+        : undefined
+    if (route && this.routeObjects.has(route)) {
+      const prop = this.props.get((node as ts.PropertyAccessExpression).name.text)
+      return prop && { ...prop }
+    }
     if (ts.isPropertyAccessExpression(node) && node.name.text === 'current') {
       const ref = this.lookup(this.refs, node.expression)
       if (ref) return { ...ref }
