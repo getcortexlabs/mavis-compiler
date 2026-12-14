@@ -3,7 +3,7 @@ import type { DefaultTheme } from 'vitepress'
 type Status = 'new' | 'updated'
 
 /** The latest release on npm. A page is marked for what that release brought to it. */
-export const RELEASE = '0.7.1'
+export const RELEASE = '0.8.0'
 
 /** What changed in what Mavis Compiler compiles, by page. Reviewed at each release, not at each edit. */
 const marks: Record<string, { status: Status; release: string; what: string }> = {
@@ -14,8 +14,8 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   },
   stores: {
     status: 'updated',
-    release: '0.5.0',
-    what: 'Pinia setup stores and Zustand stores',
+    release: '0.8.0',
+    what: 'Pinia options stores, $reset and $patch',
   },
   'composables-and-hooks': {
     status: 'new',
@@ -83,8 +83,8 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
   },
   screens: {
     status: 'updated',
-    release: '0.5.0',
-    what: 'vue-router and React Router over a native Navigation',
+    release: '0.8.0',
+    what: 'RouterLink, routes by name, useRoute, and React Navigation',
   },
   links: {
     status: 'updated',
@@ -131,7 +131,11 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
     release: '0.5.0',
     what: '--device chooses a simulator, an emulator or a device by name',
   },
-  http: { status: 'updated', release: '0.4.0', what: 'Headers and signing in' },
+  http: {
+    status: 'updated',
+    release: '0.8.0',
+    what: 'axios: its calls, axios.create, params and headers',
+  },
   storage: { status: 'updated', release: '0.4.0', what: 'Stored stores and secrets' },
   'objects-and-functions': {
     status: 'updated',
@@ -154,7 +158,7 @@ const marks: Record<string, { status: Status; release: string; what: string }> =
     release: '0.6.0',
     what: 'The rest of an array and rest parameters',
   },
-  status: { status: 'updated', release: '0.7.1', what: 'What 0.7.1 brought' },
+  status: { status: 'updated', release: '0.8.0', what: 'What 0.8.0 brought' },
   timers: {
     status: 'new',
     release: '0.6.0',
@@ -219,7 +223,10 @@ const inPortuguese: Record<string, string> = {
   dart: 'Builds que partem de um snapshot do frontend, em menos de um segundo',
   release: 'A tela de abertura do Android sai no primeiro quadro do app',
   relay: 'Resultados com a tela de abertura que sai no primeiro quadro',
-  status: 'O que a 0.7.1 trouxe',
+  http: 'axios: as chamadas, axios.create, params e headers',
+  stores: 'Stores de opções do Pinia, $reset e $patch',
+  screens: 'RouterLink, rotas por nome, useRoute e React Navigation',
+  status: 'O que a 0.8.0 trouxe',
 }
 
 const escape = (value: string) =>
