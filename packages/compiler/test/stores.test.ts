@@ -135,6 +135,28 @@ const label = computed(() => 'Total: ' + total.value + ' for ' + items.value.len
 `,
 }
 
+const piniaOptions: Record<string, string> = {
+  ...pinia,
+  'stores/cart.ts': `import { defineStore } from 'pinia'
+import type { Item } from '../item'
+
+export const useCartStore = defineStore('cart', {
+  state: () => ({ items: [] as Item[] }),
+  getters: {
+    total: (state) => state.items.reduce((sum, item) => sum + item.price, 0),
+  },
+  actions: {
+    add(item: Item) {
+      this.items.push(item)
+    },
+    clear() {
+      this.items = []
+    },
+  },
+})
+`,
+}
+
 const react: Record<string, string> = {
   'item.ts': item,
   'cart.tsx': `import { createContext, useContext, useState, type ReactNode } from 'react'
@@ -274,6 +296,13 @@ describe.each([
     derived: false,
   },
   { name: 'a Pinia store', files: pinia, entry: 'App.vue', shows: 'App.swift', derived: true },
+  {
+    name: 'a Pinia options store',
+    files: piniaOptions,
+    entry: 'App.vue',
+    shows: 'App.swift',
+    derived: true,
+  },
   { name: 'a React context', files: react, entry: 'App.tsx', shows: 'Shop.swift', derived: true },
 ])('state that every screen shares, in $name', ({ files, entry, shows, derived }) => {
   it('is one observable object for the whole app in Swift', () => {
@@ -405,7 +434,7 @@ export let label = 'Count'
     ])
   })
 
-  it('takes a Pinia store written as a setup store', () => {
+  it('says what of an options store is not read yet', () => {
     const result = build(
       project({
         'App.vue': `<script setup lang="ts">
@@ -415,21 +444,176 @@ const counter = useCounterStore()
 </script>
 
 <template>
-  <Text :text="'Count: ' + counter.count" />
+  <Text :text="'Count: ' + counter.count + counter.times(2)" />
 </template>
 `,
         'counter.ts': `import { defineStore } from 'pinia'
 
 export const useCounterStore = defineStore('counter', {
   state: () => ({ count: 0 }),
+  getters: {
+    times: (state) => (by: number) => state.count * by,
+  },
+  hydrate() {},
 })
 `,
       }),
       'App.vue',
       'swiftui',
     )
-    expect(result.diagnostics.map(({ span, message }) => `${span.file}: ${message}`)).toContain(
-      "counter.ts: A Pinia store is a setup store that declares refs, computed values and functions, and returns them, as in defineStore('cart', () => { const items = ref([]); return { items } })",
+    expect(result.diagnostics.map(({ span, message }) => `${span.file}: ${message}`)).toEqual([
+      'App.vue: useCounterStore cannot be read: the file that declares it is refused',
+      'App.vue: counter.count cannot be read: the file that declares it is refused',
+      'counter.ts: A getter takes the state, or nothing, and only returns an expression, as in total: (state) => state.items.length',
+      'counter.ts: An options store takes state, a function that returns an object, getters that take the state and only return an expression, and actions written as methods, for now',
+    ])
+  })
+
+  it('refuses $reset of a setup store', () => {
+    const result = build(
+      project({
+        ...pinia,
+        'App.vue': `<script setup lang="ts">
+import { useCartStore } from './stores/cart'
+
+const cart = useCartStore()
+</script>
+
+<template>
+  <Button text="Reset" @click="cart.$reset()" />
+</template>
+`,
+      }),
+      'App.vue',
+      'swiftui',
     )
+    expect(result.diagnostics.map(({ message }) => message)).toEqual([
+      '$reset gives the state of an options store back: a setup store declares a function of its own that does it',
+    ])
+  })
+})
+
+describe('a Pinia options store', () => {
+  const files: Record<string, string> = {
+    'item.ts': `export interface Item {
+  name: string
+  price: number
+}
+
+export interface Owner {
+  name: string
+  email: string
+}
+`,
+    'stores/cart.ts': `import { defineStore } from 'pinia'
+import type { Item, Owner } from '../item'
+
+export const useCartStore = defineStore('cart', {
+  state: () => ({
+    items: [] as Item[],
+    discount: 0,
+    owner: { name: 'Ana', email: 'ana@example.com' } as Owner,
+  }),
+  getters: {
+    total: (state) => state.items.reduce((sum, item) => sum + item.price, 0),
+    count(): number {
+      return this.items.length
+    },
+    toPay(): number {
+      return this.total - this.discount
+    },
+  },
+  actions: {
+    add(item: Item) {
+      this.items.push(item)
+      this.remember(item.name)
+    },
+    remember(name: string) {
+      this.owner.name = name
+    },
+    clear() {
+      this.$reset()
+    },
+  },
+})
+`,
+    'App.vue': `<script setup lang="ts">
+import { storeToRefs } from 'pinia'
+import { useCartStore } from './stores/cart'
+
+const cart = useCartStore()
+const { toPay } = storeToRefs(cart)
+
+function sale() {
+  cart.$patch({ discount: 2, owner: { email: 'sale@example.com' } })
+}
+
+function empty() {
+  cart.$patch((state) => {
+    state.items = []
+    state.discount = 0
+  })
+}
+</script>
+
+<template>
+  <Column>
+    <Text :text="'Items: ' + cart.count + ', to pay ' + toPay" />
+    <Text :text="cart.owner.name + ' ' + cart.owner.email" />
+    <Button text="Add" @click="cart.add({ name: 'Tea', price: 4 })" />
+    <Button text="Sale" @click="sale" />
+    <Button text="Empty" @click="empty" />
+    <Button text="Clear" @click="cart.clear" />
+    <Button text="Reset" @click="cart.$reset()" />
+  </Column>
+</template>
+`,
+  }
+
+  it('gives its state, getters and actions to SwiftUI', () => {
+    const result = build(project(files), 'App.vue', 'swiftui')
+    expect(result.diagnostics).toEqual([])
+    const store = file(result, 'CartStore.swift')
+    expect(store).toContain('var items: [Item] = []')
+    expect(store).toContain('var discount: Int = 0')
+    expect(store).toContain('var count: Int {')
+    expect(store).toContain('var toPay: Int {')
+    const app = file(result, 'App.swift')
+    expect(app).toContain('CartStore.shared.items.append(item)')
+    expect(app).toContain('remember(item.name)')
+    expect(app).toContain('CartStore.shared.owner.name = name')
+    expect(app).toContain(
+      'CartStore.shared.discount = 2\n        CartStore.shared.owner.email = "sale@example.com"',
+    )
+    expect(app).toContain('CartStore.shared.items = []\n        CartStore.shared.discount = 0')
+    expect(app).toContain(
+      'CartStore.shared.items = []\n        CartStore.shared.discount = 0\n        CartStore.shared.owner = Owner(name: "Ana", email: "ana@example.com")',
+    )
+  })
+
+  it('gives its state, getters and actions to Compose', () => {
+    const result = build(project(files), 'App.vue', 'compose')
+    expect(result.diagnostics).toEqual([])
+    const store = file(result, 'CartStore.kt')
+    expect(store).toContain('var discount: Long by mutableStateOf(0L)')
+    expect(store).toContain('val toPay: Long get() =')
+    const all = result.files.map(({ contents }) => contents).join('\n')
+    expect(all).toContain('CartStore.owner.email = "sale@example.com"')
+  })
+
+  it.skipIf(!hasSwift)('type-checks in Swift', { timeout: 120_000 }, () => {
+    const dir = project(files)
+    const result = build(dir, 'App.vue', 'swiftui')
+    expect(result.diagnostics).toEqual([])
+    const out = join(dir, 'out')
+    const paths = result.files
+      .filter(({ path }) => path.endsWith('.swift') && path.includes('/Sources/'))
+      .map(({ path, contents }) => {
+        const written = join(out, path)
+        mkdirSync(dirname(written), { recursive: true })
+        writeFileSync(written, contents)
+        return written
+      })
+    expect(typecheck(paths).stderr).toBe('')
   })
 })
