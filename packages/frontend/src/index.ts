@@ -618,7 +618,14 @@ export function componentFrontend(adapter: Adapter): ir.Frontend {
         ...stores.diagnostics.sort(ir.byPosition),
         ...clashes(kept, all, used),
       ]
-      const refused = new Set(diagnostics.map(({ span }) => span.file))
+      const seen = new Set<string>()
+      const unique = diagnostics.filter(({ code, message, span }) => {
+        const key = `${span.file}:${span.start.line}:${span.start.column}:${code}:${message}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      const refused = new Set(unique.map(({ span }) => span.file))
       const components = lowered.flatMap(({ component, isWhole }) =>
         isWhole && !refused.has(component.span.file) ? [component] : [],
       )
@@ -636,7 +643,7 @@ export function componentFrontend(adapter: Adapter): ir.Frontend {
           ...(reachedNatives.length > 0 && { natives: reachedNatives }),
           ...(requirements.length > 0 && { requirements }),
         },
-        diagnostics,
+        diagnostics: unique,
       }
     },
   }

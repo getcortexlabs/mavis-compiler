@@ -146,6 +146,51 @@ describe('NativeScript-Vue', () => {
     expect(app).toContain('MvProgress("", Modifier.fillMaxWidth())')
   })
 
+  it('starts from app.ts, with the app.css that NativeScript applies to every view', () => {
+    const dir = project({
+      'nativescript.config.ts': `export default { id: 'org.example.tasks', appPath: 'src' }\n`,
+      'src/app.ts': `import { createApp } from 'nativescript-vue'
+import App from './App.vue'
+import './app.css'
+
+createApp(App).start()
+`,
+      'src/app.css': `Label {
+  color: #222222;
+}
+.muted {
+  color: #717171;
+}
+`,
+      'src/App.vue': `<template>
+  <Page>
+    <StackLayout>
+      <Label text="Tasks" />
+      <Label class="muted" text="None yet" />
+    </StackLayout>
+  </Page>
+</template>
+`,
+    })
+    const result = build(dir, 'src/app.ts', 'swiftui')
+    expect(messages(result)).toEqual([])
+    const app = file(result, 'App.swift')
+    expect(app).toContain(
+      'Text(verbatim: "Tasks")\n                .foregroundStyle(Color(red: 34 / 255, green: 34 / 255, blue: 34 / 255))',
+    )
+    expect(app).toContain(
+      'Text(verbatim: "None yet")\n                .foregroundStyle(Color(red: 113 / 255, green: 113 / 255, blue: 113 / 255))',
+    )
+    expect(messages(build(dir, 'src/App.vue', 'swiftui'))).toEqual([])
+  })
+
+  it('says what keeps a .ts file from starting an app', () => {
+    const dir = project({ 'src/app.ts': "import './app.css'\n" })
+    expect(messages(build(dir, 'src/app.ts', 'swiftui'))).toEqual([
+      'Start the app with createApp of a component imported from a .vue file',
+    ])
+  })
+
   it.skipIf(!hasSwift)('type-checks in Swift', { timeout: 120_000 }, () => {
     const dir = project(tasks)
     const result = build(dir, 'src/App.vue', 'swiftui')
