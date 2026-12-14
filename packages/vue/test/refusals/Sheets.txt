@@ -1,8 +1,8 @@
-10:3 unsupported-style: border-width is not supported yet
+10:3 unsupported-style: border-style is not supported yet
 11:3 unsupported-style: !important is not supported yet
-13:1 unsupported-style: .page > Text is not supported: a selector is a class or an element for now
-14:1 unsupported-style: Text:highlighted is not supported: a selector is a class or an element for now
-15:1 unsupported-style: #title is not supported: a selector is a class or an element for now
+13:1 unsupported-style: .page > Text is not supported: a selector is a class or an element, or those inside one another, as .card Image, for now
+14:1 unsupported-style: Text:highlighted is not supported: a selector is a class or an element, or those inside one another, as .card Image, for now
+15:1 unsupported-style: #title is not supported: a selector is a class or an element, or those inside one another, as .card Image, for now
 18:1 unsupported-style: @media is supported for prefers-color-scheme: dark
 24:3 unsupported-style: opacity takes a number from 0 to 1
 25:3 unsupported-style: font-size takes a number of points, as in 16

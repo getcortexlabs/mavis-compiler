@@ -142,11 +142,18 @@ function modifier(
   const opacity = chosen(s, 'opacity', ctx, (o) => `${o ?? 1}f`)
   if (opacity) m += `.alpha(${opacity})`
   else if (s.opacity !== undefined) m += `.alpha(${s.opacity}f)`
+  const corners = chosen(s, 'cornerRadius', ctx, (r) => dp(r ?? 0))
+  const shape = s.glass
+    ? s.glass.cornerRadius === undefined
+      ? 'CircleShape'
+      : constant(ctx, 'Shape', `RoundedCornerShape(${dp(s.glass.cornerRadius)})`)
+    : corners
+      ? `RoundedCornerShape(${corners})`
+      : s.cornerRadius !== undefined
+        ? constant(ctx, 'Shape', `RoundedCornerShape(${dp(s.cornerRadius)})`)
+        : 'androidx.compose.ui.graphics.RectangleShape'
+  m += shadowed(s, ctx, shape)
   if (s.glass) {
-    const shape =
-      s.glass.cornerRadius === undefined
-        ? 'CircleShape'
-        : constant(ctx, 'Shape', `RoundedCornerShape(${dp(s.glass.cornerRadius)})`)
     const surface = s.glass.tint
       ? color(s.glass.tint)
       : s.glass.variant === 'clear'
@@ -154,18 +161,79 @@ function modifier(
         : 'MvGlass.copy(alpha = 0.90f)'
     m += `.clip(${shape}).background(${surface})`
   } else {
-    const corners = chosen(s, 'cornerRadius', ctx, (r) => dp(r ?? 0))
-    if (corners) m += `.clip(RoundedCornerShape(${corners}))`
-    else if (s.cornerRadius !== undefined)
-      m += `.clip(${constant(ctx, 'Shape', `RoundedCornerShape(${dp(s.cornerRadius)})`)})`
+    if (corners || s.cornerRadius !== undefined) m += `.clip(${shape})`
     const behind = chosen(s, 'background', ctx, (c) => (c ? color(c) : 'Color.Transparent'))
     if (behind) m += `.background(${behind})`
     else if (s.background) m += `.background(${color(s.background)})`
   }
+  m += edged(s, ctx, shape)
+  if (s.minWidth || s.minHeight)
+    m += `.defaultMinSize(${[
+      ...(s.minWidth ? [`minWidth = ${dp(s.minWidth)}`] : []),
+      ...(s.minHeight ? [`minHeight = ${dp(s.minHeight)}`] : []),
+    ].join(', ')})`
   const padding = chosen(s, 'padding', ctx, padded)
   if (padding) m += `.padding(${padding})`
   else if (s.padding) m += pad(s.padding)
   return m
+}
+
+const EDGES = ['top', 'trailing', 'bottom', 'leading'] as const
+
+/** The one value that every case writes, where they all write the same. */
+function alike(written: string[]): string | undefined {
+  return written.every((each) => each === written[0]) ? written[0] : undefined
+}
+
+/** A text in capitals or in small letters, where its style asks for them. */
+function cased(text: string, { textCase }: ir.Style): string {
+  return textCase ? `(${text}).${textCase === 'upper' ? 'uppercase' : 'lowercase'}()` : text
+}
+
+/** The one line on every side of a border, where its sides are all alike. */
+function around(border: ir.Border): ir.Line | undefined {
+  const [first, ...others] = EDGES.map((edge) => border[edge])
+  const same = (line: ir.Line | undefined) =>
+    line?.width === first?.width && JSON.stringify(line?.color) === JSON.stringify(first?.color)
+  return first && others.every(same) ? first : undefined
+}
+
+/**
+ * The lines along the edges: the same line on every side follows the corners, and a side of its
+ * own is a line along that edge, over the background.
+ */
+function edged(s: ir.Style, ctx: Context, shape: string): string {
+  const variants = [s.border, ...ir.changes(s, 'border').cases.map(({ value }) => value)]
+  const bare = (border: ir.Border | undefined) => !border || EDGES.every((edge) => !border[edge])
+  if (variants.every(bare)) return ''
+  const pick = (write: (border: ir.Border | undefined) => string) =>
+    alike(variants.map(write)) ?? chosen(s, 'border', ctx, write) ?? write(s.border)
+  const ink = (line: ir.Line | undefined) => (line ? color(line.color) : 'Color.Transparent')
+  if (variants.every((border) => bare(border) || around(border!))) {
+    const line = (border: ir.Border | undefined) => (border ? around(border) : undefined)
+    return `.border(${pick((border) => dp(line(border)?.width ?? 0))}, ${pick((border) => ink(line(border)))}, ${shape})`
+  }
+  const sides = { top: 'top', trailing: 'end', bottom: 'bottom', leading: 'start' } as const
+  const given = EDGES.flatMap((edge) => [
+    `${sides[edge]} = ${pick((border) => dp(border?.[edge]?.width ?? 0))}`,
+    `${sides[edge]}Color = ${pick((border) => ink(border?.[edge]))}`,
+  ])
+  return `.mvEdges(${given.join(', ')})`
+}
+
+/** A shadow as CSS writes one, its offsets, its blur and its color, outside the view's shape. */
+function shadowed(s: ir.Style, ctx: Context, shape: string): string {
+  if (!s.shadow && ir.changes(s, 'shadow').cases.length === 0) return ''
+  const variants = [s.shadow, ...ir.changes(s, 'shadow').cases.map(({ value }) => value)]
+  const of = (write: (shadow: ir.Shadow) => string, none: string) => {
+    const each = (shadow: ir.Shadow | undefined) => (shadow ? write(shadow) : none)
+    return alike(variants.map(each)) ?? chosen(s, 'shadow', ctx, each) ?? each(s.shadow)
+  }
+  const x = of(({ x }) => `${x}f`, '0f')
+  const y = of(({ y }) => `${y}f`, '0f')
+  const blur = of(({ blur }) => `${blur}f`, '0f')
+  const shade = of(({ color: given }) => color(given), 'Color.Transparent')
+  return `.mvShadow(${x}, ${y}, ${blur}, ${shade}, ${shape})`
 }
 
 /**
@@ -196,6 +264,9 @@ function inks(s: ir.Style): boolean {
     s.color !== undefined ||
     s.fontSize !== undefined ||
     s.fontWeight !== undefined ||
+    s.letterSpacing !== undefined ||
+    s.lineSpacing !== undefined ||
+    s.decoration !== undefined ||
     (s.when ?? []).some(
       ({ style }) =>
         style.color !== undefined || style.fontSize !== undefined || style.fontWeight !== undefined,
@@ -215,13 +286,26 @@ function textStyle(s: ir.Style, ctx: Context, alignment?: ir.Placement): string 
   else if (s.fontSize !== undefined) props.push(`fontSize = ${s.fontSize}.sp`)
   if (weight) props.push(`fontWeight = ${weight}`)
   else if (s.fontWeight) props.push(`fontWeight = FontWeight(${s.fontWeight})`)
+  if (s.letterSpacing) props.push(`letterSpacing = ${s.letterSpacing}.em`)
+  const line =
+    s.lineSpacing === undefined
+      ? undefined
+      : size || s.fontSize === undefined
+        ? `mvLineHeight(${size ?? 'TextUnit.Unspecified'}, ${s.lineSpacing}f)`
+        : `${Math.round((s.fontSize * 1.2 + s.lineSpacing) * 100) / 100}.sp`
+  if (line) props.push(`lineHeight = ${line}`)
+  if (s.decoration)
+    props.push(
+      `textDecoration = TextDecoration.${s.decoration === 'underline' ? 'Underline' : 'LineThrough'}`,
+    )
   if (alignment)
     props.push(
       `textAlign = TextAlign.${{ start: 'Start', center: 'Center', end: 'End' }[alignment]}`,
     )
   if (!props.length) return 'MvTextStyle.current'
   const made = `TextStyle(${props.join(', ')})`
-  return `MvTextStyle.current.merge(${ink || size || weight ? made : constant(ctx, 'TextStyle', made)})`
+  const runs = ink || size || weight || line?.startsWith('mvLineHeight')
+  return `MvTextStyle.current.merge(${runs ? made : constant(ctx, 'TextStyle', made)})`
 }
 
 interface Scope extends Context {
@@ -661,7 +745,7 @@ export function view(
     }
     case 'text':
       out.line(
-        `BasicText(${read(node.content)}, modifier = ${m}, style = ${textStyle(node.style, ctx, node.alignment)}, maxLines = ${node.wraps ? 'Int.MAX_VALUE' : '1'}, overflow = TextOverflow.Ellipsis)`,
+        `BasicText(${cased(read(node.content), node.style)}, modifier = ${m}, style = ${textStyle(node.style, ctx, node.alignment)}, maxLines = ${node.wraps ? 'Int.MAX_VALUE' : '1'}, overflow = TextOverflow.Ellipsis)`,
       )
       break
     case 'image':
@@ -681,7 +765,7 @@ export function view(
     }
     case 'button':
       out.block(
-        `MvButton(${read(node.label)}, ${m}, ${textStyle(node.style, ctx)}${node.disabled ? `, enabled = !(${read(node.disabled)})` : ''}${node.access?.hint ? `, hint = ${read(node.access.hint)}` : ''}) mvClick@{`,
+        `MvButton(${cased(read(node.label), node.style)}, ${m}, ${textStyle(node.style, ctx)}${node.disabled ? `, enabled = !(${read(node.disabled)})` : ''}${node.access?.hint ? `, hint = ${read(node.access.hint)}` : ''}) mvClick@{`,
         () => statements(node.action, out, ctx, 'mvClick'),
       )
       break
@@ -702,7 +786,7 @@ export function view(
         const ime = node.submitLabel ?? 'done'
         const submit = node.submit ? 'mvSubmit@{' : 'null)'
         out.line(
-          `MvFormInput(${control(node.text, ctx)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}, ${!!node.secure}, androidx.compose.ui.text.input.KeyboardType.${node.secure && keyboard === 'Text' ? 'Password' : node.secure && keyboard === 'Number' ? 'NumberPassword' : keyboard}, androidx.compose.ui.text.input.ImeAction.${ime[0]!.toUpperCase() + ime.slice(1)}, ${node.error ? read(node.error) : '""'}, ${submit}`,
+          `MvFormInput(${control(node.text, ctx)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}, ${!!node.secure}, androidx.compose.ui.text.input.KeyboardType.${node.secure && keyboard === 'Text' ? 'Password' : node.secure && keyboard === 'Number' ? 'NumberPassword' : keyboard}, androidx.compose.ui.text.input.ImeAction.${ime[0]!.toUpperCase() + ime.slice(1)}, ${node.error ? read(node.error) : '""'}, ${node.hintColor ? color(node.hintColor) : 'Color.Unspecified'}, ${submit}`,
         )
         if (node.submit) {
           out.indent(() => statements(node.submit!, out, ctx, 'mvSubmit'))
@@ -711,7 +795,7 @@ export function view(
         break
       }
       out.line(
-        `MvInput(${control(node.text, ctx)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}${node.multiline ? ', multiline = true' : ''}${node.minLines || node.maxLines ? `, minLines = ${node.minLines ?? 1}, maxLines = ${node.maxLines ?? 'Int.MAX_VALUE'}` : ''})`,
+        `MvInput(${control(node.text, ctx)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}${node.multiline ? ', multiline = true' : ''}${node.minLines || node.maxLines ? `, minLines = ${node.minLines ?? 1}, maxLines = ${node.maxLines ?? 'Int.MAX_VALUE'}` : ''}${node.hintColor ? `, hintColor = ${color(node.hintColor)}` : ''})`,
       )
       break
     }

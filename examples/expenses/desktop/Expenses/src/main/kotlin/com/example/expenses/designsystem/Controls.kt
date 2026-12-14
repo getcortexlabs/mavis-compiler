@@ -11,6 +11,17 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -111,14 +122,14 @@ internal fun MvFixedText(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun MvInput(value: String, onValueChange: (String) -> Unit, hint: String, modifier: Modifier, style: TextStyle, multiline: Boolean = false, minLines: Int = if (multiline) 3 else 1, maxLines: Int = if (multiline) Int.MAX_VALUE else 1) {
+internal fun MvInput(value: String, onValueChange: (String) -> Unit, hint: String, modifier: Modifier, style: TextStyle, multiline: Boolean = false, minLines: Int = if (multiline) 3 else 1, maxLines: Int = if (multiline) Int.MAX_VALUE else 1, hintColor: Color = Color.Unspecified) {
     BasicTextField(
         value = value, onValueChange = onValueChange, singleLine = !multiline, minLines = minLines, maxLines = maxLines, textStyle = style,
         cursorBrush = SolidColor(MvAccent),
         modifier = modifier.heightIn(min = 44.dp).semantics { if (hint.isNotEmpty()) contentDescription = hint },
         decorationBox = { field ->
             Box(contentAlignment = if (multiline) Alignment.TopStart else Alignment.CenterStart) {
-                if (value.isEmpty()) BasicText(hint, style = style.copy(color = if (isSystemInDarkTheme()) Color.LightGray else Color.DarkGray))
+                if (value.isEmpty()) BasicText(hint, style = style.copy(color = hintColor.takeOrElse { if (isSystemInDarkTheme()) Color.LightGray else Color.DarkGray }))
                 field()
             }
         }
@@ -171,4 +182,26 @@ internal fun MvAction(label: String, icon: String?, enabled: Boolean, onClick: (
             MvIcon(icon, Modifier.size(24.dp), MvAccent, null)
         }
     }
+}
+
+/** A line along each edge that has a width, drawn over the background. */
+internal fun Modifier.mvEdges(top: Dp, topColor: Color, end: Dp, endColor: Color, bottom: Dp, bottomColor: Color, start: Dp, startColor: Color): Modifier = drawBehind {
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val left = if (rtl) end else start
+    val right = if (rtl) start else end
+    if (top > 0.dp) drawRect(topColor, size = Size(size.width, top.toPx()))
+    if (bottom > 0.dp) drawRect(bottomColor, topLeft = Offset(0f, size.height - bottom.toPx()), size = Size(size.width, bottom.toPx()))
+    if (left > 0.dp) drawRect(if (rtl) endColor else startColor, size = Size(left.toPx(), size.height))
+    if (right > 0.dp) drawRect(if (rtl) startColor else endColor, topLeft = Offset(size.width - right.toPx(), 0f), size = Size(right.toPx(), size.height))
+}
+
+/** A shadow as CSS writes one: its offsets, its blur and its color. */
+internal fun Modifier.mvShadow(x: Float, y: Float, blur: Float, color: Color, shape: Shape): Modifier =
+    if (color.alpha == 0f) this else dropShadow(shape, Shadow(blur.dp, color, 0.dp, DpOffset(x.dp, y.dp)))
+
+/** The height of a line of text of a size, with the points that NativeScript's line-height adds. */
+@Composable
+internal fun mvLineHeight(size: TextUnit, extra: Float): TextUnit {
+    val font = if (size.isSpecified) size else MvTextStyle.current.fontSize
+    return if (font.isSp) (font.value * 1.2f + extra).sp else TextUnit.Unspecified
 }

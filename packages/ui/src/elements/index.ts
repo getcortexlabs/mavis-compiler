@@ -1,6 +1,7 @@
 import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import type { Given, Node } from '../element.js'
 import type { Sheet } from '../style/sheet.js'
+import { ancestor, type Ancestor } from '../style/cascade.js'
 import {
   datePicker,
   mapView,
@@ -76,6 +77,8 @@ export interface Placing {
   room: Room
   /** Whether what is being resolved is the root of its component. */
   isRoot: boolean
+  /** The elements that hold what is being resolved in its template, from the outermost. */
+  ancestors?: readonly Ancestor[]
   /** Told of every component that is shown, since its views are laid out for the room it has. */
   shows(instance: ir.Instance, room: Room, screenSlot: boolean | 'tab'): void
   /**
@@ -137,10 +140,11 @@ export function resolveView(
     })
     return undefined
   }
+  const ancestors = [...(placing.ancestors ?? []), ancestor(node)]
   const reader = new ElementReader(node, {
     ...placing,
     resolve: (child, room, isRoot = false, slot = false) =>
-      resolveView(child, { ...placing, room, isRoot }, slot),
+      resolveView(child, { ...placing, ancestors, room, isRoot }, slot),
   })
   const view = definition(reader)
   const access = reader.access(view)

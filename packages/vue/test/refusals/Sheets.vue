@@ -7,7 +7,7 @@
 <style scoped>
 .page {
   padding: 16;
-  border-width: 1;
+  border-style: dashed;
   color: #333 !important;
 }
 .page > Text,

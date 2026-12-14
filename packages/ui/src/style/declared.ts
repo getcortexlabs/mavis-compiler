@@ -27,6 +27,25 @@ export interface Declared {
   /** `none` keeps text at its size when the person asks the system for larger text. */
   textSizeAdjust?: 'auto' | 'none'
   tintColor?: ir.Color
+  borderTopWidth?: number
+  borderRightWidth?: number
+  borderBottomWidth?: number
+  borderLeftWidth?: number
+  borderTopColor?: ir.Color
+  borderRightColor?: ir.Color
+  borderBottomColor?: ir.Color
+  borderLeftColor?: ir.Color
+  /** Undefined where `none` takes away the one of another rule. */
+  boxShadow?: ir.Shadow
+  minWidth?: number
+  minHeight?: number
+  /** In ems of the size of the text. */
+  letterSpacing?: number
+  /** The points added between lines, as NativeScript reads it. */
+  lineHeight?: number
+  placeholderColor?: ir.Color
+  textTransform?: 'none' | 'upper' | 'lower'
+  textDecoration?: 'none' | 'underline' | 'strikethrough'
 }
 
 export type Alignment = ir.Placement | 'stretch'
@@ -109,6 +128,67 @@ function sides(of: 'margin' | 'padding'): Property[] {
   ]
 }
 
+/** The words of a value, where a color such as rgb(0, 0, 0) is one word. */
+function words(value: string): string[] {
+  const found: string[] = []
+  let depth = 0
+  let word = ''
+  for (const character of value.trim()) {
+    if (character === '(') depth++
+    if (character === ')') depth--
+    if (/\s/.test(character) && depth === 0) {
+      if (word) found.push(word)
+      word = ''
+    } else word += character
+  }
+  return word ? [...found, word] : found
+}
+
+/** One to four values, one for each side, as CSS fills in the sides that are left out. */
+function eachSide<T>(value: string, read: Reader<T>): [T, T, T, T] | undefined {
+  const given = words(value).map(read)
+  if (given.length === 0 || given.length > 4 || given.includes(undefined)) return undefined
+  const [top, right = top, bottom = top, left = right] = given as T[]
+  return [top!, right!, bottom!, left!]
+}
+
+/** The width and the color of the border of every side, and of each. */
+function borders(): Property[] {
+  const all = (part: 'Width' | 'Color', takes: string, read: Reader<number | ir.Color>) => ({
+    css: `border-${part.toLowerCase()}`,
+    attribute: `border${part}`,
+    takes,
+    read(value: string): Declared | undefined {
+      const found = eachSide(value, read)
+      return (
+        found && Object.fromEntries(SIDES.map((side, at) => [`border${side}${part}`, found[at]]))
+      )
+    },
+  })
+  return [
+    all('Width', 'one to four numbers of points, as in 1 or 1 0', length),
+    all('Color', 'one to four colors, as in #dddddd', readColor),
+    ...SIDES.flatMap((side) => [
+      property(`border-${side.toLowerCase()}-width`, `border${side}Width`, LENGTH, length),
+      property(`border-${side.toLowerCase()}-color`, `border${side}Color`, COLOR, readColor),
+    ]),
+  ]
+}
+
+/** `0 2 3 rgba(0, 0, 0, 0.15)`: offsets, blur and color, as NativeScript writes one shadow. */
+function shadow(value: string): Declared | undefined {
+  if (value === 'none') return { boxShadow: undefined }
+  const parts = words(value)
+  const color = readColor(parts.at(-1) ?? '')
+  const offsets = parts
+    .slice(0, -1)
+    .map((part) => (/^-?\d*\.?\d+(?:px|dip)?$/.test(part) ? parseFloat(part) : NaN))
+  if (!color || offsets.length < 2 || offsets.length > 3 || offsets.some(Number.isNaN))
+    return undefined
+  const [x = 0, y = 0, blur = 0] = offsets
+  return blur < 0 ? undefined : { boxShadow: { x, y, blur, color } }
+}
+
 const HORIZONTAL: Record<string, Alignment> = {
   left: 'start',
   start: 'start',
@@ -173,12 +253,61 @@ export const PROPERTIES: Property[] = [
   ...sides('margin'),
   ...sides('padding'),
   property('background-color', 'backgroundColor', COLOR, readColor),
+  property(
+    'background',
+    'backgroundColor',
+    `${COLOR}: an image or a gradient is not supported yet`,
+    readColor,
+    'background',
+  ),
+  ...borders(),
+  {
+    css: 'box-shadow',
+    attribute: 'boxShadow',
+    takes: 'its offsets, its blur and its color, as in 0 2 3 rgba(0, 0, 0, 0.15), or none',
+    read: shadow,
+  },
+  property('min-width', 'minWidth', LENGTH, length),
+  property('min-height', 'minHeight', LENGTH, length),
+  {
+    css: 'android-elevation',
+    attribute: 'androidElevation',
+    takes:
+      '0, for now: Mavis Compiler draws no elevation under a view, and box-shadow casts a shadow',
+    read: (value) => (value === '0' ? {} : undefined),
+  },
   property('border-radius', 'borderRadius', LENGTH, length),
   property('opacity', 'opacity', 'a number from 0 to 1', within(0, 1)),
   property('color', 'color', COLOR, readColor),
   property('tint-color', 'tintColor', COLOR, readColor),
   property('font-size', 'fontSize', LENGTH, length),
   property('font-weight', 'fontWeight', 'normal, bold or a hundred from 100 to 900', weight),
+  property('letter-spacing', 'letterSpacing', 'a number of ems, as in 0.05 or -0.02', (value) =>
+    /^-?\d*\.?\d+(?:em)?$/.test(value) ? parseFloat(value) : undefined,
+  ),
+  property(
+    'line-height',
+    'lineHeight',
+    'a number of points added between the lines, as in 4',
+    length,
+  ),
+  property('placeholder-color', 'placeholderColor', COLOR, readColor),
+  property(
+    'text-transform',
+    'textTransform',
+    'none, uppercase or lowercase',
+    oneOf({ none: 'none' as const, uppercase: 'upper' as const, lowercase: 'lower' as const }),
+  ),
+  property(
+    'text-decoration',
+    'textDecoration',
+    'none, underline or line-through',
+    oneOf({
+      none: 'none' as const,
+      underline: 'underline' as const,
+      'line-through': 'strikethrough' as const,
+    }),
+  ),
   property('text-align', 'textAlignment', listed(TEXT), oneOf(TEXT), 'textAlignment'),
   property(
     'text-size-adjust',

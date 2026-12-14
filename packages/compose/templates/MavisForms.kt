@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
@@ -41,7 +42,7 @@ internal fun MvProgress(label: String, modifier: Modifier) {
 @Composable
 internal fun MvFormInput(value: String, change: (String) -> Unit, hint: String, modifier: Modifier,
                          style: TextStyle, secure: Boolean, keyboard: KeyboardType, action: ImeAction,
-                         errorText: String, submit: (() -> Unit)?) {
+                         errorText: String, hintColor: Color, submit: (() -> Unit)?) {
     val keys = if (submit == null) modifier else modifier.onPreviewKeyEvent {
         if (it.key == Key.Enter || it.key == Key.NumPadEnter) {
             if (it.type == KeyEventType.KeyUp) submit()
@@ -50,7 +51,7 @@ internal fun MvFormInput(value: String, change: (String) -> Unit, hint: String, 
     }
     OutlinedTextField(value, change, modifier = keys.semantics {
         if (errorText.isNotEmpty()) error(errorText)
-    }, singleLine = true, textStyle = style, label = { Text(hint) },
+    }, singleLine = true, textStyle = style, label = { Text(hint, color = hintColor) },
         visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = action,
             autoCorrectEnabled = if (secure || keyboard == KeyboardType.Email) false else null),

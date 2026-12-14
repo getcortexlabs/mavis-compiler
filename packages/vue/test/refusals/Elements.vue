@@ -7,7 +7,7 @@ const direction = ref('vertical')
 <template>
   <Stack :axis="direction" dock="top">
     <DockLayout stretchLastChild="true" />
-    <Text text="Title" letterSpacing="2" @click="direction = 'horizontal'">
+    <Text text="Title" outlineOffset="2" @click="direction = 'horizontal'">
       <Button text="Inside" />
     </Text>
   </Stack>

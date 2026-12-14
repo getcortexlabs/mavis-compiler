@@ -1,6 +1,6 @@
 8:10 unsupported-value: axis must be written as vertical or horizontal
 8:28 unknown-attribute: dock is not supported on Stack yet
 9:5 unknown-element: <DockLayout> is not supported yet
-10:24 unknown-attribute: letterSpacing is not supported on Text yet
+10:24 unknown-attribute: outlineOffset is not supported on Text yet
 10:42 unknown-event: The click event is not supported on Text yet
 11:7 unexpected-children: Text cannot have children

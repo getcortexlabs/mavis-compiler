@@ -24,6 +24,11 @@ export type Variables = ir.ThemeVariables
 export interface Rule {
   /** A class has a dot before its name and an element has none. */
   selector: string
+  /**
+   * What the element has to be inside, from the outermost: `.card Image` is an Image inside an
+   * element of the class card, however deep.
+   */
+  ancestors?: string[]
   declared: Declared
   /** What it declares when the system is dark, where a custom property it reads is another. */
   dark?: Declared
@@ -31,7 +36,14 @@ export interface Rule {
   onlyDark?: true
 }
 
-const SELECTOR = /^\.?[A-Za-z_][\w-]*$/
+/** An element, its classes, or both, with no space between them: `Image`, `.card.selected`. */
+const COMPOUND = /^(?:[A-Za-z_][\w-]*)?(?:\.[A-Za-z_][\w-]*)*$/
+
+/** The simple selectors of a selector, from the outermost, or undefined when one is not simple. */
+function chain(selector: string): string[] | undefined {
+  const parts = selector.trim().split(/\s+/)
+  return parts.every((part) => part && COMPOUND.test(part)) ? parts : undefined
+}
 const DARK = /^\(\s*prefers-color-scheme\s*:\s*dark\s*\)$/
 
 export const CODE = 'unsupported-style'
@@ -182,16 +194,19 @@ export function readSheet(
           ends(node),
         )
       for (const selector of node.selectors) {
-        if (SELECTOR.test(selector)) {
+        const parts = chain(selector)
+        const last = parts?.at(-1)
+        if (parts && last) {
           rules.push({
-            selector,
+            selector: last,
+            ...(parts.length > 1 && { ancestors: parts.slice(0, -1) }),
             declared,
             ...(!onlyDark && changed.length > 0 && { dark: { ...declared, ...darkly } }),
             ...(onlyDark && { onlyDark: true as const }),
           })
         } else {
           refuse(
-            `${selector} is not supported: a selector is a class or an element for now`,
+            `${selector.trim()} is not supported: a selector is a class or an element, or those inside one another, as .card Image, for now`,
             at(selector),
             at(selector) + selector.length,
           )

@@ -1,7 +1,7 @@
 import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import type { Attribute, Element } from '../element.js'
 import { PROPERTIES, type Declared, type Property } from './declared.js'
-import { CODE, COLORS, substitute, type Sheet } from './sheet.js'
+import { CODE, COLORS, substitute, type Rule, type Sheet } from './sheet.js'
 
 const PROPERTY_NAMES = {
   backgroundColor: 'background-color',
@@ -21,6 +21,88 @@ export interface Case {
   condition: ir.Expression
   declared: Declared
   span: ir.Span
+}
+
+/** An element that holds another in the template of a component, as a rule for it sees it. */
+export interface Ancestor {
+  tag: string
+  written?: string
+  /** Its classes, each with what has to hold for it to be there, where something has to. */
+  classes: { name: string; condition?: ir.Expression }[]
+}
+
+/** The classes an element is given, for the rules of what it holds: none where they cannot be read. */
+export function ancestor(element: Element): Ancestor {
+  const classes = element.attributes
+    .filter(({ name }) => name === 'class')
+    .flatMap(({ value }) => {
+      const names = classNames(value)
+      return names === undefined || names === 'joined' ? [] : names
+    })
+    .map(({ value, condition }) => ({ name: value, ...(condition && { condition }) }))
+  return { tag: element.tag, ...(element.written && { written: element.written }), classes }
+}
+
+/** What has to hold: always, never, or while a condition does. */
+type Holds = true | false | ir.Expression
+
+function both(left: Holds, right: Holds): Holds {
+  if (left === false || right === false) return false
+  if (left === true) return right
+  if (right === true) return left
+  return and(left, right)
+}
+
+function either(left: Holds, right: Holds): Holds {
+  if (left === true || right === true) return true
+  if (left === false) return right
+  if (right === false) return left
+  return or(left, right)
+}
+
+/** A rule for one class or one element, which the cascade puts in their order. */
+function isPlain({ selector, ancestors }: Rule): boolean {
+  return !ancestors && /^\.?[^.]+$/.test(selector)
+}
+
+/** Whether a rule names a class anywhere in its selector. */
+function mentions({ selector, ancestors = [] }: Rule, name: string): boolean {
+  return [...ancestors, selector].some((part) => part.split('.').slice(1).includes(name))
+}
+
+/**
+ * What has to hold for an element to be what a selector without spaces names: its element, as
+ * `Image`, and each of its classes, as `.date-choice.selected`.
+ */
+function names(selector: string, { tag, written, classes }: Ancestor): Holds {
+  const [element, ...wanted] = selector.split('.')
+  const isElement = !element || element === tag || element === written
+  return wanted.reduce<Holds>(
+    (found, name) =>
+      both(
+        found,
+        classes
+          .filter((given) => given.name === name)
+          .reduce<Holds>((one, { condition }) => either(one, condition ?? true), false),
+      ),
+    isElement,
+  )
+}
+
+/**
+ * What has to hold for the ancestors of an element, from the outermost, to be inside one another
+ * as the parts of a selector are, however deep each is in the one before it.
+ */
+function inside(parts: readonly string[], ancestors: readonly Ancestor[]): Holds {
+  const last = parts.at(-1)
+  if (last === undefined) return true
+  let found: Holds = false
+  for (let at = ancestors.length - 1; at >= 0 && found !== true; at--) {
+    const here = names(last, ancestors[at]!)
+    if (here === false) continue
+    found = either(found, both(here, inside(parts.slice(0, -1), ancestors.slice(0, at))))
+  }
+  return found
 }
 
 /** A value written out, and what has to hold for it to be the one there is. */
@@ -138,11 +220,17 @@ function shaded(
 }
 
 /**
- * The styles of an element: the rules for its tag, then the rules for its classes, then its own
- * attributes, each over the ones before it. A class that is there only while a condition holds,
- * and an attribute that is one value or another, make cases over what is always there.
+ * The styles of an element: the rules for its tag, then the rules for its classes, then the rules
+ * for it inside other elements, as `.card Image`, each in the order they are written, and then its
+ * own attributes, each over the ones before it. A class that is there only while a condition
+ * holds, and an attribute that is one value or another, make cases over what is always there.
  */
-export function cascade(element: Element, sheet: Sheet, diagnostics: ir.Diagnostic[]): Cascaded {
+export function cascade(
+  element: Element,
+  sheet: Sheet,
+  diagnostics: ir.Diagnostic[],
+  ancestors: readonly Ancestor[] = [],
+): Cascaded {
   const read: Attribute[] = []
   const refuse = (message: string, { span }: { span: ir.Span }) => {
     diagnostics.push({ code: CODE, message, span })
@@ -172,7 +260,7 @@ export function cascade(element: Element, sheet: Sheet, diagnostics: ir.Diagnost
       continue
     }
     for (const name of names) {
-      if (!sheet.rules.some(({ selector }) => selector === `.${name.value}`)) {
+      if (!sheet.rules.some((rule) => mentions(rule, name.value))) {
         refuse(
           `There is no .${name.value} in the styles of this component, and the styles of other files are not read yet`,
           attribute,
@@ -190,28 +278,50 @@ export function cascade(element: Element, sheet: Sheet, diagnostics: ir.Diagnost
 
   let declared: Declared = {}
   let dark: Declared = {}
-  const tagged = sheet.rules.filter(
+  const simple = sheet.rules.filter(isPlain)
+  const tagged = simple.filter(
     ({ selector }) => selector === element.tag || selector === element.written,
   )
-  const classed = sheet.rules.filter(
+  const classed = simple.filter(
     ({ selector }) => selector.startsWith('.') && always.has(selector.slice(1)),
   )
-  for (const rule of [...tagged, ...classed]) {
+  const own: Ancestor = {
+    tag: element.tag,
+    ...(element.written && { written: element.written }),
+    classes: given.map(({ value, condition }) => ({
+      name: value,
+      ...(condition && { condition }),
+    })),
+  }
+  const nested = sheet.rules.flatMap((rule) => {
+    if (isPlain(rule)) return []
+    const holds = both(names(rule.selector, own), inside(rule.ancestors ?? [], ancestors))
+    return holds === false ? [] : [{ rule, holds }]
+  })
+  const held = nested.filter(({ holds }) => holds === true).map(({ rule }) => rule)
+  for (const rule of [...tagged, ...classed, ...held]) {
     if (!rule.onlyDark) declared = { ...declared, ...rule.declared }
     dark = { ...dark, ...(rule.dark ?? rule.declared) }
   }
 
   const cases: Case[] = []
-  const first = (name: string) => sheet.rules.findIndex(({ selector }) => selector === `.${name}`)
+  const first = (name: string) => simple.findIndex(({ selector }) => selector === `.${name}`)
   const ordered = [...sometimes].sort(([one], [other]) => first(one) - first(other))
   for (const [name, { condition, span }] of ordered) {
     let light: Declared = {}
     let darkly: Declared = {}
-    for (const rule of sheet.rules.filter(({ selector }) => selector === `.${name}`)) {
+    for (const rule of simple.filter(({ selector }) => selector === `.${name}`)) {
       if (!rule.onlyDark) light = { ...light, ...rule.declared }
       darkly = { ...darkly, ...(rule.dark ?? rule.declared) }
     }
     cases.push({ condition, declared: shaded(light, darkly, onlyDark(span)), span })
+  }
+  const span = element.attributes.find(({ name }) => name === 'class')?.span ?? element.span
+  for (const { rule, holds } of nested) {
+    if (holds === true) continue
+    const light = rule.onlyDark ? {} : rule.declared
+    const shades = shaded(light, rule.dark ?? rule.declared, onlyDark(span))
+    cases.push({ condition: holds, declared: shades, span })
   }
 
   const variables = sheet.variables
