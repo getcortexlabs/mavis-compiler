@@ -269,6 +269,11 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
     return kept
   }
 
+  stores.shownAt = (path) => {
+    const unit = byPath.get(path)
+    const shown = unit && drafted.get(unit)
+    return shown?.isWhole ? shown.declared : undefined
+  }
   for (const unit of units) draft(unit)
   const views = placeComponents(drafts, natives.all)
   for (const each of drafts) {
@@ -300,7 +305,11 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   )
   return {
     components: units.flatMap((unit) => lowered.get(unit) ?? []),
-    shared: [...shared, ...models.instantiated],
+    shared: [
+      ...shared,
+      ...models.instantiated,
+      ...stores.frameModels.map((model) => ({ model, diagnostics: [] })),
+    ],
     natives,
     functions,
     stores,

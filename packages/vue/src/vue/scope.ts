@@ -8,6 +8,12 @@ export interface Loop {
   index: ts.Identifier | undefined
 }
 
+/** The items of a ListView of NativeScript, and the names its template gives `{ item, index }`. */
+export interface Rows {
+  source: ts.Expression
+  pattern: ts.BindingName | undefined
+}
+
 /** What an event of a component is answered with: a function, or statements that see `$event`. */
 export type Listener =
   | { kind: 'function'; written: ts.Expression }
@@ -99,6 +105,21 @@ export class TemplateScope {
       ts.isBindingElement(element) && ts.isIdentifier(element.name) ? element.name : undefined,
     )
     return item && { source: over, item, index }
+  }
+
+  rows(source: Range): Rows | undefined {
+    const found = this.statementAround(source)
+    if (!found || !ts.isForOfStatement(found) || !ts.isCallExpression(found.expression)) {
+      return undefined
+    }
+    const [over] = found.expression.arguments
+    if (!over || !isAt(over, source)) return undefined
+    const [first] = ts.isBlock(found.statement) ? found.statement.statements : []
+    const given =
+      first && ts.isVariableStatement(first)
+        ? first.declarationList.declarations[0]?.name
+        : undefined
+    return { source: over, pattern: given }
   }
 
   /** The statement written for a range, inside however many loops and conditions. */

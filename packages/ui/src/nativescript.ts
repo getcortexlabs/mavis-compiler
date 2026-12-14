@@ -52,6 +52,7 @@ const ELEMENTS: Readonly<Record<string, Translation>> = {
     attributes: { stretch: { name: 'fit', values: { aspectFit: 'contain', aspectFill: 'cover' } } },
   },
   WebView: { tag: 'WebView' },
+  ListView: { tag: 'List' },
 }
 
 /** Elements of NativeScript whose names Mavis Compiler gives other elements. */

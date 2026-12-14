@@ -31,6 +31,7 @@ import type {
   Slot,
 } from '@rafaelaugusto/mavis-compiler-ui'
 import type { Loop, TemplateScope } from './scope.js'
+import type { ComponentBindings } from './bindings.js'
 import type { Source } from './source.js'
 import { routerNavigation } from '@rafaelaugusto/mavis-compiler-frontend'
 import type {
@@ -51,7 +52,7 @@ export type Shown = Pick<ir.Component, 'name' | 'props' | 'events' | 'slots'>
 export type Imported = ReadonlyMap<string, Shown | undefined>
 
 export function lowerTemplate(
-  { template, module, outline, router }: Source,
+  { template, module, outline, router, nativeScript }: Source,
   scope: TemplateScope,
   context: Context,
   imported: Imported,
@@ -463,6 +464,231 @@ export function lowerTemplate(
   }
 
   /**
+   * `<Frame>` of a NativeScript app: a Navigation that starts with its first page and shows, for
+   * each screen that `$navigateTo` opened, that component with the props it was given.
+   */
+  const framed = (node: TemplateElement): Node[] => {
+    const { span } = node
+    const [first, ...others] = node.children
+    if (!first || others.length > 0 || node.props.length > 0) {
+      context.diagnostics.push({
+        code: 'unsupported-page',
+        message: 'A Frame holds the page it starts with, and nothing else for now',
+        span,
+      })
+      return []
+    }
+    const root = nodes([first])
+    const stores = context.stores
+    const screens = [...(stores?.frameScreens.values() ?? [])]
+    const navigation = (model: Element['model'], more: Node[]): Node[] => [
+      {
+        kind: 'element',
+        tag: 'Navigation',
+        attributes: [],
+        events: [],
+        model,
+        children: [...root, ...more],
+        span,
+      },
+    ]
+    const last = screens.at(-1)
+    if (!stores || !last) return navigation(undefined, [])
+    const path = stores.frame(span)
+    const route: ir.Expression = {
+      kind: 'local',
+      name: 'route',
+      type: (path.type as ir.ArrayType).element,
+    }
+    const show = ({ shown, fields }: (typeof screens)[number]): Node[] => {
+      const props = shown.props.map((prop): ir.Argument => {
+        const type: ir.Type =
+          prop.type.kind === 'optional' ? prop.type : { kind: 'optional', of: prop.type }
+        const read: ir.Expression = {
+          kind: 'member',
+          of: route,
+          name: fields.get(prop.name)!,
+          type,
+        }
+        const value: ir.Expression =
+          prop.type.kind === 'optional'
+            ? read
+            : prop.default
+              ? { kind: 'coalesce', value: read, fallback: prop.default, type: prop.type }
+              : { kind: 'unwrap', value: read, type: prop.type }
+        return { name: prop.name, value }
+      })
+      const shows: ir.Instance = {
+        kind: 'instance',
+        component: shown.name,
+        props,
+        handlers: [],
+        span,
+      }
+      return [{ kind: 'instance', shown: shows, attributes: [], span }]
+    }
+    const screen: ir.Expression = {
+      kind: 'member',
+      of: route,
+      name: 'screen',
+      type: { kind: 'string' },
+    }
+    const destination = screens.slice(0, -1).reduceRight<Node[]>(
+      (otherwise, each) => [
+        {
+          kind: 'when',
+          condition: {
+            kind: 'comparison',
+            operator: '==',
+            left: screen,
+            right: ir.text(each.shown.name),
+            type: { kind: 'boolean' },
+          },
+          then: show(each),
+          else: otherwise,
+          span,
+        },
+      ],
+      show(last),
+    )
+    const each: Node = {
+      kind: 'each',
+      items: path,
+      item: 'route',
+      index: undefined,
+      key: undefined,
+      children: destination,
+      span,
+    }
+    return navigation({ place: path, span }, [each])
+  }
+
+  /**
+   * `<ListView :items="expenses">` of NativeScript: a List with a row for each item, kept by its id,
+   * which its template draws from `{ item, index }`, and which `@itemTap` answers when tapped.
+   */
+  const listed = (node: TemplateElement): Node[] => {
+    const { span } = node
+    const fail = (message: string, at = span) =>
+      new Refusal({ code: 'unsupported-nativescript', message, span: at })
+    const written = node.props.flatMap((prop) => (prop.kind === 'static' ? [] : [prop]))
+    const items = written.find((prop) => prop.kind === 'bound' && prop.name === 'items')
+    const tap = written.find((prop) => prop.kind === 'event' && camelize(prop.name) === 'itemTap')
+    if (!items) throw fail('A ListView shows its :items, as <ListView :items="expenses">')
+    if (node.slots?.some(({ slot }) => slot !== ir.DEFAULT_SLOT))
+      throw fail('A ListView takes one template for every row, for now')
+    const content = node.slots?.find(({ slot }) => slot === ir.DEFAULT_SLOT)
+    const body = content ? content.body : node.children
+    const rows = scope.rows(embedded(items.written, items.span))
+    if (!rows) throw unreadable(items.span)
+    const source = lowerExpression(rows.source, context)
+    if (source.type.kind !== 'array')
+      throw fail('The items of a ListView are an array, for now', items.span)
+    const row = source.type.element
+    const named = new Map<string, ir.LocalReference>()
+    if (rows.pattern && !ts.isObjectBindingPattern(rows.pattern))
+      throw fail('A row takes { item, index }, as #default="{ item }"', content?.span ?? span)
+    for (const field of rows.pattern?.elements ?? []) {
+      const key = field.propertyName ?? field.name
+      const name = ts.isIdentifier(key) ? key.text : undefined
+      if (!ts.isIdentifier(field.name) || field.initializer || field.dotDotDotToken || !name)
+        throw fail('A row takes { item, index }, as #default="{ item }"', content?.span ?? span)
+      if (name !== 'item' && name !== 'index')
+        throw fail(`A row is given item and index, and no ${name}`, content?.span ?? span)
+      named.set(name, declareLocal(context, field.name, name === 'item' ? row : INTEGER))
+    }
+    const free = (wanted: string) =>
+      [wanted, `${wanted}Row`, `listView${wanted[0]!.toUpperCase()}${wanted.slice(1)}`].find(
+        (candidate) =>
+          !repeated.includes(candidate) &&
+          ![...named.values()].some((local) => local.name === candidate),
+      )!
+    const item = named.get('item') ?? { kind: 'local', name: free('item'), type: row }
+    const index =
+      named.get('index') ??
+      (tap ? { kind: 'local', name: free('index'), type: INTEGER } : undefined)
+    const key = rowKey(item, context)
+    if (!key)
+      throw fail(
+        'A ListView keeps each row by its item, a string or a number, or by an id field of it',
+        items.span,
+      )
+    const names = index ? [item.name, index.name] : [item.name]
+    repeated.push(...names)
+    const drawn = nodes(body)
+    const children: Node[] = tap
+      ? [
+          {
+            kind: 'element',
+            tag: 'Pressable',
+            attributes: [],
+            events: [{ name: 'click', action: rowTapped(tap, item, index!), span: tap.span }],
+            model: undefined,
+            children: drawn,
+            span,
+          },
+        ]
+      : drawn
+    repeated.length -= names.length
+    const each: Each = {
+      kind: 'each',
+      items: source,
+      item: item.name,
+      index: index?.name,
+      key,
+      children,
+      span,
+    }
+    const list = element({
+      ...node,
+      props: node.props.filter((prop) => prop !== items && prop !== tap),
+      children: [],
+      slots: undefined,
+      scope: undefined,
+    })
+    return [{ ...list, children: [each] }]
+  }
+
+  /** What answers `@itemTap`, which sees the row in `$event.item` and `$event.index`. */
+  const rowTapped = (
+    prop: WrittenProp,
+    item: ir.LocalReference,
+    index: ir.LocalReference,
+  ): ir.Statement[] => {
+    const listener = scope.listener(embedded(prop.written, prop.span))
+    if (!listener) throw unreadable(prop.span)
+    if (listener.kind === 'statements') {
+      const event = context.checker.getSymbolAtLocation(listener.event)
+      if (event)
+        (context.bindings as ComponentBindings).row(
+          event,
+          new Map([
+            ['item', item],
+            ['index', index],
+          ]),
+        )
+      return lowerBody(listener.body, context)
+    }
+    const named = namedFunction(listener.written, context)
+    if (named && named.parameters.length === 0)
+      return [
+        {
+          kind: 'call',
+          function: named.name,
+          ...(named.shared && { shared: true as const }),
+          arguments: [],
+          span: prop.span,
+        },
+      ]
+    throw refuse(
+      context,
+      listener.written,
+      'unsupported-handler',
+      'itemTap gives $event.item and $event.index: call the function with them, as @itemTap="open($event.item)"',
+    )
+  }
+
+  /**
    * `<RouterLink to="/about">About</RouterLink>`: a button that opens the place it goes to, or
    * puts it in the place of the screen on top with `replace`.
    */
@@ -510,6 +736,8 @@ export function lowerTemplate(
   /** A tag that the script imported a component under is that component, and no element. */
   const tagged = (node: TemplateElement): Node[] => {
     if (node.tag === 'RouterView' || node.tag === 'router-view') return routed(node)
+    if (nativeScript && node.tag === 'Frame') return framed(node)
+    if (nativeScript && node.tag === 'ListView') return listed(node)
     if (node.tag === 'RouterLink' || node.tag === 'router-link') return linked(node)
     const name = componentNamed(node.tag, outline)
     if (name === undefined || !imported.has(name)) return [element(node)]
@@ -711,6 +939,18 @@ export function lowerTemplate(
     )
 
   return nodes([template])[0]
+}
+
+const INTEGER: ir.Type = { kind: 'integer' }
+
+/** What keeps a row of a ListView: the item, when it is a string or a number, or its id. */
+function rowKey(item: ir.LocalReference, context: Context): ir.Expression | undefined {
+  const { type } = item
+  if (type.kind === 'string' || ir.isNumeric(type)) return item
+  const model = type.kind === 'object' ? context.models.named(type.name) : undefined
+  const id = model?.fields.find(({ name }) => name === 'id')
+  const kept = id && (id.type.kind === 'string' || ir.isNumeric(id.type))
+  return kept ? { kind: 'member', of: item, name: 'id', type: id.type } : undefined
 }
 
 /** A value that reading again gives again: a state, a computed value, a prop or a field of one. */
