@@ -719,7 +719,7 @@ export class Stores {
         if (!written) throw refuse(context, whole, 'unsupported-store', refusal)
         if (kept.kind === 'state') {
           const { value: given, storageKey, secure } = storedInitial(written, context)
-          const initially = { ...context, stores: undefined }
+          const initially = { ...context, stores: undefined, settings: this }
           const initial = conform(
             lowerExpression(given, initially, kept.type),
             kept.type,

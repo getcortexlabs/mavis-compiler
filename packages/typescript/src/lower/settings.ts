@@ -95,9 +95,9 @@ function kept(node: ts.CallExpression, method: string, context: Context): ir.Sta
       CODE,
       `Nothing gets or sets ${key.text} with a type, as setString or getNumber do`,
     )
-  if (!context.stores)
-    throw refuse(context, node, CODE, 'ApplicationSettings is not supported here')
-  return context.stores.setting(key.text, type, context.span(node))
+  const stores = context.stores ?? context.settings
+  if (!stores) throw refuse(context, node, CODE, 'ApplicationSettings is not supported here')
+  return stores.setting(key.text, type, context.span(node))
 }
 
 /** Some other module of `@nativescript/core`, as `Dialogs` or `Utils`, which is not supported. */

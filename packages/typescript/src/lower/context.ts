@@ -50,6 +50,8 @@ export interface Context {
   shared?: SharedFunctions | undefined
   /** The refs and computed values of `.ts` files, which every component shares. */
   stores?: Stores | undefined
+  /** What ApplicationSettings keeps, which even the first value of a state may read. */
+  settings?: Stores | undefined
   /** Whether the function being lowered is async, which is where things are awaited. */
   async?: boolean | undefined
   /** Whether what is lowered is in the body of a `try` with a `catch`, which takes what fails. */

@@ -227,9 +227,20 @@ function more() {
 }
 
 const settings: Record<string, string> = {
+  'src/session.ts': `import { ref } from 'nativescript-vue'
+import { ApplicationSettings } from '@nativescript/core'
+
+export const signedIn = ref(ApplicationSettings.getBoolean('signed-in', false))
+
+export function signIn() {
+  signedIn.value = true
+  ApplicationSettings.setBoolean('signed-in', true)
+}
+`,
   'src/App.vue': `<script setup lang="ts">
 import { computed, ref } from 'nativescript-vue'
 import { ApplicationSettings, Dialogs } from '@nativescript/core'
+import { signedIn, signIn } from './session'
 
 const name = ref(ApplicationSettings.getString('user.name', ''))
 const visits = ref(ApplicationSettings.getNumber('visits', 0) + 1)
@@ -252,6 +263,7 @@ function forget() {
       <Label :text="known ? 'Saved' : 'New'" />
       <Button text="Save" @tap="save" />
       <Button text="Forget" @tap="forget" />
+      <Button v-if="!signedIn" text="Sign in" @tap="signIn" />
     </StackLayout>
   </Page>
 </template>
@@ -442,6 +454,11 @@ ${body}
     const store = file(swift, 'SettingsStore.swift')
     expect(store).toContain('var userName: String? = MavisStorage.read("user.name", default: nil)')
     expect(store).toContain('var visits: Double? = MavisStorage.read("visits", default: nil)')
+    const session = file(swift, 'SessionStore.swift')
+    expect(session).toContain('var signedIn: Bool = (SettingsStore.shared.signedIn ?? false)')
+    expect(swift.files.map(({ contents }) => contents).join('\n')).toContain(
+      'SettingsStore.shared.signedIn = true',
+    )
     const app = file(swift, 'App.swift')
     expect(app).toContain('(SettingsStore.shared.userName ?? "")')
     expect(app).toContain('SettingsStore.shared.userName = name')
