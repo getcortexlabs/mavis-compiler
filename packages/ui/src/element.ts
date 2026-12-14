@@ -9,6 +9,8 @@ export type Node = Element | Instance | Slot | When | Each
 export interface Element {
   kind: 'element'
   tag: string
+  /** The tag as it was written, when it is the element of another vocabulary, as `<StackLayout>`. */
+  written?: string
   attributes: Attribute[]
   events: Event[]
   /** What `v-model` keeps the element's value in. */
@@ -55,6 +57,8 @@ export interface Attribute {
   name: string
   value: ir.Expression
   span: ir.Span
+  /** The name it was written with, when that is the name of another vocabulary, as `hint`. */
+  written?: string
 }
 
 export interface Event {
@@ -86,5 +90,5 @@ export function eventParameters(tag: string, event: string): string[] {
 
 /** Elements whose children may form a single interpolated label. */
 export function acceptsTextChildren(tag: string): boolean {
-  return tag === 'Text' || tag === 'Button'
+  return tag === 'Text' || tag === 'Button' || tag === 'Label'
 }

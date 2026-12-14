@@ -190,7 +190,9 @@ export function cascade(element: Element, sheet: Sheet, diagnostics: ir.Diagnost
 
   let declared: Declared = {}
   let dark: Declared = {}
-  const tagged = sheet.rules.filter(({ selector }) => selector === element.tag)
+  const tagged = sheet.rules.filter(
+    ({ selector }) => selector === element.tag || selector === element.written,
+  )
   const classed = sheet.rules.filter(
     ({ selector }) => selector.startsWith('.') && always.has(selector.slice(1)),
   )

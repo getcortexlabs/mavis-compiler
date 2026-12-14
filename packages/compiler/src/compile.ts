@@ -35,7 +35,7 @@ import {
 const SENTRY_COCOA = 'https://github.com/getsentry/sentry-cocoa'
 const SENTRY_ANDROID = 'io.sentry:sentry-android:8.68.0'
 const SENTRY_JVM = 'io.sentry:sentry:8.68.0'
-import { vueFrontend } from '@rafaelaugusto/mavis-compiler-vue'
+import { startedComponent, vueFrontend } from '@rafaelaugusto/mavis-compiler-vue'
 import { reactFrontend } from '@rafaelaugusto/mavis-compiler-react'
 import { dartFrontend } from '@rafaelaugusto/mavis-compiler-dart'
 import { compose } from '@rafaelaugusto/mavis-compiler-compose'
@@ -101,6 +101,16 @@ function emitted(
   }: CompileOptions,
   lowered: (module: Module) => void,
 ): CompileResult {
+  const [start] = files
+  if (!frontend && files.length === 1 && start && extname(start) === '.ts') {
+    const started = startedComponent(resolve(root, start))
+    if ('message' in started) {
+      const position = { line: 1, column: 1 }
+      const span = { file: relative(root, resolve(root, start)), start: position, end: position }
+      return { files: [], diagnostics: [{ code: 'unsupported-source', ...started, span }] }
+    }
+    files = [started.component]
+  }
   const [first = ''] = files
   if (!frontend && files.length) {
     const extension = extname(first)

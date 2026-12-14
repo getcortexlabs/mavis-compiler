@@ -132,7 +132,7 @@ export function resolveView(
   if (!definition) {
     placing.diagnostics.push({
       code: 'unknown-element',
-      message: `<${node.tag}> is not supported yet`,
+      message: `<${node.written ?? node.tag}> is not supported yet`,
       span: node.span,
     })
     return undefined

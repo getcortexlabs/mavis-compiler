@@ -1,4 +1,12 @@
 import { componentFrontend } from '@rafaelaugusto/mavis-compiler-frontend'
+import { readFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
+import { AuthoredFile } from '@rafaelaugusto/mavis-compiler-typescript'
+import { fromNativeScript, readSheet, type Sheet } from '@rafaelaugusto/mavis-compiler-ui'
+import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import { globalSheet, isNativeScript } from './vue/nativescript.js'
+
+export { startedComponent } from './vue/nativescript.js'
 import { lowerSource, virtualPath } from './vue/component.js'
 import { readSource } from './vue/source.js'
 import { UNREADABLE } from './vue/virtual.js'
@@ -10,6 +18,17 @@ export const vueFrontend = componentFrontend({
   read(file, path, diagnostics, _paths, theme) {
     const source = readSource(file, path, diagnostics, theme)
     if (!source) return undefined
+    const nativeScript = isNativeScript(path)
+    const global = nativeScript ? globalSheet(path) : undefined
+    const sheet = global
+      ? withGlobal(
+          source.sheet,
+          global,
+          join(dirname(file.path), relative(dirname(path), global)),
+          diagnostics,
+          theme,
+        )
+      : source.sheet
     return {
       text: source.module.text,
       imports: [
@@ -22,15 +41,30 @@ export const vueFrontend = componentFrontend({
             }))
           : []),
       ],
-      sheet: source.sheet,
+      sheet,
       ...(source.router && 'routes' in source.router.read && { routes: source.router.read.routes }),
       draft(name, project, models, imported, diagnostics) {
         const lowered = lowerSource(source, project, models, imported, diagnostics)
         if (!lowered) return undefined
-        const { root, slots, ...script } = lowered
+        const { root: written, slots, ...script } = lowered
         const span = file.span(0, file.text.length)
+        const [root, ...more] = nativeScript ? fromNativeScript(written, diagnostics) : [written]
+        if (!root || more.length > 0) return undefined
         return { declared: { name, ...script, ...(slots.length && { slots }), span }, root }
       },
     }
   },
 })
+
+/** The rules of the app.css of a NativeScript app ahead of those of the component, which win. */
+function withGlobal(
+  own: Sheet,
+  path: string,
+  shown: string,
+  diagnostics: ir.Diagnostic[],
+  theme?: ir.ThemeVariables,
+): Sheet {
+  const file = new AuthoredFile(shown, readFileSync(path, 'utf8'))
+  const global = readSheet([{ text: file.text, offset: 0 }], file, diagnostics, theme)
+  return { ...own, rules: [...global.rules, ...own.rules] }
+}

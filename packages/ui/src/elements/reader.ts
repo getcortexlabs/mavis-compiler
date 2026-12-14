@@ -427,7 +427,8 @@ export class ElementReader {
   }
 
   finish(): void {
-    const { tag, attributes, events, model, children } = this.element
+    const { attributes, events, model, children } = this.element
+    const tag = this.element.written ?? this.element.tag
     const { diagnostics } = this.reading
     if (model && this.unread.has(model)) {
       diagnostics.push({
@@ -439,7 +440,7 @@ export class ElementReader {
     for (const attribute of attributes.filter((attribute) => this.unread.has(attribute))) {
       diagnostics.push({
         code: 'unknown-attribute',
-        message: `${attribute.name} is not supported on ${tag} yet`,
+        message: `${attribute.written ?? attribute.name} is not supported on ${tag} yet`,
         span: attribute.span,
       })
     }
