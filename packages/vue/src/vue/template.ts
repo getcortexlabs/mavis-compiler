@@ -807,7 +807,7 @@ export function lowerTemplate(
           }
         } else if (prop.kind === 'model') {
           model = { place: undefined, span }
-          if (prop.name !== 'modelValue') {
+          if (prop.name !== 'modelValue' && !(node.tag === 'TabView' && name === 'selectedIndex')) {
             throw new Refusal({
               code: 'unsupported-directive',
               message: `v-model:${prop.name} is for a component, and ${node.tag} takes v-model`,

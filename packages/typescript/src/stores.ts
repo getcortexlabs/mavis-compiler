@@ -7,6 +7,7 @@ import { recover } from './refusal.js'
 import { storedInitial } from './storage.js'
 import { declaredSymbol, scriptDeclaration } from './symbols.js'
 import { refuse, type Context } from './lower/context.js'
+import { settingsMethod } from './lower/settings.js'
 import { lowerExpression } from './lower/expression.js'
 
 /** The store of the path of the Frame of a NativeScript app, and the model of each of its screens. */
@@ -663,6 +664,9 @@ export class Stores {
         refusal: getterRefusal,
       })
     }
+    // Only substitute these while building the initial values. A later read of a saved
+    // value must not turn a module-level snapshot into a live settings lookup.
+    const seeds = new Map<ts.Symbol, ir.Expression>()
     for (const statement of body) {
       if (pinia && statement === body.at(-1) && ts.isReturnStatement(statement)) continue
       const isAside =
@@ -680,6 +684,24 @@ export class Stores {
       }
       for (const declaration of statement.declarationList.declarations) {
         const call = declaration.initializer
+        if (
+          !pinia &&
+          call &&
+          ts.isIdentifier(declaration.name) &&
+          seedConstant(call, this.checker)
+        ) {
+          const symbol = this.checker.getSymbolAtLocation(declaration.name)
+          const value = recover(context.diagnostics, () =>
+            lowerExpression(call, {
+              ...context,
+              stores: undefined,
+              settings: this,
+              aliases: seeds,
+            }),
+          )
+          if (symbol && value) seeds.set(symbol, value)
+          continue
+        }
         const made = call && ts.isCallExpression(call) ? this.maker(call.expression) : undefined
         if (!made || !call || !ts.isCallExpression(call) || !ts.isIdentifier(declaration.name)) {
           fail(declaration, refusal)
@@ -719,7 +741,7 @@ export class Stores {
         if (!written) throw refuse(context, whole, 'unsupported-store', refusal)
         if (kept.kind === 'state') {
           const { value: given, storageKey, secure } = storedInitial(written, context)
-          const initially = { ...context, stores: undefined, settings: this }
+          const initially = { ...context, stores: undefined, settings: this, aliases: seeds }
           const initial = conform(
             lowerExpression(given, initially, kept.type),
             kept.type,
@@ -749,6 +771,24 @@ export class Stores {
     this.diagnostics.push(...context.diagnostics)
     if (context.diagnostics.length === 0) this.files.set(source, store)
   }
+}
+
+function seedConstant(node: ts.Expression, checker: ts.TypeChecker): boolean {
+  const literal = (value: ts.Expression) =>
+    ts.isStringLiteralLike(value) ||
+    ts.isNumericLiteral(value) ||
+    value.kind === ts.SyntaxKind.TrueKeyword ||
+    value.kind === ts.SyntaxKind.FalseKeyword
+  if (literal(node)) return true
+  if (ts.isArrayLiteralExpression(node))
+    return node.elements.length > 0 && node.elements.every(literal)
+  if (!ts.isCallExpression(node)) return false
+  const method = settingsMethod(node, checker)
+  return (
+    !!method &&
+    /^get(String|Number|Boolean)$/.test(method) &&
+    (!node.arguments[1] || literal(node.arguments[1]))
+  )
 }
 
 /** The value of `[] as Item[]` or `null as User | null`, which the state of an options store types. */

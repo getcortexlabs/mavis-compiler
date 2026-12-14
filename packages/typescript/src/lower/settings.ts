@@ -2,6 +2,7 @@ import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
 import { refuse, type Context } from './context.js'
 import { lowerExpression } from './expression.js'
+import { scriptDeclaration } from '../symbols.js'
 import { declarationOf } from './frame.js'
 import { conform, describeType } from './type.js'
 
@@ -47,6 +48,22 @@ export function settingsMethod(
     : undefined
 }
 
+// Resolve the actual declaration, never a string literal type asserted on a dynamic key.
+function settingKey(node: ts.Expression, checker: ts.TypeChecker): string | undefined {
+  if (ts.isStringLiteralLike(node)) return node.text
+  if (!ts.isIdentifier(node)) return
+  const declaration = scriptDeclaration(node, checker)
+  if (
+    !declaration ||
+    !ts.isVariableDeclaration(declaration) ||
+    !ts.isVariableDeclarationList(declaration.parent) ||
+    !(declaration.parent.flags & ts.NodeFlags.Const)
+  )
+    return
+  const value = declaration.initializer
+  return value && ts.isStringLiteralLike(value) ? value.text : undefined
+}
+
 /** The type of what is kept under each key, as the gets and sets of the whole app give it. */
 const kinds = new WeakMap<ts.Program, Map<string, ir.Type | null>>()
 
@@ -58,11 +75,11 @@ function keptTypes(context: Context): Map<string, ir.Type | null> {
     if (ts.isCallExpression(node)) {
       const method = settingsMethod(node, context.checker)
       const kind = method && /^(?:get|set)(String|Number|Boolean)$/.exec(method)?.[1]
-      const [key] = node.arguments
-      if (kind && key && ts.isStringLiteralLike(key)) {
+      const key = kind && node.arguments[0] && settingKey(node.arguments[0], context.checker)
+      if (kind && key !== undefined) {
         const type = KINDS[kind]!
-        const before = found.get(key.text)
-        found.set(key.text, before === undefined || before?.kind === type.kind ? type : null)
+        const before = found.get(key)
+        found.set(key, before === undefined || before?.kind === type.kind ? type : null)
       }
     }
     ts.forEachChild(node, visit)
@@ -75,29 +92,30 @@ function keptTypes(context: Context): Map<string, ir.Type | null> {
   return found
 }
 
-/** The state that keeps what a key holds, when the key is written in place. */
+/** The state shared by all reads and writes of the same static key. */
 function kept(node: ts.CallExpression, method: string, context: Context): ir.StateReference {
   const [key] = node.arguments
-  if (!key || !ts.isStringLiteralLike(key))
-    throw refuse(context, key ?? node, CODE, `${method} takes a key written in place, for now`)
-  const type = keptTypes(context).get(key.text)
-  if (type === null)
+  const name = key && settingKey(key, context.checker)
+  if (!key || name === undefined)
     throw refuse(
       context,
-      key,
+      key ?? node,
       CODE,
-      `${key.text} is kept as one type, the same in every get and set`,
+      `${method} takes a string literal or a const initialized with one`,
     )
+  const type = keptTypes(context).get(name)
+  if (type === null)
+    throw refuse(context, key, CODE, `${name} is kept as one type, the same in every get and set`)
   if (type === undefined)
     throw refuse(
       context,
       key,
       CODE,
-      `Nothing gets or sets ${key.text} with a type, as setString or getNumber do`,
+      `Nothing gets or sets ${name} with a type, as setString or getNumber do`,
     )
   const stores = context.stores ?? context.settings
   if (!stores) throw refuse(context, node, CODE, 'ApplicationSettings is not supported here')
-  return stores.setting(key.text, type, context.span(node))
+  return stores.setting(name, type, context.span(node))
 }
 
 /** Some other module of `@nativescript/core`, as `Dialogs` or `Utils`, which is not supported. */

@@ -7,6 +7,9 @@ const PROPERTY_NAMES = {
   backgroundColor: 'background-color',
   color: 'color',
   tintColor: 'tint-color',
+  tabTextColor: 'tab-text-color',
+  selectedTabTextColor: 'selected-tab-text-color',
+  tabBackgroundColor: 'tab-background-color',
 } as const
 
 export interface Cascaded {
@@ -211,6 +214,27 @@ function shaded(
     if (!shade || JSON.stringify(shade) === JSON.stringify(color)) continue
     if (!color) {
       missing(key)
+      continue
+    }
+    if ('stops' in shade || 'stops' in color) {
+      if (
+        'stops' in color &&
+        'stops' in shade &&
+        color.direction === shade.direction &&
+        color.stops.length === shade.stops.length &&
+        color.stops.every((stop, i) => stop.location === shade.stops[i]!.location)
+      ) {
+        result = {
+          ...result,
+          [key]: {
+            ...color,
+            stops: color.stops.map((stop, i) => ({
+              ...stop,
+              color: { ...stop.color, dark: shade.stops[i]!.color },
+            })),
+          },
+        }
+      } else missing(key)
       continue
     }
     const { red, green, blue, alpha } = shade

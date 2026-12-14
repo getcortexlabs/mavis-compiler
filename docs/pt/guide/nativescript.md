@@ -60,7 +60,8 @@ O `app.ts` é compilado como o NativeScript o inicia: a partir do componente pas
 | `Page`, `actionBarHidden`                                            | Uma `Screen`, e `toolbarHidden`                                                                                                                                              |
 | `ActionBar`, `ActionItem`                                            | A barra da tela com título e as ações dela; `ios.position` põe uma ação no início ou no fim, e `ios.systemIcon` ou `android.systemIcon` dá a ela uma ação padrão, como `add` |
 | `StackLayout`, `orientation`                                         | Um `Stack` no eixo dele                                                                                                                                                      |
-| `GridLayout`, `rows`, `columns`, `row`, `col`                        | Um `Grid`: uma linha de colunas, uma coluna de linhas, ou os filhos uns sobre os outros                                                                                      |
+| `GridLayout`, `rows`, `columns`, `row`, `col`                        | Uma [grade](/pt/guide/layout-and-style) com colunas fixas ou proporcionais e linhas automáticas, fixas ou proporcionais                                                      |
+| `TabView`, `TabViewItem`                                             | Abas com seleção numérica a partir de zero                                                                                                                                   |
 | `ScrollView`, `ContentView`                                          | Um `Scroll` e um `Box`                                                                                                                                                       |
 | `ListView`, `:items`, `@itemTap`                                     | Uma [`List`](/pt/guide/list-actions) com uma linha para cada item                                                                                                            |
 | `Label`, `FormattedString`, `Span`                                   | Um `Text`; os `Span`s de uma `FormattedString` são escritos um depois do outro                                                                                               |
@@ -73,6 +74,52 @@ O `app.ts` é compilado como o NativeScript o inicia: a partir do componente pas
 | `WebView`                                                            | Uma `WebView`                                                                                                                                                                |
 
 `isEnabled` desativa um elemento enquanto for falso. Os atributos de estilo, como `margin`, `padding`, `horizontalAlignment`, `fontSize`, `color` e `textWrap`, as regras do `app.css` e as classes do `<style>` do componente, incluindo regras para um elemento, como `Label { font-size: 15 }`, e para um elemento dentro de outro, como `.card Image`, são lidos como em [layout e estilo](/pt/guide/layout-and-style). Uma mensagem sobre um elemento usa o nome com que ele foi escrito, como `maxLines is not supported on Label yet`.
+
+## Abas {#tabs}
+
+Use `TabView` na raiz ou como conteúdo de uma `Page`. Cada `TabViewItem` tem um título e um único filho, como um layout, uma `Page` ou um `Frame`. O índice começa em zero. Use `selectedIndex="1"` para abrir na segunda aba. Com `v-model:selectedIndex`, tocar numa aba atualiza o número e atribuir um número muda a aba visível.
+
+```vue
+<script setup lang="ts">
+import { ref } from 'nativescript-vue'
+
+const tab = ref(0)
+</script>
+
+<template>
+  <TabView v-model:selectedIndex="tab">
+    <TabViewItem title="Explore">
+      <StackLayout>
+        <Button class="primary" text="Show saved" @tap="tab = 1" />
+      </StackLayout>
+    </TabViewItem>
+    <TabViewItem title="Saved">
+      <Label text="Saved places" />
+    </TabViewItem>
+  </TabView>
+</template>
+```
+
+```css [app.css]
+TabView {
+  tab-background-color: #fff;
+  tab-text-color: #717171;
+  selected-tab-text-color: #ff385c;
+  tab-text-font-size: 12;
+}
+.primary {
+  background: linear-gradient(to right, #e61e4d, #d70466);
+  color: white;
+}
+```
+
+`RouterTabs` do vue-router-ns usa rotas e histórico por aba e continua sem suporte.
+
+## Fontes e imagens do app {#app-assets}
+
+Coloque os arquivos `.ttf` ou `.otf` na pasta `fonts` dentro de `appPath`. Para `appPath: 'src'`, uma fonte em `src/fonts/TravelIcons-Regular.otf` pode ser usada com `font-family: 'Travel Icons', 'TravelIcons-Regular'`. A busca segue a ordem da lista e aceita o nome da família, o nome completo, o nome PostScript ou o nome do arquivo. Entre as variantes da mesma família, o compilador escolhe o peso mais próximo do `font-weight` estático. Ele inclui cada arquivo usado uma vez e indica um erro se nenhum nome corresponder.
+
+Em `<Image src="~/assets/cover.jpg" alt="Capa" />`, o `~/` aponta para a mesma pasta do app, mesmo quando o componente está em uma subpasta. O `id` de um `Label` vira um identificador de acessibilidade no SwiftUI e uma `testTag` no Compose. O texto falado continua independente.
 
 ## Listas {#lists}
 
@@ -131,8 +178,17 @@ function save() {
 }
 ```
 
-`getString`, `getNumber` e `getBoolean`, com ou sem valor padrão, `setString`, `setNumber` e `setBoolean`, `hasKey` e `remove` são lidos, assim como as funções importadas de `@nativescript/core/application-settings`. Uma chave é escrita no lugar e tem um só tipo no app inteiro. Uma view que lê uma chave é desenhada de novo quando ela muda.
+`getString`, `getNumber` e `getBoolean`, com ou sem valor padrão, `setString`, `setNumber` e `setBoolean`, `hasKey` e `remove` são lidos, assim como as funções importadas de `@nativescript/core/application-settings`. Use como chave uma string literal ou uma `const` inicializada com ela. Mantenha o mesmo tipo em todas as leituras e gravações dessa chave. Uma view que lê uma chave é desenhada de novo quando ela muda.
+
+Um store pode conferir se o valor salvo está na lista de opções antes de inicializar um ref. As constantes deste exemplo entram no cálculo do valor inicial. Para salvar uma mudança, chame `ApplicationSettings.setString` na ação que altera o ref.
+
+```ts
+const key = 'recent.tab'
+const tabs = ['home', 'saved', 'settings']
+const restored = ApplicationSettings.getString(key, 'home')
+export const current = ref(tabs.includes(restored) ? restored : 'home')
+```
 
 ## O que ainda não tem suporte {#what-is-not-supported-yet}
 
-O vue-router-ns, o `$showModal`, as opções do `$navigateTo` além de `props`, como `transition`, `clearHistory` e `frame`, os outros módulos do `@nativescript/core`, como `Dialogs`, `Utils`, `Http` e `Screen`, o `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `TabView`, `SegmentedBar`, `ListPicker`, `SearchBar`, o `DatePicker` e o `TimePicker` do NativeScript, um `Progress` com valor, um `Span` com estilo próprio, `visibility`, `font-family`, regras com `>`, `+` ou `~`, chamadas às APIs do iOS e do Android e plugins são recusados. Um alerta é mostrado com um [`<Alert>`](/pt/guide/native-components) na `Page`. Uma view ou função que precisa das APIs de uma plataforma pode ser escrita em [Swift e Kotlin](/pt/guide/native-code).
+O vue-router-ns, o `$showModal`, as opções do `$navigateTo` além de `props`, como `transition`, `clearHistory` e `frame`, os outros módulos do `@nativescript/core`, como `Dialogs`, `Utils`, `Http` e `Screen`, o `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, o `DatePicker` e o `TimePicker` do NativeScript, um `Progress` com valor, um `Span` com estilo próprio, `visibility`, regras com `>`, `+` ou `~`, chamadas às APIs do iOS e do Android e plugins são recusados. Um alerta é mostrado com um [`<Alert>`](/pt/guide/native-components) na `Page`. Uma view ou função que precisa das APIs de uma plataforma pode ser escrita em [Swift e Kotlin](/pt/guide/native-code).

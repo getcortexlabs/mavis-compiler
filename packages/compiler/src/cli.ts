@@ -10,7 +10,7 @@ import { deviceList, release, runner } from './run.js'
 import { schedule, watchSources } from './watch.js'
 import { build, RECORDS, type Written } from './write.js'
 
-const USAGE = `Usage: mavis-compiler build <file.vue | file.tsx | file.dart> ... --out <directory> [--target swiftui|compose] [--platform mobile|desktop]
+const USAGE = `Usage: mavis-compiler build <file.vue | file.tsx | file.dart | app.ts> ... --out <directory> [--target swiftui|compose] [--platform mobile|desktop]
                       [--app <Name>] [--id <identifier>] [--watch] [--run] [--device <name>] [--flow <flow.json>]...
                       [--release]
        mavis-compiler devices

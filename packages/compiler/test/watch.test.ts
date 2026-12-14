@@ -49,6 +49,8 @@ describe('isSource', () => {
     'src/App.css',
     'assets/cover.png',
     'assets/Photo.JPG',
+    'src/fonts/Text.ttf',
+    'src/fonts/Icon.OTF',
     'src\\App.vue',
     'iosApp/cover.png',
   ])('takes %s', (path) => {

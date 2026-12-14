@@ -37,6 +37,8 @@ export function gridLayout(element: ElementReader): ir.Stack | ir.Layers | undef
     const children = nodes.flatMap((child) => element.place(child, CELL) ?? [])
     return { kind: 'layers', style, children, span: element.span }
   }
+  if (columns.length > 1 && rows.length > 1 && !columns.some((t) => t.kind === 'auto'))
+    return matrix(element, columns, rows, nodes, style)
   const axis =
     columns.length > 1 && isOneRow
       ? 'horizontal'
@@ -46,7 +48,9 @@ export function gridLayout(element: ElementReader): ir.Stack | ir.Layers | undef
   if (!axis) {
     element.refuse(
       CODE,
-      `A ${element.tag} with rows and columns is not supported yet: it is one row of columns, one column of rows, or its children on top of one another`,
+      rows.length > 1 && columns.some((track) => track.kind === 'auto')
+        ? `A ${element.writtenTag} with multiple rows needs fixed or proportional columns instead of auto`
+        : 'Use a single axis or give the Grid at least two rows and two columns',
     )
     return undefined
   }
@@ -54,9 +58,7 @@ export function gridLayout(element: ElementReader): ir.Stack | ir.Layers | undef
   const along = axis === 'horizontal' ? columns : rows
   const { extent, at, track } = AXES[axis]
   const weights = along.flatMap((spec) => (spec.kind === 'star' ? [spec.weight] : []))
-  if (new Set(weights).size > 1) {
-    element.refuse(CODE, `The * ${track}s of a ${element.tag} share its ${extent} equally for now`)
-  }
+  const unequal = new Set(weights).size > 1
   if (weights.length > 0 && style[extent] === undefined) {
     element.refuse(
       CODE,
@@ -109,9 +111,117 @@ export function gridLayout(element: ElementReader): ir.Stack | ir.Layers | undef
       axis === 'horizontal'
         ? { width: offers[position]!, height: 'room' }
         : { width: 'room', height: offers[position]! }
+    const spec = along[position]!
+    // A NativeScript child can be smaller than the cell, including when a CSS rule
+    // sizes it. Keep that cell independent of its content.
+    if (spec.kind !== 'auto' && (unequal || element.writtenTag === 'GridLayout')) {
+      const size = spec.kind === 'star' ? 'fill' : spec.points
+      const content = element.place(child, CELL)
+      if (!content) return []
+      const across = axis === 'horizontal' ? 'height' : 'width'
+      const cell: ir.Layers = {
+        kind: 'layers',
+        style: { [extent]: size, [across]: 'fill' },
+        children: [content],
+        span: child.span,
+      }
+      return cell
+    }
     return element.place(child, room) ?? []
   })
-  return { kind: 'stack', axis, spacing: 0, style, children, span: element.span }
+  return { kind: 'stack', axis, spacing: 0, style, children, span: element.span, ...shares(along) }
+}
+
+function shares(tracks: Track[]): Pick<ir.Stack, 'weights'> {
+  const weights = tracks.map((track) => (track.kind === 'star' ? track.weight : 0))
+  return new Set(weights.filter(Boolean)).size > 1 ? { weights } : {}
+}
+
+/** Fixed and proportional columns have the same width in every row. Auto columns need a
+ * measurement across rows and are kept out of this lowering. */
+function matrix(
+  element: ElementReader,
+  columns: Track[],
+  rows: Track[],
+  nodes: Node[],
+  style: ir.Style,
+): ir.Stack | undefined {
+  if (
+    (style.width === undefined && columns.some((t) => t.kind === 'star')) ||
+    (style.height === undefined && rows.some((t) => t.kind === 'star'))
+  ) {
+    element.refuse(CODE, 'A Grid needs space to share along each axis that has a * track')
+    return
+  }
+  const cells = new Map<number, Node>()
+  for (const child of nodes) {
+    if (child.kind !== 'element' && child.kind !== 'instance') {
+      element.report({
+        code: CODE,
+        message: 'Give each cell one element or component',
+        span: child.span,
+      })
+      return
+    }
+    const position = (name: string) => {
+      const attr = child.attributes.find((a) => a.name === name)
+      if (!attr) return 0
+      return attr.value.kind === 'literal' && /^\d+$/.test(String(attr.value.value))
+        ? Number(attr.value.value)
+        : NaN
+    }
+    const row = position('row'),
+      col = position('col')
+    const id = row * columns.length + col
+    if (!(row < rows.length && col < columns.length) || cells.has(id)) {
+      element.report({
+        code: CODE,
+        message: cells.has(id)
+          ? `Two children in cell (${row}, ${col})`
+          : 'Give row and col valid zero-based positions in the Grid',
+        span: child.span,
+      })
+      return
+    }
+    cells.set(id, {
+      ...child,
+      attributes: child.attributes.filter((a) => a.name !== 'row' && a.name !== 'col'),
+    })
+  }
+  if (cells.size !== rows.length * columns.length) {
+    element.refuse(CODE, 'A Grid with rows and columns needs one child in each cell')
+    return
+  }
+  const children = rows.map((row, r): ir.Stack => ({
+    kind: 'stack',
+    axis: 'horizontal',
+    spacing: 0,
+    span: element.span,
+    ...shares(columns),
+    style: {
+      width: 'fill',
+      height: row.kind === 'auto' ? undefined : row.kind === 'fixed' ? row.points : 'fill',
+    },
+    children: columns.map((column, c): ir.Layers => {
+      const cell = cells.get(r * columns.length + c)!
+      const held = element.place(cell, CELL)
+      return {
+        kind: 'layers',
+        span: cell.span,
+        children: held ? [held] : [],
+        style: { width: column.kind === 'fixed' ? column.points : 'fill', height: 'fill' },
+      }
+    }),
+  }))
+  return {
+    kind: 'stack',
+    axis: 'vertical',
+    spacing: 0,
+    style,
+    children,
+    span: element.span,
+    ...shares(rows),
+  }
 }
 
 /** Flexible tracks, intrinsic tracks and fixed lengths, for example `1fr auto 100`. */
@@ -121,8 +231,15 @@ function tracks(element: ElementReader, name: 'columns' | 'rows'): Track[] {
     if (spec === '') return []
     if (spec === 'auto') return [{ kind: 'auto' }]
     const [, weight, star, rest] = /^(\d*)(fr|\*)?(.*)$/.exec(spec) ?? []
-    if (rest === '' && star) return [{ kind: 'star', weight: Number(weight || '1') }]
-    if (rest === '' && weight) return [{ kind: 'fixed', points: Number(weight) }]
+    if (
+      rest === '' &&
+      star &&
+      Number(weight || '1') > 0 &&
+      Number.isSafeInteger(Number(weight || '1'))
+    )
+      return [{ kind: 'star', weight: Number(weight || '1') }]
+    if (rest === '' && !star && weight && Number.isSafeInteger(Number(weight)))
+      return [{ kind: 'fixed', points: Number(weight) }]
     element.refuse(
       CODE,
       `${spec} is not a ${name.slice(0, -1)}: it is 1fr, auto or a number of points`,

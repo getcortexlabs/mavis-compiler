@@ -3,7 +3,7 @@ import { codec } from './storage.js'
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 
 export interface Context {
-  assets?: ir.ImageAssets
+  assets?: ir.BundledAssets
   component: ir.Component
   helpers: Set<Helper>
   diagnostics: ir.Diagnostic[]

@@ -100,7 +100,14 @@ export const swiftui: Backend = {
       native.add('MvLog')
     }
     if (sources.some((source) => /\bMvLog\b/.test(source.contents))) native.add('MvLog')
-    for (const control of ['MvTimePicker', 'MvWebView', 'MvVideo', 'MvMapView', 'MvFont'])
+    for (const control of [
+      'MvTimePicker',
+      'MvWebView',
+      'MvVideo',
+      'MvMapView',
+      'MvFont',
+      'MvIndexedTabs',
+    ])
       if (sources.some((source) => new RegExp(`\\b${control}\\(`).test(source.contents)))
         native.add(control)
     if (sources.some((source) => /\bmvDoubles\(/.test(source.contents))) native.add('MvSlider')
@@ -135,6 +142,8 @@ export const swiftui: Backend = {
             native.add('MvInteraction')
           if (node.kind === 'list' && (node.initialAnchor || node.followEnd || node.scrollTo))
             native.add('MvAnchoredList')
+          if (node.kind === 'stack' && node.weights) native.add('MvWeightedStack')
+          if ('style' in node && node.style.fontFamily) native.add('MvBundledFont')
           if (node.kind === 'picture') native.add('MvPicture')
           if (node.kind === 'datePicker' && !node.time) native.add('MvCivilDatePicker')
           if (node.kind === 'input' && node.multiline && !node.minLines && !node.maxLines)

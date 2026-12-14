@@ -60,7 +60,8 @@ npx @rafaelaugusto/mavis-compiler build src/app.ts --target swiftui --app Tasks 
 | `Page`, `actionBarHidden`                                            | A `Screen`, and `toolbarHidden`                                                                                                                                                  |
 | `ActionBar`, `ActionItem`                                            | Its toolbar with a title, and its actions; `ios.position` puts one at the start or at the end, and `ios.systemIcon` or `android.systemIcon` gives it a standard action, as `add` |
 | `StackLayout`, `orientation`                                         | A `Stack` along its axis                                                                                                                                                         |
-| `GridLayout`, `rows`, `columns`, `row`, `col`                        | A `Grid`: one row of columns, one column of rows, or its children on top of one another                                                                                          |
+| `GridLayout`, `rows`, `columns`, `row`, `col`                        | A [grid](/guide/layout-and-style) with fixed or proportional columns and automatic, fixed or proportional rows                                                                   |
+| `TabView`, `TabViewItem`                                             | Tabs with a zero-based numeric selection                                                                                                                                         |
 | `ScrollView`, `ContentView`                                          | A `Scroll` and a `Box`                                                                                                                                                           |
 | `ListView`, `:items`, `@itemTap`                                     | A [`List`](/guide/list-actions) with a row for each item                                                                                                                         |
 | `Label`, `FormattedString`, `Span`                                   | A `Text`; the `Span`s of a `FormattedString` are written one after the other                                                                                                     |
@@ -73,6 +74,52 @@ npx @rafaelaugusto/mavis-compiler build src/app.ts --target swiftui --app Tasks 
 | `WebView`                                                            | A `WebView`                                                                                                                                                                      |
 
 `isEnabled` disables an element while it is false. The attributes of style, as `margin`, `padding`, `horizontalAlignment`, `fontSize`, `color` and `textWrap`, the rules of `app.css` and the classes of the `<style>` of the component, including rules for an element, as `Label { font-size: 15 }`, and for an element inside another, as `.card Image`, are read as in [layout and style](/guide/layout-and-style). A message about an element names it as it was written, as `maxLines is not supported on Label yet`.
+
+## Tabs
+
+Put a `TabView` at the root or directly inside a `Page`. Give each `TabViewItem` a title and one child, such as a layout, a `Page` or a `Frame`. The first tab has index zero. Set `selectedIndex="1"` to open the second tab. With `v-model:selectedIndex`, tapping a tab updates the number and assigning a number selects the corresponding tab.
+
+```vue
+<script setup lang="ts">
+import { ref } from 'nativescript-vue'
+
+const tab = ref(0)
+</script>
+
+<template>
+  <TabView v-model:selectedIndex="tab">
+    <TabViewItem title="Explore">
+      <StackLayout>
+        <Button class="primary" text="Show saved" @tap="tab = 1" />
+      </StackLayout>
+    </TabViewItem>
+    <TabViewItem title="Saved">
+      <Label text="Saved places" />
+    </TabViewItem>
+  </TabView>
+</template>
+```
+
+```css [app.css]
+TabView {
+  tab-background-color: #fff;
+  tab-text-color: #717171;
+  selected-tab-text-color: #ff385c;
+  tab-text-font-size: 12;
+}
+.primary {
+  background: linear-gradient(to right, #e61e4d, #d70466);
+  color: white;
+}
+```
+
+The separate `RouterTabs` component from vue-router-ns requires routing and history for each tab and remains unsupported.
+
+## App fonts and images {#app-assets}
+
+Place `.ttf` or `.otf` files in the `fonts` directory under `appPath`. With `appPath: 'src'`, use `src/fonts/TravelIcons-Regular.otf` with `font-family: 'Travel Icons', 'TravelIcons-Regular'`. The compiler tries the names in order, matching the family, full name, PostScript name or filename. It picks the closest weight to the static `font-weight` within a family, bundles each used file once and reports an error if none of the names match.
+
+In `<Image src="~/assets/cover.jpg" alt="Cover" />`, `~/` refers to the same app directory even in nested components. A `Label` with an `id` gets a SwiftUI accessibility identifier and a Compose `testTag`. Its spoken label stays independent.
 
 ## Lists
 
@@ -131,8 +178,17 @@ function save() {
 }
 ```
 
-`getString`, `getNumber` and `getBoolean`, with or without a default, `setString`, `setNumber` and `setBoolean`, `hasKey` and `remove` are read, as the functions imported from `@nativescript/core/application-settings` are. A key is written in place and keeps one type in the whole app. A view that reads a key is drawn again when it is set.
+`getString`, `getNumber` and `getBoolean`, with or without a default, `setString`, `setNumber` and `setBoolean`, `hasKey` and `remove` are read, as the functions imported from `@nativescript/core/application-settings` are. Use a string literal or a `const` initialized with one for the key. Keep its type consistent across the app. A view that reads a key is drawn again when it is set.
+
+A store can check a saved value against a list of allowed choices before initializing a ref. The constants in this example are inputs to the initial value. To save a change, call `ApplicationSettings.setString` in the action that changes the ref.
+
+```ts
+const key = 'recent.tab'
+const tabs = ['home', 'saved', 'settings']
+const restored = ApplicationSettings.getString(key, 'home')
+export const current = ref(tabs.includes(restored) ? restored : 'home')
+```
 
 ## What is not supported yet
 
-vue-router-ns, `$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, as `Dialogs`, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `TabView`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, `font-family`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).
+vue-router-ns, `$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, as `Dialogs`, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).

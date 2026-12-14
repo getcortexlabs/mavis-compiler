@@ -1,3 +1,5 @@
+import { nativeScriptRoot } from '@rafaelaugusto/mavis-compiler-vue'
+import { bundledFonts } from './fonts.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -5,22 +7,35 @@ import {
   visitViews,
   type Module,
   type Picture,
+  type FontFamily,
   type OutputFile,
   type Diagnostic,
 } from '@rafaelaugusto/mavis-compiler-ir'
 
 /** Resolve assets from the declaring file, even when two child components use the same basename. */
-export function imageAssets(module: Module, root: string) {
-  const assets = new Map<Picture | { path: string }, OutputFile>()
+export function bundledAssets(module: Module, root: string, entry: string) {
+  const assets = new Map<Picture | { path: string } | FontFamily, OutputFile>()
   const files = new Map<string, OutputFile>()
   const diagnostics: Diagnostic[] = []
+  const app = entry.endsWith('.vue') ? nativeScriptRoot(entry) : undefined
+  const font = bundledFonts(app ?? dirname(entry))
   for (const component of module.components)
     visitViews([component.view], {
       view(node) {
+        if ('style' in node && node.style.fontFamily) {
+          const family = node.style.fontFamily
+          const asset = font(family, node.style.fontWeight ?? 400)
+          if ('message' in asset)
+            diagnostics.push({ code: 'invalid-font', span: node.span, message: asset.message })
+          else assets.set(family, asset)
+        }
         if (node.kind !== 'picture' || node.source.kind === 'uri') return
         const paths = node.source.kind === 'asset' ? [node.source] : node.source.choices
         for (const choice of paths) {
-          const file = resolve(root, dirname(node.span.file), choice.path)
+          const file =
+            app && choice.path.startsWith('~/')
+              ? resolve(app, choice.path.slice(2))
+              : resolve(root, dirname(node.span.file), choice.path)
           try {
             let asset = files.get(file)
             if (!asset) {

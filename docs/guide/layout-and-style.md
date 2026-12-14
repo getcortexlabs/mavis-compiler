@@ -1,6 +1,8 @@
 # Layout and style
 
-`Column` and `Row` lay out children in order, with zero spacing by default. Set `spacing="6"` to leave six logical units between adjacent children. `Stack axis="horizontal"` is the explicit-axis variant. `Box` overlays its children. `Grid` supports a single row of columns or a single column of rows, with `auto`, fixed lengths and equal flexible tracks (`1fr`). Use `col` or `row` to assign a child to a track.
+`Column` and `Row` lay out children in order, with zero spacing by default. Set `spacing="6"` to leave six logical units between adjacent children. `Stack axis="horizontal"` is the explicit-axis variant. `Box` overlays its children.
+
+`Grid` divides leftover space between flexible columns. In `columns="2* 1 3*"`, the middle column takes one point and the others take 2/5 and 3/5 of the remainder. A single row or column also accepts `auto`. For multiple rows and columns, use fixed or proportional columns with automatic (`auto`), fixed or proportional rows. Place one child in every cell using zero-based `row` and `col` values. Spanning cells and multi-row grids with `auto` columns remain unsupported.
 
 ```vue
 <template>
@@ -68,7 +70,9 @@ An element takes the rules for its element first, then those for its classes, th
 | `placeholder-color`                                         | A color, on `Input` and `TextArea`                        | The prompt's `.foregroundStyle()`                          | The hint's color                                |
 | `android-elevation`                                         | `0`: no view is given an elevation                        | Nothing                                                    | Nothing                                         |
 
-A side given a width and no color is black. A gradient or an image in `background`, more than one shadow, and a spread or `inset` in `box-shadow` are refused.
+Use `background: linear-gradient(to right, red, white 40%, blue)` for a gradient of two or more colors. Choose `to right`, `to left`, `to top` or `to bottom` (the default). Give stops percentages from 0% to 100% in order. Intermediate stops without positions divide the interval evenly. Use `scaleX="-1"` or `scaleY="-1"` to mirror a view horizontally or vertically while keeping its layout size.
+
+A side given a width and no color is black. Background images, radial gradients, multiple shadows, spread and `inset` shadows remain unsupported.
 
 ## Proportional maximum width
 

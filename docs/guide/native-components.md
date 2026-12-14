@@ -25,16 +25,16 @@ Use these elements in a Vue template, import them from `@rafaelaugusto/mavis-com
 
 ## Layout
 
-| Element    | Use it to                                                                                          | SwiftUI                                                | Compose                                           |
-| ---------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------- |
-| `Column`   | Arrange children vertically.                                                                       | `VStack`                                               | `Column`                                          |
-| `Row`      | Arrange children horizontally.                                                                     | `HStack`                                               | `Row`                                             |
-| `Stack`    | Choose a vertical or horizontal layout with `axis`.                                                | `VStack` or `HStack`                                   | `Column` or `Row`                                 |
-| `Box`      | Overlay children in the same space.                                                                | `ZStack`                                               | `Box`                                             |
-| `Grid`     | Lay out a single row of columns or a single column of rows. With no tracks, children overlap.      | `HStack`, `VStack` or `ZStack` according to the tracks | `Row`, `Column` or `Box` according to the tracks  |
-| `Scroll`   | Scroll one content element along an axis. Put multiple children inside a layout.                   | `ScrollView`                                           | `Box` with `verticalScroll` or `horizontalScroll` |
-| `List`     | Scroll keyed rows, preserve the reading position and jump to an anchor. Dart spells it `ListView`. | `List` or anchored `ScrollView` with `LazyVStack`      | `LazyColumn` with keyed items                     |
-| `ListItem` | The row of a `List` that is swiped to delete and held for a menu.                                  | `.swipeActions` and `.contextMenu`                     | `SwipeToDismissBox` and a `DropdownMenu`          |
+| Element    | Use it to                                                                                          | SwiftUI                                           | Compose                                           |
+| ---------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------- |
+| `Column`   | Arrange children vertically.                                                                       | `VStack`                                          | `Column`                                          |
+| `Row`      | Arrange children horizontally.                                                                     | `HStack`                                          | `Row`                                             |
+| `Stack`    | Choose a vertical or horizontal layout with `axis`.                                                | `VStack` or `HStack`                              | `Column` or `Row`                                 |
+| `Box`      | Overlay children in the same space.                                                                | `ZStack`                                          | `Box`                                             |
+| `Grid`     | Arrange cells in rows and columns. With no tracks, children overlap.                               | Stacks, proportional layout or `ZStack`           | `Row`, `Column` or `Box`                          |
+| `Scroll`   | Scroll one content element along an axis. Put multiple children inside a layout.                   | `ScrollView`                                      | `Box` with `verticalScroll` or `horizontalScroll` |
+| `List`     | Scroll keyed rows, preserve the reading position and jump to an anchor. Dart spells it `ListView`. | `List` or anchored `ScrollView` with `LazyVStack` | `LazyColumn` with keyed items                     |
+| `ListItem` | The row of a `List` that is swiped to delete and held for a menu.                                  | `.swipeActions` and `.contextMenu`                | `SwipeToDismissBox` and a `DropdownMenu`          |
 
 [List position and anchors](/guide/list-position) · [Swipe, hold, reorder and load more](/guide/list-actions) · [Pressable content and feedback](/guide/pressable) · [Layout sizes, alignment and grid tracks](/guide/layout-and-style)
 

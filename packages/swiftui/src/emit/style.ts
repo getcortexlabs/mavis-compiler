@@ -1,5 +1,6 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import { refuse, type Holder, type Site } from '../site.js'
+import { escaped } from '../swift.js'
 import { shownBy } from './branch.js'
 import { expression } from './expression.js'
 
@@ -41,6 +42,20 @@ export function isBoxed(node: ir.View): node is ir.Boxed {
   return 'style' in node
 }
 
+export function background(paint: ir.Background): string {
+  if (!('stops' in paint)) return color(paint)
+  const [start, end] = {
+    left: ['trailing', 'leading'],
+    right: ['leading', 'trailing'],
+    top: ['bottom', 'top'],
+    bottom: ['top', 'bottom'],
+  }[paint.direction]
+  const stops = paint.stops.map(
+    (stop) => `.init(color: ${color(stop.color)}, location: ${stop.location})`,
+  )
+  return `SwiftUI.LinearGradient(stops: [${stops.join(', ')}], startPoint: .${start}, endPoint: .${end})`
+}
+
 export function modifiers(node: ir.Boxed, site: Site): Modifiers {
   const { style } = node
   const inside = content(node)
@@ -50,6 +65,14 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
   const slots = AXES.filter((axis) => stands(node, axis, site.within) !== undefined)
   const changes = (field: ir.StyleField) => ir.changes(style, field).cases.length > 0
   const choose = chooser(style, site)
+  const mixed = [
+    style.background,
+    ...ir.changes(style, 'background').cases.map((c) => c.value),
+  ].some((value) => value && 'stops' in value)
+  const paint = (value?: ir.Background) => {
+    const written = value ? qualified(background(value)) : 'Color.clear'
+    return mixed ? `AnyShapeStyle(${written})` : written
+  }
   const inner = [
     ...fitted(node, site),
     ...text(node, site),
@@ -61,9 +84,9 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
     ...frame(filled.map(infinite), only(inside, filled)),
     ...least(style),
     ...(changes('background')
-      ? [`.background(${choose('background', (c) => (c ? qualified(color(c)) : 'Color.clear'))})`]
+      ? [`.background(${choose('background', paint)})`]
       : style.background
-        ? [`.background(${color(style.background)})`]
+        ? [`.background(${background(style.background)})`]
         : []),
     ...(style.glass ? [glass(style.glass)] : []),
     ...(changes('cornerRadius')
@@ -79,6 +102,9 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
         : String(style.cornerRadius ?? 0),
     ),
     ...shadowed(style, choose),
+    ...(style.scaleX !== undefined || style.scaleY !== undefined
+      ? [`.scaleEffect(x: ${style.scaleX ?? 1}, y: ${style.scaleY ?? 1})`]
+      : []),
   ]
   const outer = [
     ...animations(node, site),
@@ -111,6 +137,7 @@ function described(node: ir.Boxed, site: Site): string[] {
   const { label, hint, role, hidden, combined, live } = access
   const read = label ?? (node.kind === 'text' ? node.content : undefined)
   return [
+    ...(access.identifier ? [`.accessibilityIdentifier("${escaped(access.identifier)}")`] : []),
     ...(combined ? ['.accessibilityElement(children: .combine)'] : []),
     ...(label ? [`.accessibilityLabel(${said(label)})`] : []),
     ...(hint ? [`.accessibilityHint(${said(hint)})`] : []),
@@ -408,7 +435,17 @@ function text(node: ir.Boxed, site: Site): string[] {
   const lines: string[] = []
   const choose = chooser(node.style, site)
   const changes = (field: ir.StyleField) => ir.changes(node.style, field).cases.length > 0
-  if (changes('fontSize') || changes('fontWeight')) {
+  if (node.style.fontFamily) {
+    const file = site.assets?.get(node.style.fontFamily)
+    if (!file) refuse(site, 'invalid-font', 'Missing bundled font asset')
+    else {
+      const size = choose('fontSize', (points) => String(points ?? BODY))
+      const weight = choose('fontWeight', (w) => (w ? `Font.Weight.${WEIGHTS[w]}` : 'nil'))
+      lines.push(
+        `.font(MvBundledFont.font("${escaped(file.path)}", size: ${size}, weight: ${weight}))`,
+      )
+    }
+  } else if (changes('fontSize') || changes('fontWeight')) {
     const size = choose('fontSize', (points) => (points === undefined ? 'nil' : String(points)))
     const weighs = choose('fontWeight', (weight) =>
       weight === undefined ? 'nil' : `Font.Weight.${WEIGHTS[weight]}`,

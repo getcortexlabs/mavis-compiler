@@ -68,6 +68,8 @@ const FIELD = {
 
 const ELEMENTS: Readonly<Record<string, Translation>> = {
   Frame: { tag: 'Navigation' },
+  TabView: { tag: 'Tabs' },
+  TabViewItem: { tag: 'Tab' },
   Page: { tag: 'Screen', attributes: { actionBarHidden: 'toolbarHidden' } },
   ActionBar: { tag: 'Toolbar' },
   ActionItem: {
@@ -176,6 +178,26 @@ function element(
     return name ? { ...event, name } : event
   })
   let children = all(node.children)
+  // A NativeScript item may hold a bare layout. Give it the same screen boundary as a Page.
+  if (node.tag === 'TabViewItem' && children.length === 1) {
+    const child = children[0]!
+    if (
+      child.kind !== 'instance' &&
+      !(child.kind === 'element' && ['Navigation', 'Screen'].includes(child.tag))
+    ) {
+      children = [
+        {
+          kind: 'element',
+          tag: 'Screen',
+          attributes: [],
+          events: [],
+          model: undefined,
+          children,
+          span: child.span,
+        },
+      ]
+    }
+  }
   if (node.tag === 'Label' && children.length > 0) {
     const text = formatted(children, diagnostics)
     if (!text) return []

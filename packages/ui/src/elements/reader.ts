@@ -38,7 +38,10 @@ const BOX = [
   'backgroundColor',
   'borderRadius',
   'opacity',
+  'scaleX',
+  'scaleY',
   'color',
+  'fontFamily',
   'fontSize',
   'fontWeight',
   'textSizeAdjust',
@@ -143,6 +146,10 @@ export class ElementReader {
     return this.element.tag
   }
 
+  get writtenTag(): string {
+    return this.element.written ?? this.element.tag
+  }
+
   get isRoot(): boolean {
     return this.reading.isRoot
   }
@@ -196,7 +203,12 @@ export class ElementReader {
     const hidden = this.condition('accessibilityHidden')
     if (!view || !('style' in view)) return undefined
     const holds = view.kind === 'stack' || view.kind === 'layers'
-    const combined = holds ? this.boolean('accessible') : undefined
+    const identifier = this.element.written ? this.written('id') : undefined
+    const accessible =
+      holds || (this.element.written && view.kind === 'text')
+        ? this.boolean('accessible')
+        : undefined
+    const combined = holds && accessible
     const live = view.kind === 'text' ? this.boolean('accessibilityLiveRegion') : undefined
     const alt = view.kind === 'picture' ? view.alt : undefined
     const blank =
@@ -220,10 +232,11 @@ export class ElementReader {
       )
     }
     const access: ir.Access = {
+      ...(identifier && { identifier }),
       ...(label && view.kind !== 'picture' && { label }),
       ...(hint && { hint }),
       ...(role && { role }),
-      ...(decorative ? { hidden: TRUE } : hidden && { hidden }),
+      ...(decorative || (!holds && accessible === false) ? { hidden: TRUE } : hidden && { hidden }),
       ...((combined || (holds && (label || hint || role))) && { combined: true }),
       ...(live && { live: true }),
     }
@@ -361,7 +374,10 @@ export class ElementReader {
       background: declared.backgroundColor,
       cornerRadius: declared.borderRadius || undefined,
       opacity: declared.opacity,
+      scaleX: declared.scaleX,
+      scaleY: declared.scaleY,
       color: declared.color,
+      fontFamily: declared.fontFamily && { ...declared.fontFamily },
       fontSize: declared.fontSize,
       fontWeight: declared.fontWeight,
       fixedText: declared.textSizeAdjust === 'none' || undefined,
@@ -452,8 +468,33 @@ export class ElementReader {
     return this.declared.placeholderColor
   }
 
+  /** A Page gives its text defaults to its content, whose own declarations win. */
+  inheritText(style: ir.Style): void {
+    for (const key of ['color', 'fontSize', 'fontWeight', 'fontFamily'] as const) {
+      this.untaken.delete(key)
+      if (style[key] === undefined && this.declared[key] !== undefined)
+        Object.assign(style, {
+          [key]: key === 'fontFamily' ? { ...this.declared[key] } : this.declared[key],
+        })
+    }
+  }
+
+  tabBar(): ir.TabBar {
+    const bar: ir.TabBar = {}
+    for (const key of [
+      'tabBackgroundColor',
+      'tabTextColor',
+      'selectedTabTextColor',
+      'tabTextFontSize',
+    ] as const) {
+      this.untaken.delete(key)
+      if (this.declared[key] !== undefined) Object.assign(bar, { [key]: this.declared[key] })
+    }
+    return bar
+  }
+
   /** The one style of an element that has no box of its own: what is drawn behind it. */
-  background(): ir.Color | undefined {
+  background(): ir.Background | undefined {
     this.untaken.delete('backgroundColor')
     return this.declared.backgroundColor
   }

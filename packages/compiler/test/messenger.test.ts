@@ -9,7 +9,7 @@ import { reactFrontend } from '@rafaelaugusto/mavis-compiler-react'
 import { vueFrontend } from '@rafaelaugusto/mavis-compiler-vue'
 import { hasDart } from '../../../test/support/dart.js'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
-import { imageAssets } from '../src/assets.js'
+import { bundledAssets } from '../src/assets.js'
 import { compile, describeApp, targets } from '../src/compile.js'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -29,7 +29,7 @@ for (const [frontend, entry] of [
         files: [join(example, entry)],
       })
       expect(diagnostics).toEqual([])
-      const images = imageAssets(module, example)
+      const images = bundledAssets(module, example, join(example, entry))
       expect(images.diagnostics).toEqual([])
       const dir = mkdtempSync(join(tmpdir(), 'mavis-messenger-'))
       try {

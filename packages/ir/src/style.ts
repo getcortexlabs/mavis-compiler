@@ -19,11 +19,13 @@ export interface Style {
   padding?: Edges
   /** Around it, taken out of the room it is given. */
   margin?: Edges
-  background?: Color
+  background?: Background
   /** Rounds its corners and cuts what it holds at them. */
   cornerRadius?: number
   /** From 0, which is not seen, to 1. */
   opacity?: number
+  scaleX?: number
+  scaleY?: number
   /** Lines along its edges, inside them, each side with its own. */
   border?: Border
   /** What it casts on what is behind it. */
@@ -37,6 +39,7 @@ export interface Style {
   glassSpacing?: number
   /** The color and the font of its text, and of the text inside it that is given no other. */
   color?: Color
+  fontFamily?: FontFamily
   fontSize?: number
   fontWeight?: FontWeight
   /** Room between the letters of its text, and of the text inside it, in ems of their size. */
@@ -132,6 +135,18 @@ export interface Edges {
   trailing: number
   bottom: number
   leading: number
+}
+
+export interface FontFamily {
+  /** Family, PostScript or file names, in order of preference. */
+  families: string[]
+}
+
+export type Background = Color | LinearGradient
+
+export interface LinearGradient {
+  direction: 'top' | 'right' | 'bottom' | 'left'
+  stops: { color: Color; location: number }[]
 }
 
 /** In sRGB. The channels go from 0 to 255 and `alpha` from 0, which is clear, to 1. */

@@ -1,6 +1,5 @@
-11:5 unsupported-grid: A Grid with rows and columns is not supported yet: it is one row of columns, one column of rows, or its children on top of one another
+11:5 unsupported-grid: A Grid with multiple rows needs fixed or proportional columns instead of auto
 14:5 unsupported-grid: 3x is not a column: it is 1fr, auto or a number of points
-14:5 unsupported-grid: The * columns of a Grid share its width equally for now
 18:5 unsupported-grid: A * column shares the width of its Grid, and this one is only as large as what it holds: let it stretch or give it a width
 23:7 unsupported-style: Text takes the whole of its column for now: width and horizontalAlignment are not supported in a column that is * or a number of points
 24:7 unsupported-grid: Two children in column 0: one on top of another is not supported yet

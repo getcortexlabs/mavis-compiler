@@ -6,7 +6,7 @@ import { fromNativeScript, readSheet, type Sheet } from '@rafaelaugusto/mavis-co
 import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import { globalSheet, isNativeScript } from './vue/nativescript.js'
 
-export { startedComponent } from './vue/nativescript.js'
+export { startedComponent, nativeScriptRoot } from './vue/nativescript.js'
 import { lowerSource, virtualPath } from './vue/component.js'
 import { readSource } from './vue/source.js'
 import { UNREADABLE } from './vue/virtual.js'

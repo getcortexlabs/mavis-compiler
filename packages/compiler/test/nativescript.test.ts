@@ -270,7 +270,211 @@ function forget() {
 `,
 }
 
+// A small sfnt directory for testing name lookup and packaging without vendoring a font.
+function fontDirectory(name: string, weight: number): Buffer {
+  const text = Buffer.from(name, 'utf16le').swap16()
+  const bytes = Buffer.alloc(100 + text.length)
+  bytes.write('OTTO')
+  bytes.writeUInt16BE(4, 4)
+  for (const [i, tag] of ['cmap', 'head', 'OS/2', 'name'].entries()) {
+    const at = 12 + 16 * i
+    bytes.write(tag, at)
+    bytes.writeUInt32BE(i === 3 ? 82 : 76, at + 8)
+    bytes.writeUInt32BE(i === 3 ? 18 + text.length : 6, at + 12)
+  }
+  bytes.writeUInt16BE(weight, 80)
+  bytes.writeUInt16BE(1, 84)
+  bytes.writeUInt16BE(18, 86)
+  bytes.writeUInt16BE(3, 88)
+  bytes.writeUInt16BE(1, 94)
+  bytes.writeUInt16BE(text.length, 96)
+  text.copy(bytes, 100)
+  return bytes
+}
+
+const savedSelection = {
+  'src/tabs.ts': `import { ref } from 'nativescript-vue'
+import { ApplicationSettings } from '@nativescript/core'
+
+const key = 'recent.tab'
+const tabs = ['home', 'saved', 'settings']
+const restored = ApplicationSettings.getString(key, 'home')
+export const current = ref(tabs.includes(restored) ? restored : 'home')
+
+export function select() {
+  current.value = 'saved'
+  ApplicationSettings.setString(key, current.value)
+}
+`,
+  'src/App.vue': `<script setup lang="ts">
+import { current, select } from './tabs'
+</script>
+<template><Page><Button :text="current" @tap="select" /></Page></template>`,
+}
+
+const tabbed = {
+  'nativescript.config.ts': "export default { appPath: 'src' }",
+  'src/app.css': `Page { color: #222; font-size: 15; }
+TabView {
+  tab-background-color: white;
+  tab-text-color: #717171;
+  selected-tab-text-color: #ff385c;
+  tab-text-font-size: 10;
+}
+.primary { background: linear-gradient(to right, #e61e4d, rgba(255, 40, 0, 0.5) 30%, #d70466); }`,
+  'src/App.vue': `<script setup lang="ts">
+import { ref } from 'nativescript-vue'
+const selected = ref(1)
+function next() { selected.value = 0 }
+</script>
+<template>
+  <TabView v-model:selectedIndex="selected">
+    <TabViewItem title="List">
+      <Page>
+        <StackLayout>
+          <GridLayout columns="2*, 1, 3*" rows="auto, auto">
+            <Label id="heading" accessible="true" text="Title" />
+            <StackLayout col="1" backgroundColor="#ddd" />
+            <Label col="2" text="Price" />
+            <Label row="1" text="A" />
+            <StackLayout row="1" col="1" />
+            <Label row="1" col="2" text="B" scaleX="-1" />
+          </GridLayout>
+        </StackLayout>
+      </Page>
+    </TabViewItem>
+    <TabViewItem title="Saved">
+      <Button class="primary" text="Open" @tap="next" />
+    </TabViewItem>
+  </TabView>
+</template>`,
+}
+
 describe('NativeScript-Vue', () => {
+  it('uses numeric tab selection, inherited page styles and proportional grids on both targets', () => {
+    const dir = project(tabbed)
+    const swift = build(dir, 'src/App.vue', 'swiftui')
+    expect(messages(swift)).toEqual([])
+    const app = file(swift, 'App.swift')
+    expect(app).toContain('selection: mvTabIndex($selected)')
+    expect(app).toContain('background: .white, size: 10')
+    expect(app).toContain('.modifier(MvFont(size: 15))')
+    expect(app).toContain('MvWeightedStack(axis: .horizontal, weights: [2, 0, 3])')
+    expect(app).toContain('.accessibilityIdentifier("heading")')
+    expect(app).toContain('.scaleEffect(x: -1, y: 1)')
+    expect(app).toContain('location: 0.3)')
+    expect(app).toContain('startPoint: .leading, endPoint: .trailing')
+    const kotlin = build(dir, 'src/App.vue', 'compose')
+    expect(messages(kotlin)).toEqual([])
+    const view = file(kotlin, 'App.kt')
+    expect(view).toContain('__mvState.selected = it.toLong()')
+    expect(view).toContain(
+      'selected = Color(0xFFFF385C), normal = Color(0xFF717171), background = Color(0xFFFFFFFF), size = 10.sp',
+    )
+    expect(view).toContain('Modifier.weight(3f)')
+    expect(view).toContain('.testTag("heading")')
+    expect(view).toContain('.scale(-1f, 1f)')
+    expect(view).toContain(
+      'Brush.horizontalGradient(0f to Color(0xFFE61E4D), 0.3f to Color(0x80FF2800)',
+    )
+  })
+
+  it('inherits Page text defaults across TabView and preserves fractional indices for fallback', () => {
+    const dir = project({
+      ...tabbed,
+      'src/App.vue': `<script setup lang="ts">
+import { ref } from 'nativescript-vue'
+const tab = ref(1.5)
+</script>
+<template><Page><TabView v-model:selectedIndex="tab">
+  <TabViewItem title="One"><Label text="First" /></TabViewItem>
+  <TabViewItem title="Two"><Label text="Second" fontSize="20" /></TabViewItem>
+</TabView></Page></template>`,
+    })
+    const swift = build(dir, 'src/App.vue', 'swiftui')
+    expect(messages(swift)).toEqual([])
+    expect(file(swift, 'App.swift')).toContain('MvFont(size: 15)')
+    expect(file(swift, 'App.swift')).toContain('MvFont(size: 20)')
+    const kotlin = build(dir, 'src/App.vue', 'compose')
+    expect(messages(kotlin)).toEqual([])
+    expect(file(kotlin, 'App.kt')).toContain('tab.toString().removeSuffix(".0")')
+  })
+
+  it('starts at a literal index and diagnoses invalid or ambiguous tab selections', () => {
+    const page = (attr: string) =>
+      build(
+        project({
+          ...tabbed,
+          'src/App.vue': tabbed['src/App.vue'].replace('v-model:selectedIndex="selected"', attr),
+        }),
+        'src/App.vue',
+        'swiftui',
+      )
+    expect(file(page('selectedIndex="1"'), 'App.swift')).toContain('initial: 1')
+    expect(messages(page('selectedIndex="2"'))).toContainEqual(
+      expect.stringContaining('zero-based index'),
+    )
+    expect(messages(page('v-model:selectedIndex="selected" selectedIndex="0"'))).toContainEqual(
+      expect.stringContaining('either selectedIndex'),
+    )
+  })
+
+  it('resolves ~/ images from appPath even for nested components', () => {
+    const dir = project({
+      'nativescript.config.ts': tabbed['nativescript.config.ts'],
+      'src/nested/App.vue':
+        '<template><Page><Image src="~/assets/cover.jpg" alt="Cover" /></Page></template>',
+      'src/assets/cover.jpg': '',
+    })
+    writeFileSync(join(dir, 'src/assets/cover.jpg'), Buffer.from([255, 216, 255, 217]))
+    const result = build(dir, 'src/nested/App.vue', 'swiftui')
+    expect(messages(result)).toEqual([])
+    expect(result.files.some((f) => f.path.endsWith('.jpg'))).toBe(true)
+  })
+
+  it('matches family lists against font metadata, selects by weight and packages each used face once', () => {
+    const dir = project({
+      'nativescript.config.ts': tabbed['nativescript.config.ts'],
+      'src/app.css': `.title { font-family: 'Missing', 'Example Text' }`,
+      'src/fonts/Unused.otf': '',
+      'src/App.vue': `<template><StackLayout>
+        <Label class="title" text="One" />
+        <Label class="title" text="Two" fontWeight="bold" />
+        <Label fontFamily="Regular" text="Three" />
+      </StackLayout></template>`,
+    })
+    const regular = fontDirectory('Example Text', 400)
+    const bold = fontDirectory('Example Text', 700)
+    writeFileSync(join(dir, 'src/fonts/Regular.otf'), regular)
+    writeFileSync(join(dir, 'src/fonts/Bold.otf'), bold)
+    writeFileSync(join(dir, 'src/fonts/Unused.otf'), fontDirectory('Other', 400))
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, 'src/App.vue', target)
+      expect(messages(result)).toEqual([])
+      const assets = result.files.filter((f) => f.path.endsWith('.otf'))
+      expect(assets).toHaveLength(2)
+      const app = file(result, target === 'swiftui' ? 'App.swift' : 'App.kt')
+      for (const [bytes, times] of [
+        [regular, 2],
+        [bold, 1],
+      ] as const) {
+        const asset = assets.find((f) => f.contents === bytes.toString('base64'))
+        expect(asset?.encoding).toBe('base64')
+        expect(app.split(asset!.path.split('/').at(-1)!)).toHaveLength(times + 1)
+      }
+    }
+  })
+
+  it('refuses an unknown or damaged font without writing a partial app', () => {
+    const dir = project({
+      'app/App.vue': '<template><Label text="Test" fontFamily="Bad" /></template>',
+      'app/fonts/Bad.otf': 'OTTO',
+    })
+    const result = build(dir, 'app/App.vue', 'compose')
+    expect(result.files).toEqual([])
+    expect(result.diagnostics.map((d) => d.code)).toEqual(['invalid-font'])
+  })
+
   it('compiles the elements of NativeScript to SwiftUI', () => {
     const result = build(project(tasks), 'src/App.vue', 'swiftui')
     expect(messages(result)).toEqual([])
@@ -381,6 +585,8 @@ createApp(App).start()
   )
 
   it.skipIf(!hasSwift).each([
+    ['the restored tab', savedSelection, 'src/App.vue'],
+    ['indexed tabs and grids', tabbed, 'src/App.vue'],
     ['the tasks', tasks, 'src/App.vue'],
     ['the pages', pages, 'src/app.ts'],
     ['the settings', settings, 'src/App.vue'],
@@ -448,6 +654,42 @@ ${body}
     },
   )
 
+  it('resolves a saved selection from a list and a named settings key at store initialization', () => {
+    const dir = project(savedSelection)
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, 'src/App.vue', target)
+      expect(messages(result)).toEqual([])
+      const source = file(result, target === 'swiftui' ? 'TabsStore.swift' : 'TabsStore.kt')
+      expect(source).toContain('contains(')
+      expect(source).toContain('SettingsStore')
+      expect(source).toContain('"home"')
+      expect(source).toContain('"settings"')
+      expect(
+        file(result, target === 'swiftui' ? 'SettingsStore.swift' : 'SettingsStore.kt'),
+      ).toContain('"recent.tab"')
+    }
+    const conflict = project({
+      ...savedSelection,
+      'src/tabs.ts': savedSelection['src/tabs.ts'].replace(
+        'setString(key, current.value)',
+        "setBoolean('recent.tab', true)",
+      ),
+    })
+    expect(messages(build(conflict, 'src/App.vue', 'swiftui'))).toContain(
+      'recent.tab is kept as one type, the same in every get and set',
+    )
+    const dynamic = project({
+      ...savedSelection,
+      'src/tabs.ts': savedSelection['src/tabs.ts'].replace(
+        'setString(key, current.value)',
+        'setString(current.value, current.value)',
+      ),
+    })
+    expect(messages(build(dynamic, 'src/App.vue', 'swiftui'))).toContain(
+      'setString takes a string literal or a const initialized with one',
+    )
+  })
+
   it('keeps on the device what ApplicationSettings keeps', { timeout: 60_000 }, () => {
     const swift = build(project(settings), 'src/App.vue', 'swiftui')
     expect(messages(swift)).toEqual([])
@@ -506,6 +748,19 @@ ${body}
       ])
     },
   )
+
+  it('compiles the tabs example in both editions of the guide', { timeout: 60_000 }, () => {
+    for (const locale of ['', 'pt']) {
+      const guide = readFileSync(join(root, 'docs', locale, 'guide/nativescript.md'), 'utf8')
+      const example = guide.split('## ' + (locale ? 'Abas' : 'Tabs'))[1]!
+      const dir = project({
+        'app/App.vue': example.split('```vue')[1]!.split('```')[0]!,
+        'app/app.css': example.split('```css [app.css]')[1]!.split('```')[0]!,
+      })
+      for (const target of ['swiftui', 'compose'] as const)
+        expect(messages(build(dir, 'app/App.vue', target))).toEqual([])
+    }
+  })
 
   it('compiles the example of the guide', { timeout: 60_000 }, () => {
     const guide = readFileSync(join(root, 'docs/guide/nativescript.md'), 'utf8')

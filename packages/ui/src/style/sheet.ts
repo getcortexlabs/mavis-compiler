@@ -49,7 +49,14 @@ const DARK = /^\(\s*prefers-color-scheme\s*:\s*dark\s*\)$/
 export const CODE = 'unsupported-style'
 
 /** The fields of what is declared that are colors, which are all that changes in dark mode. */
-export const COLORS = ['backgroundColor', 'color', 'tintColor'] as const
+export const COLORS = [
+  'backgroundColor',
+  'color',
+  'tintColor',
+  'tabTextColor',
+  'selectedTabTextColor',
+  'tabBackgroundColor',
+] as const
 
 /**
  * A value with each `var(--name)` in it replaced by what the custom property is, or else by the
