@@ -79,6 +79,8 @@ export interface Prop {
    * statements, so a target may show the new value at once or once the place has it.
    */
   bound?: true
+  /** Given by vue-router, from the param of the path that `useRoute().params` reads. */
+  fromRoute?: true
   span: Span
 }
 

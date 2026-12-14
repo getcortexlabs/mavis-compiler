@@ -49,6 +49,8 @@ export interface Source {
   imports: { name: string; from: string; span: ir.Span }[]
   text: string
   sheet: Sheet
+  /** The routes that the component shows, which `router.push({ name })` opens by their names. */
+  routes?: readonly { name?: string; path: string }[]
   draft(
     name: string,
     project: Project,
@@ -221,6 +223,7 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   const stores = new Stores(root, project.program, project.checker, models, natives)
   functions.stores = stores
   stores.shared = functions
+  stores.routes = units.flatMap((unit) => unit.source?.routes ?? [])
   project.shared = functions
   project.stores = stores
   const written = new Set(modules.map(({ path }) => path))

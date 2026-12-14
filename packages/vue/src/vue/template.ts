@@ -8,6 +8,7 @@ import {
   lowerCondition,
   lowerExpression,
   lowerPlace,
+  routeLocation,
   recover,
   Refusal,
   refuse,
@@ -461,9 +462,55 @@ export function lowerTemplate(
     return routerNavigation(read.routes, (name) => imported.get(name), context, span)
   }
 
+  /**
+   * `<RouterLink to="/about">About</RouterLink>`: a button that opens the place it goes to, or
+   * puts it in the place of the screen on top with `replace`.
+   */
+  const linked = (node: TemplateElement): Node[] => {
+    const { span } = node
+    const to = node.props.find((prop) => prop.name === 'to')
+    const replaces = node.props.find((prop) => prop.name === 'replace')
+    const kept = node.props.filter((prop) => prop !== to && prop !== replaces)
+    const fail = (message: string) =>
+      context.diagnostics.push({ code: 'unsupported-route', message, span })
+    if (!to || (to.kind !== 'static' && to.kind !== 'bound')) {
+      fail(
+        'A RouterLink goes to a place, as to="/about" or :to="{ name: \'profile\', params: { id } }"',
+      )
+      return []
+    }
+    if (replaces && !(replaces.kind === 'static' && replaces.value === '')) {
+      fail('A RouterLink that replaces the screen on top is written <RouterLink replace>')
+      return []
+    }
+    const place = recover(context.diagnostics, () => {
+      if (to.kind === 'static') return ir.text(to.value)
+      const written = expression(to.written, to.span)
+      if (ts.isObjectLiteralExpression(written)) return routeLocation(written, context)
+      const value = lowerExpression(written, context)
+      if (value.type.kind !== 'string')
+        throw new Refusal({
+          code: 'unsupported-route',
+          message: 'A RouterLink goes to a path, a string, or to a place of a route',
+          span,
+        })
+      return value
+    })
+    const opens = context.shared?.router(replaces ? 'replace' : 'push', span)
+    if (!place || !opens) return []
+    const button = element({ ...node, tag: 'Button', props: kept })
+    button.events.push({
+      name: 'click',
+      action: [{ kind: 'call', function: opens.name, shared: true, arguments: [place], span }],
+      span,
+    })
+    return [button]
+  }
+
   /** A tag that the script imported a component under is that component, and no element. */
   const tagged = (node: TemplateElement): Node[] => {
     if (node.tag === 'RouterView' || node.tag === 'router-view') return routed(node)
+    if (node.tag === 'RouterLink' || node.tag === 'router-link') return linked(node)
     const name = componentNamed(node.tag, outline)
     if (name === undefined || !imported.has(name)) return [element(node)]
     const shown = imported.get(name)

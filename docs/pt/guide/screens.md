@@ -152,7 +152,25 @@ As rotas são as do `createRouter` em `router.ts` ou `router/index.ts`, ao lado 
 | `router.replace(path)` | Coloca a tela do caminho no lugar da que está no topo                  |
 | `router.back()`        | Remove a tela do topo, como o botão Voltar e o gesto de deslizar fazem |
 
-O caminho é uma store própria, `RouterStore`. Um caminho que nenhuma rota corresponde abre a tela de `/`. `useRoute`, rotas aninhadas, redirecionamentos, guards, rotas nomeadas em `push` e `RouterLink` ainda não têm suporte: uma tela lê seus params como props, e um `Button` chama `router.push`. Instale o `vue-router` no projeto, para que os tipos dele estejam lá.
+`push` e `replace` também aceitam um lugar: `{ path: '/about' }`, ou `{ name: 'profile', params: { id } }`, que escreve os params no caminho da rota com aquele `name`. `<RouterLink to="/about">About</RouterLink>` é um botão que abre o lugar dele, e `replace` faz ele tomar o lugar da tela do topo. `to` é um caminho ou um lugar, como em `:to="{ name: 'profile', params: { id: person.id } }"`, e o texto dele fica entre as tags.
+
+Uma tela lê os params do caminho dela como props quando a rota tem `props: true`, ou por `useRoute()`:
+
+```vue [views/ProfileView.vue]
+<script setup lang="ts">
+import { useRoute } from 'vue-router'
+
+const route = useRoute()
+</script>
+
+<template>
+  <Screen>
+    <Text :text="'Profile ' + route.params.id" />
+  </Screen>
+</template>
+```
+
+Cada `route.params.id` que o script ou o template lê é uma prop de texto que o roteador entrega à tela. O caminho é uma store própria, `RouterStore`. Um caminho que nenhuma rota corresponde abre a tela de `/`. A query, o hash e os outros campos de `useRoute()`, rotas aninhadas, redirecionamentos e guards ainda não têm suporte. Instale o `vue-router` no projeto, para que os tipos dele estejam lá.
 
 ## Com React Router {#with-react-router}
 

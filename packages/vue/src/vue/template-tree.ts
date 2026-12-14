@@ -183,7 +183,7 @@ export function readTemplate(
       return directive ? [directive] : []
     })
     const holdsText =
-      acceptsTextChildren(node.tag) &&
+      (acceptsTextChildren(node.tag) || node.tag === 'RouterLink' || node.tag === 'router-link') &&
       node.children.every(
         (child) =>
           child.type === NodeTypes.TEXT ||

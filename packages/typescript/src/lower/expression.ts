@@ -12,6 +12,7 @@ import {
   webResponse,
 } from './http.js'
 import { storeRead } from '../stores.js'
+import { routeLocation } from './route.js'
 import { lowerBuiltin, lowerSlice } from './builtin.js'
 import { declareLocal, refuse, type Context, type Signature } from './context.js'
 import { inlineFunction, soleResult } from './getter.js'
@@ -1235,6 +1236,14 @@ export function lowerArguments(
   called: Signature,
   context: Context,
 ): ir.Expression[] {
+  const [place] = node.arguments
+  if (
+    place &&
+    ts.isObjectLiteralExpression(place) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    context.stores?.isRouter(node.expression.expression)
+  )
+    return [routeLocation(place, context)]
   const declared = context.checker.getResolvedSignature(node)?.declaration
   const last = declared && !ts.isJSDocSignature(declared) ? declared.parameters.at(-1) : undefined
   const restAt = last?.dotDotDotToken ? called.parameters.length - 1 : -1

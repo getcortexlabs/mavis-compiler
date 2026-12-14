@@ -25,6 +25,8 @@ export class ComponentBindings implements Bindings {
   private call: Names | undefined
   /** What the script calls its props, and what it calls to raise an event. */
   private given: string | undefined
+  /** The script's name for what `useRoute()` gives, whose params are props the router gives. */
+  private route: string | undefined
   private raising: string | undefined
 
   constructor(
@@ -87,6 +89,12 @@ export class ComponentBindings implements Bindings {
     this.given = name && this.declare(name)
   }
 
+  /** `const route = useRoute()`, whose `route.params.id` reads the prop `id`. */
+  declareRoute(name: ts.Identifier, props: ir.Prop[]): void {
+    for (const prop of props) this.held.set(prop.name, reference(prop))
+    this.route = this.declare(name)
+  }
+
   declareModel(name: ts.Identifier, prop: ir.Prop): void {
     this.held.set(name.text, reference(prop))
     this.models.add(prop.name)
@@ -109,6 +117,16 @@ export class ComponentBindings implements Bindings {
       )
     }
     if (!ts.isPropertyAccessExpression(node)) return undefined
+    const params = node.expression
+    if (
+      this.route !== undefined &&
+      ts.isPropertyAccessExpression(params) &&
+      params.name.text === 'params' &&
+      this.top(params.expression) === this.route
+    ) {
+      const prop = this.held.get(node.name.text)
+      return prop?.kind === 'prop' ? prop : undefined
+    }
     if (this.given !== undefined && this.top(node.expression) === this.given) {
       const prop = this.held.get(node.name.text)
       return prop?.kind === 'prop' ? prop : undefined

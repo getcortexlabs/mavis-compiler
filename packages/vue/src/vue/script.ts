@@ -275,6 +275,39 @@ export function lowerScript(
     bindings.declareProps(name && ts.isIdentifier(name) ? name : undefined, declared, names)
   }
 
+  /**
+   * `const route = useRoute()`: each `route.params.id` that the script or the template reads is a
+   * prop of text that the router gives, from the param of the path of the route.
+   */
+  const declareRoute = (name: ts.Identifier) => {
+    const read = new Map<string, ts.Node>()
+    const visit = (node: ts.Node): void => {
+      const params = ts.isPropertyAccessExpression(node) ? node.expression : undefined
+      if (
+        params &&
+        ts.isPropertyAccessExpression(params) &&
+        params.name.text === 'params' &&
+        ts.isIdentifier(params.expression) &&
+        params.expression.text === name.text
+      )
+        read.set((node as ts.PropertyAccessExpression).name.text, node)
+      ts.forEachChild(node, visit)
+    }
+    visit(name.getSourceFile())
+    const declared: ir.Prop[] = []
+    for (const [param, at] of read) {
+      if (props.some((prop) => prop.name === param)) continue
+      declared.push({
+        name: param,
+        type: { kind: 'string' },
+        fromRoute: true,
+        span: context.span(at),
+      })
+    }
+    props.push(...declared)
+    bindings.declareRoute(name, declared)
+  }
+
   /** `defineModel<number>('count')`, a prop that the component assigns, `modelValue` unnamed. */
   const declareModelProp = (call: ts.CallExpression, name: ts.BindingName | undefined) => {
     const [written] = call.typeArguments ?? []
@@ -358,12 +391,7 @@ export function lowerScript(
     if (!as && ts.isIdentifier(name) && initializer && context.stores?.instance(name)) return
     if (!as && ts.isIdentifier(name) && context.stores?.isRouter(name)) return
     if (!as && ts.isIdentifier(name) && context.stores?.routerCall(name) === 'useRoute')
-      throw refuse(
-        context,
-        declaration,
-        'unsupported-route',
-        'A screen of vue-router reads the params of its path as props: give its route props: true',
-      )
+      return declareRoute(name)
     const refs = !as && initializer ? context.stores?.refsOf(initializer) : undefined
     if (refs && ts.isObjectBindingPattern(name)) {
       for (const element of name.elements) {

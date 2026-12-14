@@ -52,6 +52,8 @@ export class Stores {
   readonly diagnostics: ir.Diagnostic[] = []
   /** The functions of the `.ts` files, which the computed values of a store may call. */
   shared: SharedFunctions | undefined
+  /** The routes of vue-router, which `router.push({ name, params })` opens by their names. */
+  routes: readonly { name?: string; path: string }[] = []
   private readonly files = new Map<ts.SourceFile, ir.Store | null>()
   private readonly kept = new Map<ts.Declaration, Kept>()
   private readonly options = new Map<Options, Parts>()

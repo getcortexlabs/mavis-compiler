@@ -152,7 +152,25 @@ The routes are those of `createRouter` in `router.ts` or `router/index.ts`, besi
 | `router.replace(path)` | Puts the screen of the path in the place of the one on top        |
 | `router.back()`        | Takes the screen on top away, as the back button and the swipe do |
 
-The path is a store of its own, `RouterStore`. A path that no route matches opens the screen of `/`. `useRoute`, nested routes, redirects, guards, named routes in `push` and `RouterLink` are not supported yet: a screen reads its params as props, and a `Button` calls `router.push`. Install `vue-router` in the project, so that its types are there.
+`push` and `replace` also take a place: `{ path: '/about' }`, or `{ name: 'profile', params: { id } }`, which writes the params into the path of the route with that `name`. `<RouterLink to="/about">About</RouterLink>` is a button that opens its place, and `replace` makes it take the place of the screen on top. `to` is a path or a place, as in `:to="{ name: 'profile', params: { id: person.id } }"`, and its text is written between its tags.
+
+A screen reads the params of its path as props when its route has `props: true`, or through `useRoute()`:
+
+```vue [views/ProfileView.vue]
+<script setup lang="ts">
+import { useRoute } from 'vue-router'
+
+const route = useRoute()
+</script>
+
+<template>
+  <Screen>
+    <Text :text="'Profile ' + route.params.id" />
+  </Screen>
+</template>
+```
+
+Each `route.params.id` that the script or the template reads is a prop of text that the router gives the screen. The path is a store of its own, `RouterStore`. A path that no route matches opens the screen of `/`. The query, the hash and the other fields of `useRoute()`, nested routes, redirects and guards are not supported yet. Install `vue-router` in the project, so that its types are there.
 
 ## With React Router
 
