@@ -10,6 +10,7 @@ export type Helper =
   | 'modulo'
   | 'splice'
   | 'trimmed'
+  | 'uriComponent'
   | 'includes'
   | 'text'
   | 'fixed'
@@ -243,6 +244,16 @@ const ARRAY: Helpers = [
 ]
 
 const STRING: Helpers = [
+  [
+    'uriComponent',
+    [
+      "/// JavaScript's `encodeURIComponent`: all but letters, digits and -_.!~*'() is percent encoded.",
+      'var uriComponent: String {',
+      '    let kept = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.!~*\'()")',
+      '    return addingPercentEncoding(withAllowedCharacters: kept) ?? self',
+      '}',
+    ],
+  ],
   [
     'trimmed',
     [

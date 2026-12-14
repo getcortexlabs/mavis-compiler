@@ -504,12 +504,12 @@ export interface Conversion {
 }
 
 /**
- * A string as one of JavaScript's methods gives it back: without the white space at its ends, or
- * with its letters in one case.
+ * A string as one of JavaScript's methods gives it back: without the white space at its ends,
+ * with its letters in one case, or as `encodeURIComponent` writes it into a URL.
  */
 export interface Rewriting {
   kind: 'rewrite'
-  method: 'trim' | 'toUpperCase' | 'toLowerCase'
+  method: 'trim' | 'toUpperCase' | 'toLowerCase' | 'encodeURIComponent'
   of: Expression
   type: { kind: 'string' }
 }
@@ -660,7 +660,7 @@ export interface Sorted {
  */
 export interface Fetch {
   kind: 'fetch'
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   url: Expression
   query?: Expression
   body?: Expression

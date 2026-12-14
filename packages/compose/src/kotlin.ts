@@ -252,6 +252,8 @@ export function expr(e: ir.Expression, ctx: Context): string {
     }
     case 'rewrite': {
       if (e.method === 'trim') return needed(ctx, 'trim', `mvTrim(${read(e.of)})`)
+      if (e.method === 'encodeURIComponent')
+        return needed(ctx, 'strings', `mvUriComponent(${read(e.of)})`)
       return `${read(e.of)}.${e.method === 'toUpperCase' ? 'uppercase' : 'lowercase'}()`
     }
     case 'match':

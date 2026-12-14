@@ -17,7 +17,9 @@ import {
   refuse,
   supportedType,
   storedInitial,
+  AXIOS_MODULE,
   HTTP_MODULE,
+  importsAxios,
   LINKS_MODULE,
   BACKGROUND_MODULE,
   isOnBackground,
@@ -115,6 +117,7 @@ function componentFunction(
         from === UI ||
         from === STORAGE_MODULE ||
         from === HTTP_MODULE ||
+        from === AXIOS_MODULE ||
         from === LINKS_MODULE ||
         from === BACKGROUND_MODULE ||
         from === I18N_MODULE ||
@@ -138,7 +141,8 @@ function componentFunction(
             context.shared?.composable(e.name) !== undefined ||
             importsContext(e.name, context.checker) ||
             makesRouter(e.name, context.checker) ||
-            zustandHook(e.name, context.checker) !== undefined
+            zustandHook(e.name, context.checker) !== undefined ||
+            importsAxios(e.name, context.checker)
           )
         })
       )

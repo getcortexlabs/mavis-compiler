@@ -225,6 +225,12 @@ function lowerGlobal(name: string, node: ts.CallExpression, context: Context): i
     const error = written && caughtError(written, context)
     return ir.interpolate(error ? [ir.text('Error: '), error] : [one()])
   }
+  if (name === 'encodeURIComponent') {
+    const text = one()
+    if (text.type.kind !== 'string')
+      throw unsupported(`encodeURIComponent takes a string, and this is ${describeType(text.type)}`)
+    return { kind: 'rewrite', method: 'encodeURIComponent', of: text, type: STRING }
+  }
   if (name === 'Number') {
     const value = one()
     if (ir.isNumeric(value.type)) return value

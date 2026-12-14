@@ -50,6 +50,16 @@ internal fun mvParseInt(text: String, hex: Boolean): Double {
     return if (negative) -value else value
 }
 
+/** JavaScript's `encodeURIComponent`: all but letters, digits and -_.!~*'() is percent encoded. */
+internal fun mvUriComponent(text: String): String =
+    java.net.URLEncoder.encode(text, "UTF-8")
+        .replace("+", "%20")
+        .replace("%21", "!")
+        .replace("%27", "'")
+        .replace("%28", "(")
+        .replace("%29", ")")
+        .replace("%7E", "~")
+
 internal fun mvReplace(text: String, pattern: String, replacement: String, all: Boolean): String {
     val out = StringBuilder()
     var start = 0

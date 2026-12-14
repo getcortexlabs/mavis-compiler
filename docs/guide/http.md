@@ -150,6 +150,43 @@ A value that is not a record of texts is refused, and so is a model, whose field
 
 `fetchJson` also takes `files`, the `file:` URLs of the files to [upload](/guide/photos#uploading) by the name of their field, and then sends the request as multipart.
 
+## With axios
+
+A Vue or React app that already calls [axios](https://axios-http.com) keeps its calls. Mavis Compiler reads `get`, `post`, `put`, `patch` and `delete` of axios, awaited in an async function, as it reads `fetchJson`: the native runtime sends the request, and axios itself is not part of the app.
+
+```ts [api.ts]
+import axios from 'axios'
+
+export const api = axios.create({
+  baseURL: 'https://api.example.com/v1',
+  headers: { 'X-Client': 'books' },
+})
+```
+
+```ts
+import { api } from './api'
+
+async function search() {
+  const { data } = await api.get<Book[]>('/books', {
+    params: { q: query.value, page: page.value },
+  })
+  books.value = data
+}
+
+async function add(draft: Draft) {
+  const response = await api.post<Book>('/books', draft)
+  books.value.push(response.data)
+}
+```
+
+```swift
+let data = try await MvFetch.json([Book].self, method: "GET", url: "https://api.example.com/v1/books?q=\(query.uriComponent)&page=\("\(page)".uriComponent)", query: nil, body: nil, headers: MvMap<String>([("X-Client", "books")]).entries)
+```
+
+The type argument says what the answer holds, as in `get<Book[]>`. The answer is read through its `data`: `(await api.get<Book>(url)).data`, `const { data } = await …`, or a variable whose `data` is read. Its `status` and `headers` are refused for now. A status outside 2xx, a network failure or JSON that does not match the type fails where the call is awaited, as `fetchJson` does, and `catch` receives its message.
+
+`axios.create` is a `const` of a `.ts` file or of the component, with a `baseURL` and `headers` written in place. Each path is joined to the `baseURL`, unless it is an absolute URL. A call takes `params`, which are added to the URL as `encodeURIComponent` writes them, and `headers`, which are added to those of `create`. What `post`, `put` and `patch` send is a value of a declared type, as the body of `fetchJson` is. Interceptors, `timeout`, `axios.request` and the other options are refused for now. Dart has no axios: it uses `fetchJson`.
+
 ## Loading, search and pull to refresh
 
 Set a loading flag in `start`. Clear it in `success` and `error`. Use `Progress` while waiting and offer an `Action` or retry `Button` that increments the GET trigger. Keep the request as a direct child of the screen while switching its visible content.
