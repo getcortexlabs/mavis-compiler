@@ -1,6 +1,6 @@
 {
   "name": "@rafaelaugusto/mavis-compiler-swiftui",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "The SwiftUI backend of Mavis Compiler: its IR to Swift views and apps.",
   "type": "module",
   "exports": {
@@ -20,7 +20,7 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.7.1"
+    "@rafaelaugusto/mavis-compiler-ir": "0.8.0"
   },
   "repository": {
     "type": "git",

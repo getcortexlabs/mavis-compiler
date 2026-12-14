@@ -1,6 +1,6 @@
 {
   "name": "@rafaelaugusto/create-mavis-compiler",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Start a Vue, React or Dart project for SwiftUI, Android Jetpack Compose or Compose Desktop.",
   "type": "module",
   "bin": {
@@ -20,7 +20,7 @@
     "@clack/prompts": "^1.9.0"
   },
   "devDependencies": {
-    "@rafaelaugusto/mavis-compiler": "0.7.1"
+    "@rafaelaugusto/mavis-compiler": "0.8.0"
   },
   "repository": {
     "type": "git",
