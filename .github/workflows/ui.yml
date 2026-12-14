@@ -62,7 +62,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           working-directory: examples/expenses
-          script: node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json || { mkdir -p "$RUNNER_TEMP/screen"; adb exec-out screencap -p > "$RUNNER_TEMP/screen/screen.png"; adb shell uiautomator dump /sdcard/screen.xml; adb pull /sdcard/screen.xml "$RUNNER_TEMP/screen/"; adb logcat -d > "$RUNNER_TEMP/screen/logcat.txt"; exit 1; }
+          script: adb shell settings put global hide_error_dialogs 1 && node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json || { mkdir -p "$RUNNER_TEMP/screen"; adb exec-out screencap -p > "$RUNNER_TEMP/screen/screen.png"; adb shell uiautomator dump /sdcard/screen.xml; adb pull /sdcard/screen.xml "$RUNNER_TEMP/screen/"; adb logcat -d > "$RUNNER_TEMP/screen/logcat.txt"; exit 1; }
       - name: Play the flows on the emulator of this Mac
         if: runner.environment == 'self-hosted'
         working-directory: examples/expenses
@@ -75,6 +75,7 @@ jobs:
           adb wait-for-device
           until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
           for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$scale" 0; done
+          adb shell settings put global hide_error_dialogs 1
           node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --device "$ANDROID_SERIAL" --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json || { mkdir -p "$RUNNER_TEMP/screen"; adb exec-out screencap -p > "$RUNNER_TEMP/screen/screen.png"; adb shell uiautomator dump /sdcard/screen.xml; adb pull /sdcard/screen.xml "$RUNNER_TEMP/screen/"; adb logcat -d > "$RUNNER_TEMP/screen/logcat.txt"; exit 1; }
       - name: Keep what the emulator showed when a flow failed
         if: failure()
