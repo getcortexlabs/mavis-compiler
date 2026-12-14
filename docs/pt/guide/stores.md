@@ -1,6 +1,6 @@
 # Valores compartilhados entre telas
 
-O estado que vários componentes leem, como um carrinho, o usuário logado ou as configurações, existe uma só vez para o app inteiro. No Vue, é um arquivo `.ts` que declara refs e valores computados. No React, é um contexto com o provider dele. Um store de setup do [Pinia](#a-pinia-store) e um store do [Zustand](#a-zustand-store) também são. Todos viram um único store: uma classe `@Observable` no Swift e um objeto de estados do Compose no Kotlin.
+O estado que vários componentes leem, como um carrinho, o usuário logado ou as configurações, existe uma só vez para o app inteiro. No Vue, é um arquivo `.ts` que declara refs e valores computados. No React, é um contexto com o provider dele. Um store do [Pinia](#a-pinia-store) e um store do [Zustand](#a-zustand-store) também são. Todos viram um único store: uma classe `@Observable` no Swift e um objeto de estados do Compose no Kotlin.
 
 ## Um store no Vue {#a-store-in-vue}
 
@@ -94,7 +94,33 @@ const cart = useCartStore()
 </template>
 ```
 
-Um componente lê `cart.items` e chama `cart.add` como o Pinia os entrega, ou separa os refs com `const { items, total } = storeToRefs(cart)` e lê `items.value`. O store recebe o nome do id dele, e `'cart'` dá `CartStore`. Um store de opções, com `state`, `getters` e `actions`, é recusado: escreva-o como um store de setup. `$patch`, `$reset` e `$subscribe` são recusados, e um plugin também.
+Um componente lê `cart.items` e chama `cart.add` como o Pinia os entrega, ou separa os refs com `const { items, total } = storeToRefs(cart)`, que o template lê como estão e o script lê por `.value`. O store recebe o nome do id dele, e `'cart'` dá `CartStore`.
+
+### Um store de opções {#an-options-store}
+
+Um store de opções também é o mesmo store. O `state` dele devolve os estados com os primeiros valores, cada `getter` recebe o estado, ou lê `this`, e só devolve uma expressão, e cada action é um método que muda `this`:
+
+```ts [stores/cart.ts]
+import { defineStore } from 'pinia'
+import type { Item } from '../item'
+
+export const useCartStore = defineStore('cart', {
+  state: () => ({ items: [] as Item[], discount: 0 }),
+  getters: {
+    total: (state) => state.items.reduce((sum, item) => sum + item.price, 0),
+    toPay(): number {
+      return this.total - this.discount
+    },
+  },
+  actions: {
+    add(item: Item) {
+      this.items.push(item)
+    },
+  },
+})
+```
+
+Um componente lê e chama esse store como faz com um store de setup. `cart.$reset()` devolve a cada estado o primeiro valor dele, o que um store de setup não faz, como no Pinia. `cart.$patch({ discount: 2 })` muda os estados que nomeia, e um objeto escrito ali mesmo para um estado que guarda um modelo muda só os campos que nomeia, como o Pinia mescla. `cart.$patch((state) => { … })` muda o estado dentro de uma função, nos dois tipos de store. Um getter que devolve uma função, `$subscribe`, `$onAction` e plugins são recusados por enquanto.
 
 ## Um contexto no React {#a-context-in-react}
 

@@ -97,13 +97,17 @@ export function readOutline(
   const add = (name: ts.Node | undefined) => {
     if (name && ts.isIdentifier(name)) outline.names.push(name.text)
   }
-  /** What the script destructures from a composable, `const { count } = useCounter()`. */
+  /**
+   * What the script destructures from a composable, `const { count } = useCounter()`, or from the
+   * refs of a Pinia store, `const { total } = storeToRefs(cart)`.
+   */
   const given = ({ name, initializer }: ts.VariableDeclaration) => {
     const isComposable =
       initializer &&
       ts.isCallExpression(initializer) &&
       ts.isIdentifier(initializer.expression) &&
-      /^use[A-Z0-9]/.test(initializer.expression.text)
+      (/^use[A-Z0-9]/.test(initializer.expression.text) ||
+        initializer.expression.text === 'storeToRefs')
     if (isComposable && ts.isObjectBindingPattern(name))
       for (const element of name.elements) if (!element.dotDotDotToken) add(element.name)
   }

@@ -19,10 +19,29 @@ export type Kept = ir.StateReference | ir.ComputedReference
 const STORE =
   'A .ts file that holds state declares refs, computed values, functions and types, for now'
 const SETUP_STORE =
-  "A Pinia store is a setup store that declares refs, computed values and functions, and returns them, as in defineStore('cart', () => { const items = ref([]); return { items } })"
+  "A Pinia store is one defineStore with an id, written as a setup store, as in defineStore('cart', () => { const items = ref([]); return { items } }), or as an options store, as in defineStore('cart', { state: () => ({ items: [] }) })"
+const OPTIONS_STORE =
+  'An options store takes state, a function that returns an object, getters that take the state and only return an expression, and actions written as methods, for now'
 
 /** The function of `defineStore(id, () => { … })` that declares a Pinia store. */
 type Setup = (ts.ArrowFunction | ts.FunctionExpression) & { body: ts.Block }
+
+/** The object of `defineStore(id, { state, getters, actions })` that declares a Pinia store. */
+type Options = ts.ObjectLiteralExpression
+
+/** A Pinia store, as a setup store or as an options store declares it. */
+export type Definition = Setup | Options
+
+/** A getter of an options store, `total: (state) => …` or `total(): number { return … }`. */
+type Getter = ts.PropertyAssignment | ts.MethodDeclaration
+
+/** What an options store declares: its state, its getters and its actions. */
+interface Parts {
+  state: ts.PropertyAssignment[]
+  getters: Getter[]
+  actions: ts.MethodDeclaration[]
+  refused: ts.Node[]
+}
 
 /**
  * The refs and computed values that `.ts` files declare at their top, which every component that
@@ -34,7 +53,8 @@ export class Stores {
   /** The functions of the `.ts` files, which the computed values of a store may call. */
   shared: SharedFunctions | undefined
   private readonly files = new Map<ts.SourceFile, ir.Store | null>()
-  private readonly kept = new Map<ts.VariableDeclaration, Kept>()
+  private readonly kept = new Map<ts.Declaration, Kept>()
+  private readonly options = new Map<Options, Parts>()
   private readonly named = new Map<string, ts.SourceFile>()
   private readonly lowering = new Set<ts.SourceFile>()
   private readonly adopted: ir.Store[] = []
@@ -64,38 +84,165 @@ export class Stores {
     if (!ts.isPropertyAccessExpression(node)) return undefined
     if (node.name.text === 'value') return this.of(node.expression)
     const member = this.member(node)
-    return member && ts.isVariableDeclaration(member) ? this.declared(member) : undefined
+    return member && this.declared(member)
   }
 
   /** `useCartStore`, the function that gives a Pinia store, when a node names one. */
-  hook(node: ts.Node): Setup | undefined {
+  hook(node: ts.Node): Definition | undefined {
     const declaration = declaredSymbol(node, this.checker)?.valueDeclaration
     return declaration && ts.isVariableDeclaration(declaration)
-      ? this.setupOf(declaration)
+      ? this.definitionOf(declaration)
       : undefined
   }
 
-  /** The Pinia store that a name holds, as `cart` does after `const cart = useCartStore()`. */
-  instance(node: ts.Node): Setup | undefined {
+  /**
+   * The Pinia store that a node holds: `cart` after `const cart = useCartStore()`, `this` in a
+   * getter or an action of an options store, the state that a getter takes, and the state that
+   * `$patch` gives to its function.
+   */
+  instance(node: ts.Node): Definition | undefined {
+    if (node.kind === ts.SyntaxKind.ThisKeyword) return this.ownerOf(thisContainer(node))
     if (ts.isCallExpression(node))
       return node.arguments.length === 0 ? this.hook(node.expression) : undefined
     if (!ts.isIdentifier(node)) return undefined
     const declaration = scriptDeclaration(node, this.checker)
+    if (declaration && ts.isParameter(declaration)) return this.stateGiven(declaration)
     const call = declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
     return call && ts.isCallExpression(call) && call.arguments.length === 0
       ? this.hook(call.expression)
       : undefined
   }
 
+  /** Whether a store is an options store, whose `$reset` gives each state its first value. */
+  isOptions(definition: Definition): definition is Options {
+    return ts.isObjectLiteralExpression(definition)
+  }
+
+  /** Whether a method is an action of an options store, which components call as a function. */
+  isAction(node: ts.Node): node is ts.MethodDeclaration {
+    const owner = ts.isMethodDeclaration(node) ? this.ownerOf(node) : undefined
+    return owner !== undefined && this.parts(owner).actions.includes(node as ts.MethodDeclaration)
+  }
+
+  /**
+   * Each state of a store with its first value, as `$reset` gives it back: null when the store
+   * is refused.
+   */
+  initials(definition: Definition): ir.State[] | null {
+    const source = definition.getSourceFile()
+    if (!this.files.has(source)) this.lower(source)
+    const store = this.files.get(source)
+    return store ? store.state.map((state) => structuredClone(state)) : null
+  }
+
+  /** The name of the store that a Pinia store becomes. */
+  nameOf(definition: Definition): string {
+    const id = (definition.parent as ts.CallExpression).arguments[0]
+    return storeName(
+      id && ts.isStringLiteralLike(id) ? id.text : definition.getSourceFile().fileName,
+    )
+  }
+
+  /** The store that a parameter holds: the state of a getter, or of the function of `$patch`. */
+  private stateGiven(parameter: ts.ParameterDeclaration): Definition | undefined {
+    const holder = parameter.parent
+    if (holder.parameters[0] !== parameter) return undefined
+    const owner = this.ownerOf(holder)
+    if (owner && this.parts(owner).getters.some((getter) => functionOf(getter) === holder))
+      return owner
+    const call = holder.parent
+    const isPatch =
+      (ts.isArrowFunction(holder) || ts.isFunctionExpression(holder)) &&
+      ts.isCallExpression(call) &&
+      call.arguments[0] === holder &&
+      ts.isPropertyAccessExpression(call.expression) &&
+      call.expression.name.text === '$patch'
+    return isPatch ? this.instance(call.expression.expression) : undefined
+  }
+
+  /** The options store that a getter or an action belongs to, from the function it is written as. */
+  private ownerOf(node: ts.Node | undefined): Options | undefined {
+    const member =
+      node && ts.isMethodDeclaration(node)
+        ? node
+        : node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node))
+          ? node.parent
+          : undefined
+    const group = member?.parent
+    const named = group && ts.isObjectLiteralExpression(group) ? group.parent : undefined
+    const holder =
+      named &&
+      ts.isPropertyAssignment(named) &&
+      ts.isIdentifier(named.name) &&
+      (named.name.text === 'getters' || named.name.text === 'actions')
+        ? named.parent
+        : undefined
+    return holder && ts.isObjectLiteralExpression(holder) && this.isDefined(holder)
+      ? holder
+      : undefined
+  }
+
+  /** Whether an object is the one that `defineStore(id, { … })` of Pinia is given. */
+  private isDefined(node: ts.ObjectLiteralExpression): boolean {
+    const call = node.parent
+    return (
+      ts.isCallExpression(call) &&
+      call.arguments[1] === node &&
+      this.imported(call.expression, 'pinia') === 'defineStore'
+    )
+  }
+
+  /** The state, the getters and the actions of an options store, and what of it is refused. */
+  private parts(options: Options): Parts {
+    const known = this.options.get(options)
+    if (known) return known
+    const parts: Parts = { state: [], getters: [], actions: [], refused: [] }
+    for (const property of options.properties) {
+      const key = property.name && ts.isIdentifier(property.name) ? property.name.text : undefined
+      const group =
+        ts.isPropertyAssignment(property) && ts.isObjectLiteralExpression(property.initializer)
+          ? property.initializer.properties
+          : undefined
+      if (key === 'state') {
+        const fields = stateObject(property)?.properties
+        if (!fields) parts.refused.push(property)
+        for (const field of fields ?? []) {
+          if (ts.isPropertyAssignment(field) && hasName(field)) parts.state.push(field)
+          else parts.refused.push(field)
+        }
+      } else if (key === 'getters' && group) {
+        for (const getter of group) {
+          const isGetter =
+            hasName(getter) &&
+            (ts.isMethodDeclaration(getter) ||
+              (ts.isPropertyAssignment(getter) &&
+                (ts.isArrowFunction(getter.initializer) ||
+                  ts.isFunctionExpression(getter.initializer))))
+          if (isGetter) parts.getters.push(getter as Getter)
+          else parts.refused.push(getter)
+        }
+      } else if (key === 'actions' && group) {
+        for (const action of group) {
+          if (ts.isMethodDeclaration(action) && hasName(action)) parts.actions.push(action)
+          else parts.refused.push(action)
+        }
+      } else {
+        parts.refused.push(property)
+      }
+    }
+    this.options.set(options, parts)
+    return parts
+  }
+
   /** What `cart.items` or `cart.add` names: a ref, a computed value or a function of the store. */
   member(node: ts.PropertyAccessExpression): ts.Declaration | undefined {
-    const setup = this.instance(node.expression)
-    return setup && this.given(setup).get(node.name.text)
+    const definition = this.instance(node.expression)
+    return definition && this.given(definition).get(node.name.text)
   }
 
   /** A ref or a computed value that a Pinia store gives under a name, as `storeToRefs` gives it. */
-  givenRef(setup: Setup, name: string): Kept | null | undefined {
-    const declaration = this.given(setup).get(name)
+  givenRef(definition: Definition, name: string): Kept | null | undefined {
+    const declaration = this.given(definition).get(name)
     return declaration && this.declared(declaration)
   }
 
@@ -128,16 +275,23 @@ export class Stores {
   }
 
   /** `storeToRefs(cart)`, as Pinia gives the refs of a store. */
-  refsOf(node: ts.Node): Setup | undefined {
+  refsOf(node: ts.Node): Definition | undefined {
     if (!ts.isCallExpression(node) || node.arguments.length !== 1) return undefined
     return this.imported(node.expression, 'pinia') === 'storeToRefs'
       ? this.instance(node.arguments[0]!)
       : undefined
   }
 
-  /** What the function of a Pinia store returns, by the name a component reads it under. */
-  private given(setup: Setup): Map<string, ts.Declaration> {
+  /** What a Pinia store gives, by the name a component reads it under. */
+  private given(definition: Definition): Map<string, ts.Declaration> {
     const given = new Map<string, ts.Declaration>()
+    if (this.isOptions(definition)) {
+      const { state, getters, actions } = this.parts(definition)
+      for (const member of [...state, ...getters, ...actions])
+        given.set((member.name as ts.Identifier | ts.StringLiteral).text, member)
+      return given
+    }
+    const setup = definition
     const last = setup.body.statements.at(-1)
     const returned = last && ts.isReturnStatement(last) ? last.expression : undefined
     if (!returned || !ts.isObjectLiteralExpression(returned)) return given
@@ -161,40 +315,60 @@ export class Stores {
   }
 
   private declared(declaration: ts.Declaration, evenRefused = false): Kept | null | undefined {
-    if (!ts.isVariableDeclaration(declaration)) return undefined
     const source = declaration.getSourceFile()
-    const holder = declaration.parent.parent.parent
-    const isTop =
-      holder === source ||
-      (ts.isBlock(holder) && this.setups(source).some((setup) => setup.body === holder))
-    if (!isTop || !this.holdsState(source)) return undefined
+    if (ts.isVariableDeclaration(declaration)) {
+      const holder = declaration.parent.parent.parent
+      const isTop =
+        holder === source ||
+        (ts.isBlock(holder) &&
+          this.definitions(source).some(
+            (definition) => !this.isOptions(definition) && definition.body === holder,
+          ))
+      if (!isTop) return undefined
+    } else if (!this.isOptionMember(declaration)) {
+      return undefined
+    }
+    if (!this.holdsState(source)) return undefined
     if (!this.files.has(source)) this.lower(source)
     const isRead = evenRefused || this.files.get(source) || this.lowering.has(source)
     return isRead ? this.kept.get(declaration) : null
   }
 
+  /** Whether a node is a state or a getter of an options store. */
+  private isOptionMember(node: ts.Declaration): boolean {
+    if (!ts.isPropertyAssignment(node) && !ts.isMethodDeclaration(node)) return false
+    return this.definitions(node.getSourceFile()).some((definition) => {
+      if (!this.isOptions(definition)) return false
+      const { state, getters } = this.parts(definition)
+      return (
+        (state as ts.Declaration[]).includes(node) || (getters as ts.Declaration[]).includes(node)
+      )
+    })
+  }
+
   /** The Pinia stores that a file defines. */
-  private setups(source: ts.SourceFile): Setup[] {
+  private definitions(source: ts.SourceFile): Definition[] {
     return source.statements.flatMap((statement) =>
       ts.isVariableStatement(statement)
         ? statement.declarationList.declarations.flatMap((declaration) => {
-            const setup = this.setupOf(declaration)
-            return setup ? [setup] : []
+            const definition = this.definitionOf(declaration)
+            return definition ? [definition] : []
           })
         : [],
     )
   }
 
-  private setupOf(declaration: ts.VariableDeclaration): Setup | undefined {
+  private definitionOf(declaration: ts.VariableDeclaration): Definition | undefined {
     const call = declaration.initializer
     if (!call || !ts.isCallExpression(call)) return undefined
     if (this.imported(call.expression, 'pinia') !== 'defineStore') return undefined
-    const setup = call.arguments[1]
+    const given = call.arguments[1]
+    if (given && ts.isObjectLiteralExpression(given)) return given
     const isSetup =
-      setup !== undefined &&
-      (ts.isArrowFunction(setup) || ts.isFunctionExpression(setup)) &&
-      ts.isBlock(setup.body)
-    return isSetup ? (setup as Setup) : undefined
+      given !== undefined &&
+      (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) &&
+      ts.isBlock(given.body)
+    return isSetup ? (given as Setup) : undefined
   }
 
   /** `defineStore` and `storeToRefs` from `pinia`, or what else a module gives. */
@@ -292,11 +466,12 @@ export class Stores {
     const fail = (node: ts.Node, message: string) =>
       context.diagnostics.push({ code: 'unsupported-store', message, span: context.span(node) })
     const pinia = this.definesStore(source)
-    const setups = this.setups(source)
+    const definitions = this.definitions(source)
+    const [only] = definitions
     const id =
-      setups.length === 1 ? (setups[0]!.parent as ts.CallExpression).arguments[0] : undefined
+      definitions.length === 1 ? (only!.parent as ts.CallExpression).arguments[0] : undefined
     if (pinia) {
-      if (setups.length !== 1 || !id || !ts.isStringLiteralLike(id))
+      if (definitions.length !== 1 || !id || !ts.isStringLiteralLike(id))
         fail(source.statements[0] ?? source, SETUP_STORE)
       for (const statement of source.statements) {
         const isAside =
@@ -304,10 +479,11 @@ export class Stores {
           ts.isInterfaceDeclaration(statement) ||
           ts.isTypeAliasDeclaration(statement) ||
           (ts.isVariableStatement(statement) &&
-            statement.declarationList.declarations.every((each) => this.setupOf(each)))
+            statement.declarationList.declarations.every((each) => this.definitionOf(each)))
         if (!isAside) fail(statement, SETUP_STORE)
       }
     }
+    const options = pinia && only && this.isOptions(only) ? only : undefined
     const name = storeName(id && ts.isStringLiteralLike(id) ? id.text : source.fileName)
     const known = this.named.get(name)
     if (known) {
@@ -317,10 +493,62 @@ export class Stores {
       )
     }
     this.named.set(name, source)
-    const pending: { declaration: ts.VariableDeclaration; call: ts.CallExpression; kept: Kept }[] =
-      []
-    const body = pinia ? (setups[0]?.body.statements ?? []) : source.statements
+    const pending: {
+      at: ts.Node
+      whole: ts.Node
+      written: ts.Expression | undefined
+      kept: Kept
+      refusal: string
+    }[] = []
+    const body =
+      pinia && only && !this.isOptions(only) ? only.body.statements : pinia ? [] : source.statements
     const refusal = pinia ? SETUP_STORE : STORE
+    const parts = options && this.parts(options)
+    for (const refused of parts?.refused ?? []) fail(refused, OPTIONS_STORE)
+    for (const field of parts?.state ?? []) {
+      const symbol = this.checker.getSymbolAtLocation(field.name)
+      const type =
+        symbol &&
+        recover(context.diagnostics, () =>
+          lowerType(this.checker.getTypeOfSymbolAtLocation(symbol, field), field.name, context),
+        )
+      if (!type) continue
+      const named = (field.name as ts.Identifier | ts.StringLiteral).text
+      const kept: Kept = { kind: 'state', name: named, store: name, type }
+      this.kept.set(field, kept)
+      pending.push({
+        at: field.name,
+        whole: field,
+        written: asserted(field.initializer),
+        kept,
+        refusal,
+      })
+    }
+    const getterRefusal =
+      'A getter takes the state, or nothing, and only returns an expression, as in total: (state) => state.items.length'
+    for (const getter of parts?.getters ?? []) {
+      const written = functionOf(getter)
+      const result = written && getterReturns(written)
+      if (!result || ts.isArrowFunction(result) || ts.isFunctionExpression(result)) {
+        fail(getter, getterRefusal)
+        continue
+      }
+      const signature = written && this.checker.getSignatureFromDeclaration(written)
+      const returned = signature && this.checker.getReturnTypeOfSignature(signature)
+      const type =
+        returned && recover(context.diagnostics, () => lowerType(returned, getter.name, context))
+      if (!type) continue
+      const named = (getter.name as ts.Identifier).text
+      const kept: Kept = { kind: 'computed', name: named, store: name, type }
+      this.kept.set(getter, kept)
+      pending.push({
+        at: getter.name,
+        whole: getter,
+        written: result,
+        kept,
+        refusal: getterRefusal,
+      })
+    }
     for (const statement of body) {
       if (pinia && statement === body.at(-1) && ts.isReturnStatement(statement)) continue
       const isAside =
@@ -356,17 +584,26 @@ export class Stores {
         const kind = made === 'ref' ? 'state' : 'computed'
         const kept: Kept = { kind, name: declaration.name.text, store: name, type }
         this.kept.set(declaration, kept)
-        pending.push({ declaration, call, kept })
+        const [first, ...more] = call.arguments
+        const written = more.length > 0 ? undefined : kind === 'state' ? first : getterResult(first)
+        pending.push({
+          at: declaration.name,
+          whole: call,
+          written,
+          kept,
+          refusal:
+            kind === 'state'
+              ? 'A ref needs one initial value'
+              : 'A computed value takes a function that only returns an expression',
+        })
       }
     }
     const store: ir.Store = { name, state: [], computed: [], span: context.span(source) }
-    for (const { declaration, call, kept } of pending) {
+    for (const { at, whole, written, kept, refusal } of pending) {
       recover(context.diagnostics, () => {
-        const span = context.span(declaration.name)
+        const span = context.span(at)
+        if (!written) throw refuse(context, whole, 'unsupported-store', refusal)
         if (kept.kind === 'state') {
-          const [written, ...more] = call.arguments
-          if (!written || more.length > 0)
-            throw refuse(context, call, 'unsupported-store', 'A ref needs one initial value')
           const { value: given, storageKey, secure } = storedInitial(written, context)
           const initially = { ...context, stores: undefined }
           const initial = conform(
@@ -385,19 +622,10 @@ export class Stores {
           })
           return
         }
-        const result = getterResult(call.arguments[0])
-        if (!result || call.arguments.length !== 1) {
-          throw refuse(
-            context,
-            call,
-            'unsupported-store',
-            'A computed value takes a function that only returns an expression',
-          )
-        }
         const value = conform(
-          lowerExpression(result, context, kept.type),
+          lowerExpression(written, context, kept.type),
           kept.type,
-          result,
+          written,
           context,
         )
         store.computed.push({ name: kept.name, type: kept.type, value, span })
@@ -407,6 +635,73 @@ export class Stores {
     this.diagnostics.push(...context.diagnostics)
     if (context.diagnostics.length === 0) this.files.set(source, store)
   }
+}
+
+/** The value of `[] as Item[]` or `null as User | null`, which the state of an options store types. */
+function asserted(node: ts.Expression): ts.Expression {
+  let written = node
+  while (
+    ts.isAsExpression(written) ||
+    ts.isSatisfiesExpression(written) ||
+    ts.isParenthesizedExpression(written)
+  )
+    written = written.expression
+  return written
+}
+
+/** Whether a member of an object literal is named by a name or a string. */
+function hasName(node: ts.ObjectLiteralElementLike): boolean {
+  return node.name !== undefined && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))
+}
+
+/** The function that `this` is the one of, past the arrow functions that take it from outside. */
+function thisContainer(node: ts.Node): ts.Node | undefined {
+  let at = node.parent
+  while (at && (ts.isArrowFunction(at) || !ts.isFunctionLike(at)) && !ts.isSourceFile(at))
+    at = at.parent
+  return at && ts.isFunctionLike(at) ? at : undefined
+}
+
+/** The function that a getter is written as. */
+function functionOf(getter: Getter): ts.FunctionLikeDeclaration | undefined {
+  if (ts.isMethodDeclaration(getter)) return getter
+  const written = getter.initializer
+  return ts.isArrowFunction(written) || ts.isFunctionExpression(written) ? written : undefined
+}
+
+/** What a getter returns, when it takes the state or nothing, and returning is all it does. */
+function getterReturns(written: ts.FunctionLikeDeclaration): ts.Expression | undefined {
+  const isAsync = ts.getCombinedModifierFlags(written) & ts.ModifierFlags.Async
+  const [state, ...more] = written.parameters
+  if (isAsync || written.asteriskToken || more.length > 0 || !written.body) return undefined
+  if (state && !ts.isIdentifier(state.name)) return undefined
+  if (!ts.isBlock(written.body)) return written.body
+  const [sole] = written.body.statements
+  const returns = sole && written.body.statements.length === 1 && ts.isReturnStatement(sole)
+  return returns ? sole.expression : undefined
+}
+
+/** The object that the state of an options store returns, as in `state: () => ({ items: [] })`. */
+function stateObject(
+  property: ts.ObjectLiteralElementLike,
+): ts.ObjectLiteralExpression | undefined {
+  const written = ts.isMethodDeclaration(property)
+    ? property
+    : ts.isPropertyAssignment(property) &&
+        (ts.isArrowFunction(property.initializer) || ts.isFunctionExpression(property.initializer))
+      ? property.initializer
+      : undefined
+  if (!written || written.parameters.length > 0 || !written.body) return undefined
+  let returned: ts.Node | undefined = written.body
+  if (ts.isBlock(written.body)) {
+    const [sole] = written.body.statements
+    returned =
+      sole && written.body.statements.length === 1 && ts.isReturnStatement(sole)
+        ? sole.expression
+        : undefined
+  }
+  while (returned && ts.isParenthesizedExpression(returned)) returned = returned.expression
+  return returned && ts.isObjectLiteralExpression(returned) ? returned : undefined
 }
 
 /** `cart.ts` is the store `CartStore`, and `user-session.ts` is `UserSessionStore`. */

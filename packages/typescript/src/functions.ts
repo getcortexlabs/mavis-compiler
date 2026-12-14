@@ -31,12 +31,15 @@ interface Read {
  * component calls it, and every component that calls it gets it as one of its own, with the
  * functions that it calls in turn: they read nothing of a component, so the copy is the same.
  */
+/** A function of a `.ts` file, or an action of a Pinia options store, written as a method. */
+type Shared = (ts.FunctionDeclaration | ts.MethodDeclaration) & { name: ts.Identifier }
+
 export class SharedFunctions {
   readonly diagnostics: ir.Diagnostic[] = []
   /** The stores, whose refs and computed values the functions read and assign. */
   stores: Stores | undefined
-  private readonly read = new Map<ts.FunctionDeclaration, Read | null>()
-  private readonly named = new Map<string, ts.FunctionDeclaration>()
+  private readonly read = new Map<Shared, Read | null>()
+  private readonly named = new Map<string, Shared>()
   /** The functions of React contexts, which their providers declare. */
   private readonly adopted = new Map<string, ir.FunctionDeclaration>()
 
@@ -167,22 +170,25 @@ export class SharedFunctions {
    */
   composable(node: ts.Node): ts.FunctionDeclaration | undefined {
     const declaration = this.declarationOf(node)
-    return declaration && isComposable(declaration) ? declaration : undefined
+    return declaration && ts.isFunctionDeclaration(declaration) && isComposable(declaration)
+      ? declaration
+      : undefined
   }
 
   /** A function declared in a `.ts` file of the app, which is not a component or a native. */
-  private declarationOf(node: ts.Node): ts.FunctionDeclaration | undefined {
+  private declarationOf(node: ts.Node): Shared | undefined {
     const member = ts.isPropertyAccessExpression(node) ? this.stores?.member(node) : undefined
     const declaration = member ?? declaredSymbol(node, this.checker)?.valueDeclaration
-    if (!declaration || !ts.isFunctionDeclaration(declaration) || !declaration.name)
-      return undefined
+    const isAction = declaration !== undefined && this.stores?.isAction(declaration) === true
+    if (!declaration || !(ts.isFunctionDeclaration(declaration) || isAction)) return undefined
+    if (!declaration.name || !ts.isIdentifier(declaration.name)) return undefined
     const source = declaration.getSourceFile()
     if (this.program.isSourceFileDefaultLibrary(source) || source.isDeclarationFile)
       return undefined
     if (!/\.m?ts$/.test(source.fileName) || source.fileName.includes('/node_modules/')) {
       return undefined
     }
-    return declaration
+    return declaration as Shared
   }
 
   private context(source: ts.SourceFile): Context {
@@ -207,7 +213,7 @@ export class SharedFunctions {
     }
   }
 
-  private lower(node: ts.FunctionDeclaration): void {
+  private lower(node: Shared): void {
     this.read.set(node, null)
     const context = this.context(node.getSourceFile())
     const signature = recover(this.diagnostics, () => this.signature(node, context))
@@ -242,8 +248,8 @@ export class SharedFunctions {
     read.declaration = { ...signature, body, span: context.span(node) }
   }
 
-  private signature(node: ts.FunctionDeclaration, context: Context): Signature {
-    const name = node.name!
+  private signature(node: Shared, context: Context): Signature {
+    const name = node.name
     const unsupported = (at: ts.Node, message: string) =>
       refuse(context, at, 'unsupported-function', message)
     if (!node.body || node.asteriskToken || node.typeParameters) {
@@ -280,7 +286,7 @@ export class SharedFunctions {
   }
 }
 
-function isComposable(declaration: ts.FunctionDeclaration): boolean {
+function isComposable(declaration: Shared): boolean {
   return /^use[A-Z0-9]/.test(declaration.name?.text ?? '')
 }
 

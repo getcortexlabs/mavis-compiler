@@ -107,6 +107,7 @@ function lowerStatement(node: ts.Statement, context: Context): ir.Statement[] {
   }
   if (ts.isExpressionStatement(node))
     return (
+      storeUpdates(node.expression, context) ??
       context.bindings.updates?.(node.expression, context) ?? [
         lowerEffect(node.expression, context),
       ]
@@ -1345,6 +1346,109 @@ function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
     refuseCall(node, context)
   }
   throw unsupported(node, context)
+}
+
+/**
+ * `cart.$reset()`, which gives each state of an options store its first value, and
+ * `cart.$patch({ … })` or `cart.$patch((state) => { … })`, which change several states at once.
+ */
+export function storeUpdates(node: ts.Expression, context: Context): ir.Statement[] | undefined {
+  const stores = context.stores
+  if (!stores || !ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression))
+    return undefined
+  const method = node.expression.name.text
+  if (method !== '$reset' && method !== '$patch') return undefined
+  const definition = stores.instance(node.expression.expression)
+  if (!definition) return undefined
+  const span = context.span(node)
+  const fail = (at: ts.Node, message: string) => refuse(context, at, 'unsupported-store', message)
+  if (method === '$reset') {
+    if (!stores.isOptions(definition))
+      throw fail(
+        node,
+        '$reset gives the state of an options store back: a setup store declares a function of its own that does it',
+      )
+    const states = stores.initials(definition)
+    if (!states) throw fail(node, `${node.getText()} cannot be called: its store is refused`)
+    const store = stores.nameOf(definition)
+    return states.map((state) => ({
+      kind: 'assign',
+      target: { kind: 'state', name: state.name, store, type: state.type },
+      operator: '=',
+      value: state.initial,
+      span,
+    }))
+  }
+  const [given, ...more] = node.arguments
+  if (!given || more.length > 0)
+    throw fail(node, '$patch takes an object of the states to change, or a function of the state')
+  if (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) {
+    if (given.parameters.length !== 1 || !ts.isIdentifier(given.parameters[0]!.name))
+      throw fail(
+        given,
+        'The function of $patch takes the state, as in (state) => { state.count++ }',
+      )
+    return ts.isBlock(given.body)
+      ? lowerStatements(given.body.statements, context)
+      : [lowerEffect(given.body, context)]
+  }
+  if (!ts.isObjectLiteralExpression(given))
+    throw fail(given, '$patch takes an object written in place, as in cart.$patch({ count: 0 })')
+  return given.properties.flatMap((property) => {
+    const written = ts.isPropertyAssignment(property)
+      ? property.initializer
+      : ts.isShorthandPropertyAssignment(property)
+        ? property.name
+        : undefined
+    const named = property.name && ts.isIdentifier(property.name) ? property.name.text : undefined
+    const kept = named !== undefined ? stores.givenRef(definition, named) : undefined
+    if (!written || kept?.kind !== 'state')
+      throw fail(property, '$patch changes the states of the store, each by its name')
+    return patched(kept, written, span, context)
+  })
+}
+
+/**
+ * What `$patch` changes in one place: an object written in place changes the fields it names, as
+ * Pinia merges it, and any other value replaces what is there.
+ */
+function patched(
+  place: ir.Place,
+  written: ts.Expression,
+  span: ir.Span,
+  context: Context,
+): ir.Statement[] {
+  const model =
+    place.type.kind === 'object' && ts.isObjectLiteralExpression(written)
+      ? context.models.named(place.type.name)
+      : undefined
+  if (!model || !ts.isObjectLiteralExpression(written)) {
+    const value = conform(
+      lowerExpression(written, context, place.type),
+      place.type,
+      written,
+      context,
+    )
+    return [{ kind: 'assign', target: place, operator: '=', value, span }]
+  }
+  return written.properties.flatMap((property) => {
+    const value = ts.isPropertyAssignment(property)
+      ? property.initializer
+      : ts.isShorthandPropertyAssignment(property)
+        ? property.name
+        : undefined
+    const named = property.name && ts.isIdentifier(property.name) ? property.name.text : undefined
+    const field = model.fields.find(({ name }) => name === named)
+    if (!value || !field)
+      throw refuse(
+        context,
+        property,
+        'unsupported-store',
+        `$patch changes the fields of ${model.name} by name`,
+      )
+    const member: ir.Member = { kind: 'member', of: place, name: field.name, type: field.type }
+    return patched(member, value, span, context)
+  })
 }
 
 /** What waiting for one call does, as a statement: a request, or a call of a function. */
