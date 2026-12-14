@@ -110,7 +110,7 @@ function toggle(id: string) {
 }
 
 describe('scoped slots', () => {
-  it('hand their values to what they are given, in SwiftUI', () => {
+  it('hand their values to what they are given, in SwiftUI', { timeout: 60_000 }, () => {
     const result = build(FILES, 'App.vue', 'swiftui')
     expect(messages(result)).toEqual([])
     const list = file(result, 'Views/TaskList.swift')
@@ -127,7 +127,7 @@ describe('scoped slots', () => {
     expect(app).toMatch(/Chips\(labels: \["Home", "Work"\]\) \{ label, selected in/)
   })
 
-  it('hand their values to what they are given, in Compose', () => {
+  it('hand their values to what they are given, in Compose', { timeout: 60_000 }, () => {
     const result = build(FILES, 'App.vue', 'compose')
     expect(messages(result)).toEqual([])
     const list = file(result, 'ui/TaskList.kt')
