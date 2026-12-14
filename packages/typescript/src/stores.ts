@@ -9,6 +9,15 @@ import { declaredSymbol, scriptDeclaration } from './symbols.js'
 import { refuse, type Context } from './lower/context.js'
 import { lowerExpression } from './lower/expression.js'
 
+/** The store of the path of the Frame of a NativeScript app, and the model of each of its screens. */
+export const FRAME_STORE = 'FrameStore'
+export const FRAME_ROUTE = 'FrameRoute'
+/** The store of what ApplicationSettings of NativeScript keeps on the device, a state for each key. */
+export const SETTINGS_STORE = 'SettingsStore'
+
+/** What a component that is shown is known by, as a screen opened in a Frame is. */
+export type Shown = Pick<ir.Component, 'name' | 'props'>
+
 /** The modules that give what Vue gives: Vue, and nativescript-vue, which hands Vue on. */
 export const VUE_MODULES: ReadonlySet<string> = new Set(['vue', 'nativescript-vue'])
 import { getterResult } from './lower/getter.js'
@@ -63,6 +72,15 @@ export class Stores {
   private readonly named = new Map<string, ts.SourceFile>()
   private readonly lowering = new Set<ts.SourceFile>()
   private readonly adopted: ir.Store[] = []
+  /**
+   * The component in each file that has been read, which `$navigateTo` opens by its import: null
+   * when the file is refused, which says why itself.
+   */
+  shownAt: (path: string) => Shown | null | undefined = () => undefined
+  /** The screens that `$navigateTo` opens in the Frame, with the field of the route for each prop. */
+  readonly frameScreens = new Map<string, { shown: Shown; fields: Map<string, string> }>()
+  private frameModel: ir.Model | undefined
+  private readonly frameRoutes: ir.ObjectLiteral[] = []
 
   constructor(
     private readonly root: string,
@@ -262,6 +280,97 @@ export class Stores {
         span,
       })
     return { kind: 'state', name: 'path', store: ir.ROUTER_STORE, type }
+  }
+
+  /**
+   * What ApplicationSettings keeps under a key, kept on the device: missing until it is set, of
+   * the type that the gets and sets of the key give it.
+   */
+  setting(key: string, type: ir.Type, span: ir.Span): ir.StateReference {
+    let store = this.adopted.find(({ name }) => name === SETTINGS_STORE)
+    if (!store) {
+      store = { name: SETTINGS_STORE, state: [], computed: [], span }
+      this.adopted.push(store)
+    }
+    const kept: ir.Type = { kind: 'optional', of: type }
+    let state = store.state.find((each) => each.storageKey === key)
+    if (!state) {
+      const words = key.split(/[^A-Za-z0-9]+/).filter(Boolean)
+      const joined = words
+        .map((word, at) => (at === 0 ? word : word[0]!.toUpperCase() + word.slice(1)))
+        .join('')
+      const base = /^[A-Za-z_]/.test(joined) ? joined : `setting${joined}`
+      let name = base
+      for (let n = 2; store.state.some((each) => each.name === name); n++) name = `${base}${n}`
+      state = { storageKey: key, name, type: kept, initial: { kind: 'nothing', type: kept }, span }
+      store.state.push(state)
+    }
+    return { kind: 'state', name: state.name, store: SETTINGS_STORE, type: kept }
+  }
+
+  /** The path of the Frame of a NativeScript app: the screens opened over its first one. */
+  frame(span: ir.Span): ir.StateReference {
+    const route: ir.Type = { kind: 'object', name: FRAME_ROUTE }
+    const type: ir.Type = { kind: 'array', element: route }
+    if (!this.frameModel) {
+      this.frameModel = {
+        name: FRAME_ROUTE,
+        fields: [{ name: 'screen', type: { kind: 'string' } }],
+        span,
+      }
+      this.adopted.push({
+        name: FRAME_STORE,
+        state: [{ name: 'path', type, initial: { kind: 'array', elements: [], type }, span }],
+        computed: [],
+        span,
+      })
+    }
+    return { kind: 'state', name: 'path', store: FRAME_STORE, type }
+  }
+
+  /** The route that opens a screen with its props, as `$navigateTo(Detail, { props })` does. */
+  frameRoute(
+    shown: Shown,
+    given: ReadonlyMap<string, ir.Expression>,
+    span: ir.Span,
+  ): ir.ObjectLiteral {
+    this.frame(span)
+    const known = this.frameScreens.get(shown.name)
+    const fields = known?.fields ?? new Map<string, string>()
+    if (!known) {
+      this.frameScreens.set(shown.name, { shown, fields })
+      for (const prop of shown.props) {
+        const field = `${shown.name[0]!.toLowerCase()}${shown.name.slice(1)}${prop.name[0]!.toUpperCase()}${prop.name.slice(1)}`
+        fields.set(prop.name, field)
+        const type: ir.Type =
+          prop.type.kind === 'optional' ? prop.type : { kind: 'optional', of: prop.type }
+        this.frameModel!.fields.push({ name: field, type })
+      }
+    }
+    const route: ir.ObjectLiteral = {
+      kind: 'object',
+      fields: [
+        { name: 'screen', value: ir.text(shown.name) },
+        ...[...given].map(([prop, value]) => ({ name: fields.get(prop)!, value })),
+      ],
+      type: { kind: 'object', name: FRAME_ROUTE },
+    }
+    this.frameRoutes.push(route)
+    return route
+  }
+
+  /** The model of the routes of the Frame, once every screen it opens is known. */
+  get frameModels(): ir.Model[] {
+    const model = this.frameModel
+    if (!model) return []
+    for (const route of this.frameRoutes) {
+      const given = new Map(route.fields.map((field) => [field.name, field.value]))
+      route.fields = model.fields.map(({ name, type }) => ({
+        name,
+        value: given.get(name) ?? { kind: 'nothing', type: type as ir.OptionalType },
+      }))
+    }
+    return [model]
   }
 
   /** Whether a name holds the router, as `router` does after `const router = useRouter()`. */
@@ -610,7 +719,7 @@ export class Stores {
         if (!written) throw refuse(context, whole, 'unsupported-store', refusal)
         if (kept.kind === 'state') {
           const { value: given, storageKey, secure } = storedInitial(written, context)
-          const initially = { ...context, stores: undefined }
+          const initially = { ...context, stores: undefined, settings: this }
           const initial = conform(
             lowerExpression(given, initially, kept.type),
             kept.type,

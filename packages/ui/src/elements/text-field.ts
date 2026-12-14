@@ -4,6 +4,7 @@ import type { ElementReader } from './reader.js'
 export function textField(element: ElementReader): ir.TextInput | undefined {
   const text = element.model('string')
   const hint = ir.interpolate([element.attribute('placeholder') ?? ir.text('')])
+  const hintColor = element.placeholderColor()
   const single = element.tag === 'Input'
   const focused = element.attribute('focused')
   if (focused && focused.type.kind !== 'boolean')
@@ -49,6 +50,7 @@ export function textField(element: ElementReader): ir.TextInput | undefined {
       ...(error && { error }),
       text,
       hint,
+      ...(hintColor && { hintColor }),
       style,
       span: element.span,
     }

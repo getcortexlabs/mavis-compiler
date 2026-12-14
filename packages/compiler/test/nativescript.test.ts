@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -23,7 +23,30 @@ function project(files: Record<string, string>): string {
     }),
     'node_modules/nativescript-vue/package.json':
       '{ "name": "nativescript-vue", "types": "index.d.ts" }',
-    'node_modules/nativescript-vue/index.d.ts': "export * from 'vue'\n",
+    'node_modules/@nativescript/core/package.json':
+      '{ "name": "@nativescript/core", "types": "index.d.ts" }',
+    'node_modules/@nativescript/core/index.d.ts': `export declare namespace ApplicationSettings {
+  function getString(key: string): string | undefined
+  function getString(key: string, defaultValue: string): string
+  function getNumber(key: string): number | undefined
+  function getNumber(key: string, defaultValue: number): number
+  function getBoolean(key: string): boolean | undefined
+  function getBoolean(key: string, defaultValue: boolean): boolean
+  function setString(key: string, value: string): void
+  function setNumber(key: string, value: number): void
+  function setBoolean(key: string, value: boolean): void
+  function hasKey(key: string): boolean
+  function remove(key: string): void
+  function clear(): void
+}
+export declare namespace Dialogs {
+  function alert(message: string): Promise<void>
+}
+`,
+    'node_modules/nativescript-vue/index.d.ts': `export * from 'vue'
+export declare function $navigateTo(page: unknown, options?: { props?: Record<string, unknown> }): void
+export declare function $navigateBack(): void
+`,
     ...files,
   }
   for (const [path, text] of Object.entries(all)) {
@@ -74,6 +97,12 @@ function add() {
     <Page>
       <ActionBar title="Tasks">
         <ActionItem text="Clear" ios.position="right" @tap="tasks = []" />
+        <ActionItem
+          ios.systemIcon="13"
+          android.systemIcon="ic_menu_revert"
+          ios.position="left"
+          @tap="title = ''"
+        />
       </ActionBar>
       <ScrollView>
         <StackLayout padding="16">
@@ -115,6 +144,132 @@ Label {
 `,
 }
 
+const pages: Record<string, string> = {
+  'nativescript.config.ts': `export default { id: 'org.example.expenses', appPath: 'src' }\n`,
+  'src/app.ts': `import { createApp } from 'nativescript-vue'
+import App from './App.vue'
+
+createApp(App).start()
+`,
+  'src/models.ts': `export interface Expense {
+  id: number
+  title: string
+  amount: number
+}
+`,
+  'src/App.vue': `<script setup lang="ts">
+import Home from './Home.vue'
+</script>
+
+<template>
+  <Frame>
+    <Home />
+  </Frame>
+</template>
+`,
+  'src/Home.vue': `<script setup lang="ts">
+import { ref } from 'nativescript-vue'
+import Detail from './Detail.vue'
+import type { Expense } from './models'
+
+const expenses = ref<Expense[]>([{ id: 1, title: 'Rent', amount: 950 }])
+</script>
+
+<template>
+  <Page>
+    <ActionBar title="Expenses" />
+    <ListView :items="expenses" @itemTap="$navigateTo(Detail, { props: { expense: $event.item } })">
+      <template #default="{ item, index }">
+        <Label :text="\`\${index + 1}. \${item.title}\`" />
+      </template>
+    </ListView>
+  </Page>
+</template>
+`,
+  'src/Detail.vue': `<script setup lang="ts">
+import { $navigateTo } from 'nativescript-vue'
+import Editor from './Editor.vue'
+import type { Expense } from './models'
+
+const props = defineProps<{ expense: Expense }>()
+
+function edit() {
+  $navigateTo(Editor, { props: { expense: props.expense, step: 5 } })
+}
+</script>
+
+<template>
+  <Page>
+    <ActionBar :title="expense.title" />
+    <Button text="Edit" @tap="edit" />
+  </Page>
+</template>
+`,
+  'src/Editor.vue': `<script setup lang="ts">
+import { $navigateBack } from 'nativescript-vue'
+import type { Expense } from './models'
+
+const props = withDefaults(defineProps<{ expense: Expense; step?: number }>(), { step: 1 })
+
+function more() {
+  props.expense.amount += props.step
+  $navigateBack()
+}
+</script>
+
+<template>
+  <Page>
+    <ActionBar title="Amount" />
+    <Button text="More" @tap="more" />
+  </Page>
+</template>
+`,
+}
+
+const settings: Record<string, string> = {
+  'src/session.ts': `import { ref } from 'nativescript-vue'
+import { ApplicationSettings } from '@nativescript/core'
+
+export const signedIn = ref(ApplicationSettings.getBoolean('signed-in', false))
+
+export function signIn() {
+  signedIn.value = true
+  ApplicationSettings.setBoolean('signed-in', true)
+}
+`,
+  'src/App.vue': `<script setup lang="ts">
+import { computed, ref } from 'nativescript-vue'
+import { ApplicationSettings, Dialogs } from '@nativescript/core'
+import { signedIn, signIn } from './session'
+
+const name = ref(ApplicationSettings.getString('user.name', ''))
+const visits = ref(ApplicationSettings.getNumber('visits', 0) + 1)
+const known = computed(() => ApplicationSettings.hasKey('user.name'))
+
+function save() {
+  ApplicationSettings.setString('user.name', name.value)
+  ApplicationSettings.setNumber('visits', visits.value)
+}
+
+function forget() {
+  ApplicationSettings.remove('user.name')
+}
+</script>
+
+<template>
+  <Page>
+    <StackLayout>
+      <TextField v-model="name" hint="Name" />
+      <Label :text="known ? 'Saved' : 'New'" />
+      <Button text="Save" @tap="save" />
+      <Button text="Forget" @tap="forget" />
+      <Button v-if="!signedIn" text="Sign in" @tap="signIn" />
+    </StackLayout>
+  </Page>
+</template>
+`,
+}
+
 describe('NativeScript-Vue', () => {
   it('compiles the elements of NativeScript to SwiftUI', () => {
     const result = build(project(tasks), 'src/App.vue', 'swiftui')
@@ -123,6 +278,7 @@ describe('NativeScript-Vue', () => {
     expect(app).toContain('NavigationStack {')
     expect(app).toContain('.navigationTitle(Text(verbatim: "Tasks"))')
     expect(app).toContain('ToolbarItem(placement: .topBarTrailing) {')
+    expect(app).toContain('ToolbarItem(placement: .topBarLeading) {')
     expect(app).toContain(
       'Text(verbatim: "Today")\n                        .modifier(MvFont(size: 22, weight: .bold))',
     )
@@ -191,9 +347,46 @@ createApp(App).start()
     ])
   })
 
-  it.skipIf(!hasSwift)('type-checks in Swift', { timeout: 120_000 }, () => {
-    const dir = project(tasks)
-    const result = build(dir, 'src/App.vue', 'swiftui')
+  it(
+    'goes from page to page with $navigateTo and $navigateBack, given the props of each',
+    { timeout: 60_000 },
+    () => {
+      const result = build(project(pages), 'src/app.ts', 'swiftui')
+      expect(messages(result)).toEqual([])
+      const app = file(result, 'App.swift')
+      expect(app).toContain(
+        'NavigationStack(path: _MavisRoute<FrameRoute>.path(Bindable(FrameStore.shared).path))',
+      )
+      expect(app).toContain('if route.screen == "Editor" {')
+      expect(app).toContain(
+        'Editor(expense: route.editorExpense!, step: (route.editorStep ?? 1.0))',
+      )
+      expect(app).toContain('Detail(expense: route.detailExpense!)')
+      const home = file(result, 'Home.swift')
+      expect(home).toContain('SwiftUI.List {')
+      expect(home).toContain('ForEach(MvIndexed(expenses), id: \\.element.id) { index, item in')
+      expect(home).toContain('Text(verbatim: "\\(index + 1). \\(item.title)")')
+      expect(home).toContain(
+        'FrameStore.shared.path = FrameStore.shared.path + [FrameRoute(screen: "Detail", editorExpense: nil, editorStep: nil, detailExpense: item)]',
+      )
+      const detail = file(result, 'Detail.swift')
+      expect(detail).toContain(
+        'FrameRoute(screen: "Editor", editorExpense: expense, editorStep: 5.0, detailExpense: nil)',
+      )
+      expect(file(result, 'Editor.swift')).toContain(
+        'FrameStore.shared.path = FrameStore.shared.path.mvSlice(',
+      )
+      expect(messages(build(project(pages), 'src/app.ts', 'compose'))).toEqual([])
+    },
+  )
+
+  it.skipIf(!hasSwift).each([
+    ['the tasks', tasks, 'src/App.vue'],
+    ['the pages', pages, 'src/app.ts'],
+    ['the settings', settings, 'src/App.vue'],
+  ])('type-checks %s in Swift', { timeout: 120_000 }, (_, files, entry) => {
+    const dir = project(files)
+    const result = build(dir, entry, 'swiftui')
     expect(messages(result)).toEqual([])
     const out = join(dir, 'out')
     const paths = result.files
@@ -254,4 +447,128 @@ ${body}
       ).toEqual(['A Span takes its text, for now: give the Label the style of its text'])
     },
   )
+
+  it('keeps on the device what ApplicationSettings keeps', { timeout: 60_000 }, () => {
+    const swift = build(project(settings), 'src/App.vue', 'swiftui')
+    expect(messages(swift)).toEqual([])
+    const store = file(swift, 'SettingsStore.swift')
+    expect(store).toContain('var userName: String? = MavisStorage.read("user.name", default: nil)')
+    expect(store).toContain('var visits: Double? = MavisStorage.read("visits", default: nil)')
+    const session = file(swift, 'SessionStore.swift')
+    expect(session).toContain('var signedIn: Bool = (SettingsStore.shared.signedIn ?? false)')
+    expect(swift.files.map(({ contents }) => contents).join('\n')).toContain(
+      'SettingsStore.shared.signedIn = true',
+    )
+    const app = file(swift, 'App.swift')
+    expect(app).toContain('(SettingsStore.shared.userName ?? "")')
+    expect(app).toContain('SettingsStore.shared.userName = name')
+    expect(app).toContain('SettingsStore.shared.userName = nil')
+    expect(app).toContain('(SettingsStore.shared.userName != nil)')
+    const kotlin = build(project(settings), 'src/App.vue', 'compose')
+    expect(messages(kotlin)).toEqual([])
+    const refused = build(
+      project({
+        ...settings,
+        'src/App.vue': settings['src/App.vue']!.replace(
+          "ApplicationSettings.remove('user.name')",
+          "Dialogs.alert('Forgotten')",
+        ).replace(
+          "ApplicationSettings.setNumber('visits', visits.value)",
+          "ApplicationSettings.setString('visits', 'many')",
+        ),
+      }),
+      'src/App.vue',
+      'swiftui',
+    )
+    expect(messages(refused)).toEqual([
+      'visits is kept as one type, the same in every get and set',
+      'visits is kept as one type, the same in every get and set',
+      'Dialogs.alert of @nativescript/core is not supported yet: show an <Alert v-model="shown" title="…"> in the Page',
+    ])
+  })
+
+  it(
+    'says why a page is refused once, and not again where it is opened',
+    { timeout: 60_000 },
+    () => {
+      const broken = {
+        ...pages,
+        'src/Editor.vue': pages['src/Editor.vue']!.replace(
+          'withDefaults(defineProps<{ expense: Expense; step?: number }>(), { step: 1 })',
+          'withDefaults(defineProps<{ expense: Expense; step?: number }>(), { step: 1 })\nconst draft = ref(props.expense.title)',
+        ).replace(
+          "import { $navigateBack } from 'nativescript-vue'",
+          "import { $navigateBack, ref } from 'nativescript-vue'",
+        ),
+      }
+      expect(messages(build(project(broken), 'src/app.ts', 'swiftui'))).toEqual([
+        'An initial value cannot read props, state or computed values yet',
+      ])
+    },
+  )
+
+  it('compiles the example of the guide', { timeout: 60_000 }, () => {
+    const guide = readFileSync(join(root, 'docs/guide/nativescript.md'), 'utf8')
+    const written = (name: string) =>
+      new RegExp('```(?:ts|vue) \\[' + name.replace('.', '\\.') + '\\]\\n([\\s\\S]*?)```').exec(
+        guide,
+      )![1]!
+    const dir = project({
+      'src/app.ts': written('src/app.ts'),
+      'src/App.vue': written('src/App.vue'),
+    })
+    for (const target of ['swiftui', 'compose'] as const)
+      expect(messages(build(dir, 'src/app.ts', target))).toEqual([])
+  })
+
+  it('says what a ListView needs to keep its rows', { timeout: 60_000 }, () => {
+    const list = (body: string) =>
+      messages(
+        build(
+          project({
+            'src/App.vue': `<script setup lang="ts">
+import { ref } from 'nativescript-vue'
+
+interface Thing {
+  title: string
+}
+
+const words = ref(['one', 'two'])
+const things = ref<Thing[]>([{ title: 'one' }])
+const picked = ref('')
+
+function open(word: string) {
+  picked.value = word
+}
+</script>
+
+<template>
+  <Page>
+${body}
+  </Page>
+</template>
+`,
+          }),
+          'src/App.vue',
+          'swiftui',
+        ),
+      )
+    const row = '<template #default="{ item }"><Label :text="item" /></template>'
+    expect(list(`<ListView :items="words" @itemTap="open($event.item)">${row}</ListView>`)).toEqual(
+      [],
+    )
+    expect(list(`<ListView>${row}</ListView>`)).toContain(
+      'A ListView shows its :items, as <ListView :items="expenses">',
+    )
+    expect(
+      list(
+        '<ListView :items="things"><template #default="{ item }"><Label :text="item.title" /></template></ListView>',
+      ),
+    ).toContain(
+      'A ListView keeps each row by its item, a string or a number, or by an id field of it',
+    )
+    expect(list(`<ListView :items="words" @itemTap="open">${row}</ListView>`)).toContain(
+      'itemTap gives $event.item and $event.index: call the function with them, as @itemTap="open($event.item)"',
+    )
+  })
 })

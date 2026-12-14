@@ -37,6 +37,7 @@ import {
 import ts from 'typescript'
 import type { ComponentBindings } from './bindings.js'
 import { importedFromVue, isVueModule } from './imports.js'
+import { NATIVESCRIPT_CORE } from './nativescript.js'
 import { macros } from './macros.js'
 import { lowerWatchEffect, lowerWatcher } from './watch.js'
 
@@ -686,6 +687,7 @@ export function lowerScript(
             AXIOS_MODULE,
             'pinia',
             'vue-router',
+            ...NATIVESCRIPT_CORE,
           ].includes(statement.moduleSpecifier.text))
       if (isKnown || importsTypes(statement, checker)) return
       throw refuse(context, statement, 'unsupported-import', IMPORTS)

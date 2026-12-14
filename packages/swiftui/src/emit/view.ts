@@ -342,13 +342,13 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       if (node.multiline) {
         if (node.minLines || node.maxLines) {
           out.line(
-            `SwiftUI.TextField("", text: ${control(node.text, site)}, prompt: ${text(node.hint, site)}, axis: .vertical)`,
+            `SwiftUI.TextField("", text: ${control(node.text, site)}, prompt: ${prompt(node, site)}, axis: .vertical)`,
           )
           out.line(`.lineLimit(${node.minLines ?? 1}...${node.maxLines ?? 'Int.max'})`)
           focus()
         } else
           out.block(
-            `MvTextArea(value: ${expression(ir.controlRead(node.text), site)}, hint: ${expression(node.hint, site)}) {`,
+            `MvTextArea(value: ${expression(ir.controlRead(node.text), site)}, hint: ${expression(node.hint, site)}${node.hintColor ? `, hintColor: ${color(node.hintColor)}` : ''}) {`,
             () => {
               out.line(`TextEditor(text: ${control(node.text, site)})`)
               focus()
@@ -361,7 +361,7 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         out.block('VStack(alignment: .leading) {', () => {
           const field = node.secure ? 'SecureField' : 'TextField'
           out.line(
-            `SwiftUI.${field}(text: ${control(node.text, site)}) { ${text(node.hint, site)} }`,
+            `SwiftUI.${field}(text: ${control(node.text, site)}${prompted(node, site)}) { ${text(node.hint, site)} }`,
           )
           focus()
           if (node.keyboard && site.platform === 'mobile') {
@@ -387,7 +387,7 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         modified([...inner, ...outer], false)
         break
       }
-      out.block(`TextField(text: ${control(node.text, site)}) {`, () =>
+      out.block(`TextField(text: ${control(node.text, site)}${prompted(node, site)}) {`, () =>
         out.line(text(node.hint, site)),
       )
       focus()
@@ -860,6 +860,17 @@ function quoted(written: string): string {
 }
 
 /** `verbatim`, because a string literal given to `Text` is a localization key and Markdown. */
+/** What a field shows while it is empty, in its own color where it has one. */
+function prompt(node: ir.TextInput, site: Site): string {
+  const hint = text(node.hint, site)
+  return node.hintColor ? `${hint}.foregroundStyle(${color(node.hintColor)})` : hint
+}
+
+/** The prompt of a field whose hint has a color of its own, which its label cannot be given. */
+function prompted(node: ir.TextInput, site: Site): string {
+  return node.hintColor ? `, prompt: ${prompt(node, site)}` : ''
+}
+
 function text(content: ir.Expression, site: Site): string {
   return `Text(verbatim: ${expression(content, site)})`
 }

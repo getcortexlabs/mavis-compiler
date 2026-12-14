@@ -1,7 +1,7 @@
 import ts from 'typescript'
 
 /** What a Vue template's scope is destructured from, in the module that types it. */
-const TEMPLATE_SCOPE = '__mavis'
+export const TEMPLATE_SCOPE = '__mavis'
 
 /**
  * The symbol of a name as the script knows it: what it imports, and not the name that a Vue

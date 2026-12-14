@@ -24,6 +24,13 @@ export interface Style {
   cornerRadius?: number
   /** From 0, which is not seen, to 1. */
   opacity?: number
+  /** Lines along its edges, inside them, each side with its own. */
+  border?: Border
+  /** What it casts on what is behind it. */
+  shadow?: Shadow
+  /** It is at least as large as these, whatever it holds. */
+  minWidth?: number
+  minHeight?: number
   /** The material behind what it holds, in place of a background. */
   glass?: Glass
   /** How near two pieces of glass inside it come before they join into one. */
@@ -32,6 +39,14 @@ export interface Style {
   color?: Color
   fontSize?: number
   fontWeight?: FontWeight
+  /** Room between the letters of its text, and of the text inside it, in ems of their size. */
+  letterSpacing?: number
+  /** Room added between the lines of its text, and of the text inside it, in points. */
+  lineSpacing?: number
+  /** A line under its text, and the text inside it, or through it. */
+  decoration?: 'underline' | 'strikethrough'
+  /** Its text written in capitals, or in small letters. */
+  textCase?: 'upper' | 'lower'
   /**
    * Its text, and the text inside it, stays the size it is written at when the person asks the
    * system for larger text. It grows with that setting otherwise.
@@ -55,6 +70,8 @@ export const CHANGING = [
   'cornerRadius',
   'padding',
   'margin',
+  'border',
+  'shadow',
 ] as const satisfies (keyof Style)[]
 
 export interface StyleCase {
@@ -79,8 +96,31 @@ export function paintsBehind(style: Style): boolean {
   return (
     style.background !== undefined ||
     style.glass !== undefined ||
+    style.border !== undefined ||
+    style.shadow !== undefined ||
     (style.when ?? []).some((c) => c.style.background !== undefined)
   )
+}
+
+/** The lines along the edges of a view: a side has one only where it is given one. */
+export interface Border {
+  top?: Line
+  trailing?: Line
+  bottom?: Line
+  leading?: Line
+}
+
+export interface Line {
+  width: number
+  color: Color
+}
+
+/** A shadow, as far from the view as its offsets and as soft as its blur, in points. */
+export interface Shadow {
+  x: number
+  y: number
+  blur: number
+  color: Color
 }
 
 export type Extent = number | 'fill'

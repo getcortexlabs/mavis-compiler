@@ -7,6 +7,7 @@ import { readTemplate, type TemplateNode } from './template-tree.js'
 import type { Routes } from '@rafaelaugusto/mavis-compiler-frontend'
 import { readRoutes } from './router.js'
 import { buildVirtualModule, type VirtualModule } from './virtual.js'
+import { isNativeScript } from './nativescript.js'
 
 /** A component as it is read before any of it is typed. */
 export interface Source {
@@ -18,6 +19,8 @@ export interface Source {
   sheet: Sheet
   /** The routes of vue-router that its `<RouterView>` shows, and where that is written. */
   router?: { read: Routes; span: ir.Span }
+  /** Whether it is a component of a NativeScript app, whose `<Frame>` opens screens over its first. */
+  nativeScript?: true
 }
 
 export function readSource(
@@ -31,10 +34,20 @@ export function readSource(
   const template = readTemplate(sfc.template, file, diagnostics)
   const sheet = readSheet(sfc.styles, file, diagnostics, theme)
   if (!template || diagnostics.length > 0) return undefined
-  const module = buildVirtualModule(file, path, sfc.script, template, outline)
+  const nativeScript = isNativeScript(path)
+  const module = buildVirtualModule(file, path, sfc.script, template, outline, nativeScript)
   const view = routerView(template)
   const router = view && { read: readRoutes(path), span: view.span }
-  return { file, path, outline, template, module, sheet, ...(router && { router }) }
+  return {
+    file,
+    path,
+    outline,
+    template,
+    module,
+    sheet,
+    ...(router && { router }),
+    ...(nativeScript && { nativeScript: true as const }),
+  }
 }
 
 /** The `<RouterView>` of a template, which shows the screens of vue-router. */

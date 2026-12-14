@@ -20,7 +20,7 @@ function visit() {
 
 <template>
   <Stack>
-    <Text :text="`Visits: ${visits}`" letterSpacing="2" />
+    <Text :text="`Visits: ${visits}`" textShadow="0 1 2 black" />
     <Button text="Visit" @click="visit" />
   </Stack>
 </template>
@@ -28,7 +28,7 @@ function visit() {
 
 ```
 src/Profile.vue:7:18: error: Math.min is not supported yet [unsupported-expression]
-src/Profile.vue:13:39: error: letterSpacing is not supported on Text yet [unknown-attribute]
+src/Profile.vue:13:39: error: textShadow is not supported on Text yet [unknown-attribute]
 ```
 
-Um build relata todas as recusas de um componente, e nenhum arquivo é escrito para ele. Um atributo que o Mavis Compiler não conhece é recusado como qualquer outro código. Ele nunca é descartado, porque uma view que perde o espaçamento entre letras em silêncio é uma view diferente.
+Um build relata todas as recusas de um componente, e nenhum arquivo é escrito para ele. Um atributo que o Mavis Compiler não conhece é recusado como qualquer outro código. Ele nunca é descartado, porque uma view que perde a sombra do texto em silêncio é uma view diferente.

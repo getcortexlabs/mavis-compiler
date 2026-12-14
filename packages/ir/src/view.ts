@@ -351,6 +351,8 @@ export interface TextInput {
   text: ControlValue
   /** What it shows while it is empty. */
   hint: Expression
+  /** The color of the hint, where it is not the one of the system. */
+  hintColor?: Color
   style: Style
   span: Span
 }

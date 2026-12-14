@@ -23,6 +23,8 @@ import { isGlobal } from './builtin.js'
 import { lowerDateSetter } from './dates.js'
 import { axiosAwaited, isReadResponse, lowerAxios, lowerRequest, webResponse } from './http.js'
 import { storeRead } from '../stores.js'
+import { frameUpdates } from './frame.js'
+import { settingsUpdates } from './settings.js'
 import { conform, describeType, lowerType } from './type.js'
 
 const assignments = new Map<ts.SyntaxKind, ir.AssignmentOperator>([
@@ -52,7 +54,11 @@ export function lowerBody(body: ts.ConciseBody, context: Context): ir.Statement[
   }
   if (!context.result && isPromiseChain(body)) return lowerChain(body, true, context)
   const only = () => (context.result ? giveBack(body, body, context) : lowerEffect(body, context))
-  const many = context.result ? undefined : context.bindings.updates?.(body, context)
+  const many = context.result
+    ? undefined
+    : (frameUpdates(body, context) ??
+      settingsUpdates(body, context) ??
+      context.bindings.updates?.(body, context))
   return many ?? recover(context.diagnostics, () => [only()]) ?? []
 }
 
@@ -108,6 +114,8 @@ function lowerStatement(node: ts.Statement, context: Context): ir.Statement[] {
   if (ts.isExpressionStatement(node))
     return (
       storeUpdates(node.expression, context) ??
+      frameUpdates(node.expression, context) ??
+      settingsUpdates(node.expression, context) ??
       context.bindings.updates?.(node.expression, context) ?? [
         lowerEffect(node.expression, context),
       ]

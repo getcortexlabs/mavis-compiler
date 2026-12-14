@@ -1,6 +1,6 @@
 # Expenses
 
-The Vue, React and Dart versions of Expenses exercise the same native interactions. Filter the list to open expenses, open **Groceries**, and choose **Edit amount**. Change 82.40 to 80.00 and save. Back on the list, the filter is still on and the total to pay is 129.00. Cancel or native Back from the editor discards the draft. [Vue](src/Expenses.vue), [React](react/Expenses.tsx), [Dart](dart/expenses.dart)
+The Vue, React, Dart and NativeScript-Vue versions of Expenses exercise the same native interactions. Filter the list to open expenses, open **Groceries**, and choose **Edit amount**. Change 82.40 to 80.00 and save. Back on the list, the filter is still on and the total to pay is 129.00. Cancel or native Back from the editor discards the draft. [Vue](src/Expenses.vue), [React](react/Expenses.tsx), [Dart](dart/expenses.dart), [NativeScript-Vue](nativescript/src/Expenses.vue)
 
 | Build                       | Project                                    |
 | --------------------------- | ------------------------------------------ |
@@ -22,7 +22,7 @@ node packages/compiler/dist/cli.js build fixtures/counter/vue/Counter.vue --targ
 node packages/compiler/dist/cli.js build fixtures/counter/vue/Counter.vue --target compose --out out/kotlin
 ```
 
-For a runnable app, the compiler follows the root component's imports and generates its host project. For Dart, run `dart pub get` at the repository root first. Use `src/Expenses.vue`, `react/Expenses.tsx` or `dart/expenses.dart` in any of the four commands.
+For a runnable app, the compiler follows the root component's imports and generates its host project. For Dart, run `dart pub get` at the repository root first. For NativeScript-Vue, run `npm ci --ignore-scripts` in `nativescript` first: it is a project of its own, started from `nativescript/src/app.ts`. Use `src/Expenses.vue`, `react/Expenses.tsx`, `dart/expenses.dart` or `nativescript/src/app.ts` in any of the four commands.
 
 ```sh
 cd examples/expenses

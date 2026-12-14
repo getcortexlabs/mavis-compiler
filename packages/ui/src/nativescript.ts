@@ -15,6 +15,45 @@ interface Translation {
 
 const AXIS = { name: 'axis', values: { vertical: 'vertical', horizontal: 'horizontal' } }
 
+/** The numbers of `UIBarButtonSystemItem` that `ios.systemIcon` takes, as the actions of Mavis. */
+const SYSTEM_ICONS: Values = {
+  0: 'done',
+  1: 'cancel',
+  2: 'edit',
+  3: 'save',
+  4: 'add',
+  7: 'compose',
+  8: 'reply',
+  9: 'share',
+  10: 'organize',
+  11: 'bookmarks',
+  12: 'search',
+  13: 'refresh',
+  14: 'stop',
+  15: 'camera',
+  16: 'trash',
+  17: 'play',
+  18: 'pause',
+  19: 'rewind',
+  20: 'fastForward',
+  21: 'undo',
+  22: 'redo',
+}
+
+/** The icons of Android that `android.systemIcon` takes, as the actions of Mavis. */
+const ANDROID_ICONS: Values = {
+  ic_menu_add: 'add',
+  ic_menu_edit: 'edit',
+  ic_menu_save: 'save',
+  ic_menu_search: 'search',
+  ic_menu_delete: 'trash',
+  ic_menu_close_clear_cancel: 'cancel',
+  ic_menu_share: 'share',
+  ic_menu_camera: 'camera',
+  ic_menu_revert: 'undo',
+  ic_menu_send: 'reply',
+}
+
 const FIELD = {
   hint: 'placeholder',
   keyboardType: {
@@ -33,7 +72,11 @@ const ELEMENTS: Readonly<Record<string, Translation>> = {
   ActionBar: { tag: 'Toolbar' },
   ActionItem: {
     tag: 'Action',
-    attributes: { 'ios.position': { name: 'placement', values: { left: 'start', right: 'end' } } },
+    attributes: {
+      'ios.position': { name: 'placement', values: { left: 'start', right: 'end' } },
+      'ios.systemIcon': { name: 'action', values: SYSTEM_ICONS },
+      'android.systemIcon': { name: 'action', values: ANDROID_ICONS },
+    },
     events: { tap: 'click' },
   },
   NavigationButton: { tag: 'BackButton' },
@@ -52,6 +95,7 @@ const ELEMENTS: Readonly<Record<string, Translation>> = {
     attributes: { stretch: { name: 'fit', values: { aspectFit: 'contain', aspectFill: 'cover' } } },
   },
   WebView: { tag: 'WebView' },
+  ListView: { tag: 'List' },
 }
 
 /** Elements of NativeScript whose names Mavis Compiler gives other elements. */
@@ -106,7 +150,11 @@ function element(
   const translation = ELEMENTS[node.tag]
   if (!translation) return [{ ...node, children: all(node.children) }]
   let attributes: Attribute[] = []
+  const both = ['ios.systemIcon', 'android.systemIcon'].every((name) =>
+    node.attributes.some((attribute) => attribute.name === name),
+  )
   for (const attribute of node.attributes) {
+    if (both && attribute.name === 'android.systemIcon') continue
     const read = translated(attribute, translation, diagnostics)
     if (read) attributes.push(read)
   }

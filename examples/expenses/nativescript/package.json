@@ -1,0 +1,9 @@
+{
+  "name": "expenses-nativescript",
+  "private": true,
+  "main": "src/app.ts",
+  "dependencies": {
+    "@nativescript/core": "~9.1.4",
+    "nativescript-vue": "^3.1.3"
+  }
+}

@@ -18,6 +18,14 @@ const ON = '__mavisOn'
 const DO = '__mavisDo'
 const TEMPLATE = '__mavisTemplate'
 const NEVER = '__mavisNever'
+const ROWS = '__mavisRows'
+const ROW = '__mavisRow'
+
+/** What a template of NativeScript-Vue goes from page to page with, as a component does. */
+const NAVIGATION = [
+  ['$navigateTo', '<C extends { props: object }>(page: C, options?: { props?: C["props"] }): void'],
+  ['$navigateBack', '(): void'],
+] as const
 
 /**
  * `any` where a name is not one the component declares, so that it is refused as unknown and
@@ -41,6 +49,8 @@ declare function ${GIVE}<T>(value: T): void
 declare function ${ON}<T extends unknown[]>(handler: (...values: T) => unknown): void
 declare function ${DO}<T>(handler: ($event: __MavisFirst<T>) => unknown): void
 declare const ${NEVER}: boolean
+declare function ${ROWS}<T>(items: readonly T[]): { item: T; index: number }[]
+declare function ${ROWS}(items: unknown): { item: unknown; index: number }[]
 type __MavisSlotKeys<R> = R extends unknown ? keyof R : never
 type __MavisSlots<R> = { [K in __MavisSlotKeys<R>]: R extends { [P in K]: infer V } ? V : never }
 type __MavisSlot<C, K extends string> = C extends { slots: infer S }
@@ -71,6 +81,7 @@ export function buildVirtualModule(
   script: Range | undefined,
   template: TemplateNode,
   outline: Outline,
+  nativeScript = false,
 ): VirtualModule {
   const text = new MappedText(file)
   const scriptEnd = script ? text.copy(script).end : 0
@@ -81,6 +92,10 @@ export function buildVirtualModule(
   const unwrapped = vue ? `import('${vue}').ShallowUnwrapRef<${exposed}>` : exposed
   text.add(`\ndeclare const ${CONTEXT}: ${unwrapped}`)
   text.add(PRELUDE)
+  if (nativeScript) {
+    for (const [name, declared] of NAVIGATION)
+      if (!names.includes(name)) text.add(`declare function ${name}${declared}\n`)
+  }
   text.add('type __MavisProps = ')
   if (props) text.copy(props.type)
   else text.add('{}')
@@ -136,8 +151,35 @@ export function buildVirtualModule(
     }
   }
 
+  /**
+   * `<ListView :items="expenses">` of NativeScript, whose template is given `{ item, index }` for
+   * each item, as is what answers `@itemTap` in `$event`.
+   */
+  const listView = (node: TemplateElement) => {
+    const written = node.props.flatMap((prop) => (prop.kind === 'static' ? [] : [prop]))
+    const items = written.find((prop) => prop.kind === 'bound' && prop.name === 'items')
+    const tap = written.find((prop) => prop.kind === 'event' && camelize(prop.name) === 'itemTap')
+    for (const prop of node.props) {
+      if (prop === items || prop === tap || prop.kind === 'static') continue
+      if (prop.kind === 'event') embed(';(() => {', prop.written, '\n})\n')
+      else embed(';(', prop.written, ')\n')
+    }
+    const content = node.slots?.find(({ slot }) => slot === 'default')
+    const scope = content ? content.scope : node.scope
+    const body = [...node.children, ...(node.slots ?? []).flatMap((each) => each.body)]
+    if (items) embed(`for (const ${ROW} of ${ROWS}(`, items.written, ')) {\n')
+    else text.add(`for (const ${ROW} of ${ROWS}(null)) {\n`)
+    if (scope) embed('const ', scope, ` = ${ROW}\n`)
+    if (tap && isFunction(file.text.slice(tap.written.start, tap.written.end)))
+      embed(`;${ON}<any[]>(`, tap.written, '\n)\n')
+    else if (tap) embed(`;${DO}<[typeof ${ROW}]>(($event) => {`, tap.written, '\n})\n')
+    body.forEach(write)
+    text.add('}\n')
+  }
+
   const write = (node: TemplateNode): void => {
-    if (node.kind === 'element') {
+    if (node.kind === 'element' && nativeScript && node.tag === 'ListView') listView(node)
+    else if (node.kind === 'element') {
       for (const part of node.caption ?? []) {
         if (typeof part !== 'string') embed(';(', part, ')\n')
       }

@@ -28,11 +28,24 @@ export class ComponentBindings implements Bindings {
   /** The script's name for what `useRoute()` gives, whose params are props the router gives. */
   private route: string | undefined
   private raising: string | undefined
+  /** What `$event.item` and `$event.index` are in what answers `@itemTap` of a ListView. */
+  private readonly rows = new Map<ts.Symbol, ReadonlyMap<string, ir.Expression>>()
 
   constructor(
     private readonly checker: ts.TypeChecker,
     private readonly scope: TemplateScope,
   ) {}
+
+  /** The row that `$event` is in what answers `@itemTap`, by the names of its fields. */
+  row(event: ts.Symbol, fields: ReadonlyMap<string, ir.Expression>): void {
+    this.rows.set(event, fields)
+  }
+
+  expression(node: ts.Expression): ir.Expression | undefined {
+    if (!ts.isPropertyAccessExpression(node) || !ts.isIdentifier(node.expression)) return undefined
+    const symbol = this.checker.getSymbolAtLocation(node.expression)
+    return symbol && this.rows.get(symbol)?.get(node.name.text)
+  }
 
   declareState(name: ts.Identifier, type: ir.Type, as = name.text): void {
     this.held.set(as, { kind: 'state', name: as, type })
