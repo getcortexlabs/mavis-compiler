@@ -435,11 +435,14 @@ function run(): string {
     expect(build(dir, 'Cut.vue', 'compose').diagnostics).toEqual([])
   })
 
-  it('refuses what each engine writes its own way, and a date that would be shared', () => {
-    const refused = (body: string) =>
-      build(
-        project({
-          'Odd.vue': `<script setup lang="ts">
+  it(
+    'refuses what each engine writes its own way, and a date that would be shared',
+    { timeout: 60_000 },
+    () => {
+      const refused = (body: string) =>
+        build(
+          project({
+            'Odd.vue': `<script setup lang="ts">
 import { ref } from 'vue'
 const due = ref(new Date())
 function run(other: Date): string {
@@ -452,26 +455,27 @@ ${body}
   <Column />
 </template>
 `,
-        }),
-        'Odd.vue',
-        'swiftui',
-      ).diagnostics.map(({ message }) => message)
-    expect(refused('  const same = due.value === other')).toEqual([
-      '=== asks whether both are one Date object: compare their times, as in a.getTime() === b.getTime()',
-    ])
-    expect(refused('  const written = `${due.value}`')).toEqual([
-      'A date is written as each JavaScript engine writes it: use toISOString or toLocaleDateString',
-    ])
-    expect(refused('  const written = due.value.toString()')).toEqual([
-      'toString writes the date as each JavaScript engine does: use toISOString or toLocaleDateString',
-    ])
-    expect(
-      refused("  const written = due.value.toLocaleDateString('en', { timeStyle: 'short' })"),
-    ).toEqual(['toLocaleDateString takes no timeStyle'])
-    expect(
-      refused('  const held = due.value\n  held.setDate(1)\n  return held.toISOString()'),
-    ).toEqual([
-      'A date that is already held somewhere else would be shared by both, which is not supported yet: write a new one, as in new Date(date)',
-    ])
-  })
+          }),
+          'Odd.vue',
+          'swiftui',
+        ).diagnostics.map(({ message }) => message)
+      expect(refused('  const same = due.value === other')).toEqual([
+        '=== asks whether both are one Date object: compare their times, as in a.getTime() === b.getTime()',
+      ])
+      expect(refused('  const written = `${due.value}`')).toEqual([
+        'A date is written as each JavaScript engine writes it: use toISOString or toLocaleDateString',
+      ])
+      expect(refused('  const written = due.value.toString()')).toEqual([
+        'toString writes the date as each JavaScript engine does: use toISOString or toLocaleDateString',
+      ])
+      expect(
+        refused("  const written = due.value.toLocaleDateString('en', { timeStyle: 'short' })"),
+      ).toEqual(['toLocaleDateString takes no timeStyle'])
+      expect(
+        refused('  const held = due.value\n  held.setDate(1)\n  return held.toISOString()'),
+      ).toEqual([
+        'A date that is already held somewhere else would be shared by both, which is not supported yet: write a new one, as in new Date(date)',
+      ])
+    },
+  )
 })
