@@ -118,6 +118,7 @@ export function expression(node: ir.Expression, site: Site): string {
         : converted(expression(node.value, site), node.type)
     case 'rewrite':
       if (node.method === 'trim') site.needs.add('trimmed')
+      if (node.method === 'encodeURIComponent') site.needs.add('uriComponent')
       return `${primary(node.of, site)}.${REWRITINGS[node.method]}`
     case 'match':
       return match(node, site)
@@ -417,6 +418,7 @@ const REWRITINGS: Record<ir.Rewriting['method'], string> = {
   trim: 'trimmed',
   toUpperCase: 'uppercased(with: nil)',
   toLowerCase: 'lowercased(with: nil)',
+  encodeURIComponent: 'uriComponent',
 }
 
 /**

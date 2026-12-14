@@ -106,6 +106,252 @@ function requested(
   }
 }
 
+export const AXIOS_MODULE = 'axios'
+
+const AXIOS_METHODS = new Map<string, ir.Fetch['method']>([
+  ['get', 'GET'],
+  ['delete', 'DELETE'],
+  ['post', 'POST'],
+  ['put', 'PUT'],
+  ['patch', 'PATCH'],
+])
+
+/** The axios that a call goes through: its own, or one of `axios.create({ baseURL, headers })`. */
+interface AxiosClient {
+  base: string | undefined
+  headers: ir.RecordEntry[]
+}
+
+/** Whether a name is the default export of axios, as `import axios from 'axios'` names it. */
+function isAxios(node: ts.Expression, checker: ts.TypeChecker): boolean {
+  if (!ts.isIdentifier(node)) return false
+  const declaration = checker.getSymbolAtLocation(node)?.declarations?.[0]
+  return Boolean(
+    declaration &&
+    ts.isImportClause(declaration) &&
+    !declaration.isTypeOnly &&
+    ts.isStringLiteral(declaration.parent.moduleSpecifier) &&
+    declaration.parent.moduleSpecifier.text === AXIOS_MODULE,
+  )
+}
+
+/** The `axios.create(config)` that a name is declared with, there or in the file it comes from. */
+function axiosCreated(
+  node: ts.Identifier,
+  checker: ts.TypeChecker,
+): { declared: ts.VariableDeclaration; made: ts.CallExpression } | undefined {
+  let symbol = checker.getSymbolAtLocation(node)
+  if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol)
+  const declared = symbol?.valueDeclaration
+  const made = declared && ts.isVariableDeclaration(declared) ? declared.initializer : undefined
+  return made &&
+    ts.isCallExpression(made) &&
+    ts.isPropertyAccessExpression(made.expression) &&
+    made.expression.name.text === 'create' &&
+    isAxios(made.expression.expression, checker)
+    ? { declared: declared as ts.VariableDeclaration, made }
+    : undefined
+}
+
+/** Whether an imported name is an axios of `axios.create`, which a component may import. */
+export function importsAxios(name: ts.Identifier, checker: ts.TypeChecker): boolean {
+  return axiosCreated(name, checker) !== undefined
+}
+
+/** The axios that a name is: the default export, or a constant made by `axios.create`. */
+function axiosClient(node: ts.Expression, c: Context): AxiosClient | undefined {
+  if (isAxios(node, c.checker)) return { base: undefined, headers: [] }
+  const created = ts.isIdentifier(node) ? axiosCreated(node, c.checker) : undefined
+  if (!created || !ts.isIdentifier(node)) return undefined
+  const { declared, made } = created
+  const fail: (at: ts.Node, message: string) => never = (_, message) => {
+    throw refuse(c, node, 'invalid-request', `${message}, where ${node.text} is made`)
+  }
+  if (!(declared.parent.flags & ts.NodeFlags.Const)) fail(declared, 'An axios of its own is const')
+  const [config, ...more] = made.arguments
+  if (more.length > 0 || (config && !ts.isObjectLiteralExpression(config)))
+    fail(made, 'Write axios.create({ baseURL, headers }) in place')
+  const client: AxiosClient = { base: undefined, headers: [] }
+  for (const p of config && ts.isObjectLiteralExpression(config) ? config.properties : []) {
+    const value = ts.isPropertyAssignment(p) ? p.initializer : undefined
+    const key = p.name && ts.isIdentifier(p.name) ? p.name.text : undefined
+    if (key === 'baseURL' && value && ts.isStringLiteralLike(value)) {
+      client.base = value.text
+    } else if (key === 'headers' && value && ts.isObjectLiteralExpression(value)) {
+      for (const header of value.properties) {
+        const written = ts.isPropertyAssignment(header) ? header.initializer : undefined
+        const key = header.name
+        if (
+          !written ||
+          !ts.isStringLiteralLike(written) ||
+          !key ||
+          !(ts.isIdentifier(key) || ts.isStringLiteral(key))
+        )
+          fail(header, 'Each header of axios.create is a text written in place')
+        client.headers.push({ key: ir.text(key.text), value: ir.text(written.text) })
+      }
+    } else {
+      fail(p, 'axios.create takes baseURL and headers, written in place')
+    }
+  }
+  return client
+}
+
+/** The text that a URL is written to start with, where it starts with text. */
+function leading(node: ts.Expression): string | undefined {
+  while (ts.isParenthesizedExpression(node)) node = node.expression
+  if (ts.isStringLiteralLike(node)) return node.text
+  if (ts.isTemplateExpression(node)) return node.head.text
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)
+    return leading(node.left)
+  return undefined
+}
+
+/** The text of a URL that is written in place, everywhere in it. */
+function written(node: ts.Expression): string {
+  while (ts.isParenthesizedExpression(node)) node = node.expression
+  if (ts.isStringLiteralLike(node)) return node.text
+  if (ts.isTemplateExpression(node))
+    return node.head.text + node.templateSpans.map((span) => span.literal.text).join('')
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)
+    return written(node.left) + written(node.right)
+  return ''
+}
+
+/**
+ * `axios.get<T>(url, config)`, `axios.post<T>(url, data, config)` and the others, of axios or of
+ * an axios of `axios.create`, which are awaited. What it answers is its `data`.
+ */
+export function lowerAxios(call: ts.CallExpression, c: Context): Fetching | undefined {
+  const callee = call.expression
+  if (!ts.isPropertyAccessExpression(callee)) return undefined
+  const client = axiosClient(callee.expression, c)
+  if (!client) return undefined
+  const fail: (node: ts.Node, message: string) => never = (node, message) => {
+    throw refuse(c, node, 'invalid-request', message)
+  }
+  const named = callee.name.text
+  const verb =
+    AXIOS_METHODS.get(named) ??
+    fail(callee.name, 'axios is called with get, post, put, patch or delete, for now')
+  const sends = verb === 'POST' || verb === 'PUT' || verb === 'PATCH'
+  const [url, ...rest] = call.arguments
+  const [data, config, ...more] = sends ? rest : [undefined, ...rest]
+  const shape = `${named}(url${sends ? ', data' : ''}, { params, headers })`
+  if (!url || more.length > 0 || call.arguments.some(ts.isSpreadElement))
+    fail(call, `Write ${shape}`)
+  if (sends && !data) fail(call, `${named} sends data: give it after the url`)
+  if (config && !ts.isObjectLiteralExpression(config))
+    fail(config, `Write the config in place, as ${shape}`)
+  const values = new Map<string, ts.Expression>()
+  for (const p of config && ts.isObjectLiteralExpression(config) ? config.properties : []) {
+    if (
+      (!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) ||
+      !ts.isIdentifier(p.name)
+    )
+      fail(p, 'Write each option by name')
+    if (!['params', 'headers'].includes(p.name.text))
+      fail(p, 'The config of axios takes params and headers, for now')
+    values.set(p.name.text, ts.isShorthandPropertyAssignment(p) ? p.name : p.initializer)
+  }
+  const path = conform(lowerExpression(url!, c), { kind: 'string' }, url!, c)
+  const start = leading(url!)
+  if (client.base !== undefined && !start)
+    fail(url!, 'With a baseURL, write the path from its first character, as `/tasks/${id}`')
+  const isAbsolute = /^[a-z][a-z\d+\-.]*:\/\//i.test(start ?? '')
+  const address =
+    client.base === undefined || isAbsolute
+      ? path
+      : ir.interpolate([
+          ir.text(client.base.replace(/\/+$/, '') + (start!.startsWith('/') ? '' : '/')),
+          path,
+        ])
+  const params = values.get('params')
+  const headers = values.get('headers')
+  const entries = [...client.headers, ...(headers ? [{ spread: lowerHeaders(headers, c) }] : [])]
+  const resolved = c.checker.getResolvedSignature(call)
+  const response = resolved && c.checker.getAwaitedType(resolved.getReturnType())
+  const field = response?.getProperty('data')
+  const held = field && c.checker.getTypeOfSymbolAtLocation(field, call)
+  const answer =
+    !held ||
+    held.flags &
+      (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Void | ts.TypeFlags.Undefined)
+      ? undefined
+      : lowerType(held, call, c)
+  return {
+    method: verb,
+    url: params ? withParams(address, written(url!).includes('?'), params, c) : address,
+    ...(data && { body: lowerExpression(data, c) }),
+    ...(entries.length > 0 && { headers: { kind: 'record' as const, entries, type: HEADERS } }),
+    type: answer,
+  }
+}
+
+/** A URL with the params of axios after it, each as `encodeURIComponent` writes it. */
+function withParams(
+  address: ir.Expression,
+  asks: boolean,
+  params: ts.Expression,
+  c: Context,
+): ir.Expression {
+  const fail: (node: ts.Node, message: string) => never = (node, message) => {
+    throw refuse(c, node, 'invalid-request', message)
+  }
+  if (!ts.isObjectLiteralExpression(params))
+    fail(params, 'Write params in place, as { q: text, page }')
+  const parts: ir.Expression[] = [address]
+  for (const p of params.properties) {
+    if (
+      (!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) ||
+      !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))
+    )
+      fail(p, 'Write each param by name, as { q: text, page }')
+    const name = p.name.text
+    const value = lowerExpression(ts.isShorthandPropertyAssignment(p) ? p.name : p.initializer, c)
+    if (!['string', 'integer', 'double', 'boolean'].includes(value.type.kind))
+      fail(p, 'A param is a string, a number or a boolean, for now')
+    parts.push(ir.text(`${parts.length === 1 && !asks ? '?' : '&'}${encodeURIComponent(name)}=`))
+    parts.push({
+      kind: 'rewrite',
+      method: 'encodeURIComponent',
+      of: value.type.kind === 'string' ? value : ir.interpolate([value]),
+      type: { kind: 'string' },
+    })
+  }
+  return ir.interpolate(parts)
+}
+
+/** The call of axios that a node waits for, as in `await axios.get<Task[]>(url)`. */
+export function axiosAwaited(node: ts.Expression, c: Context): ts.CallExpression | undefined {
+  while (ts.isParenthesizedExpression(node)) node = node.expression
+  if (!ts.isAwaitExpression(node)) return undefined
+  let call: ts.Expression = node.expression
+  while (ts.isParenthesizedExpression(call)) call = call.expression
+  return ts.isCallExpression(call) &&
+    ts.isPropertyAccessExpression(call.expression) &&
+    axiosClient(call.expression.expression, c)
+    ? call
+    : undefined
+}
+
+/**
+ * What an answer of axios is, where a node is one: what is awaited in place, or a variable that
+ * keeps one, which holds its `data`.
+ */
+export function axiosAnswer(node: ts.Expression, c: Context): 'awaited' | 'variable' | undefined {
+  if (axiosAwaited(node, c)) return 'awaited'
+  if (!ts.isIdentifier(node)) return undefined
+  const declaration = c.checker.getSymbolAtLocation(node)?.valueDeclaration
+  return declaration &&
+    ts.isVariableDeclaration(declaration) &&
+    ts.isIdentifier(declaration.name) &&
+    declaration.initializer &&
+    axiosAwaited(declaration.initializer, c)
+    ? 'variable'
+    : undefined
+}
+
 /** `fetch(url, init)`, the web's own, which the module of the language declares. */
 export function isWebFetch(node: ts.Expression, c: Context): node is ts.CallExpression {
   while (ts.isParenthesizedExpression(node)) node = node.expression

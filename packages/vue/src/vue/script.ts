@@ -15,7 +15,9 @@ import {
   refuse,
   supportedType,
   storedInitial,
+  AXIOS_MODULE,
   HTTP_MODULE,
+  importsAxios,
   LINKS_MODULE,
   BACKGROUND_MODULE,
   isOnBackground,
@@ -653,6 +655,7 @@ export function lowerScript(
             LINKS_MODULE,
             BACKGROUND_MODULE,
             I18N_MODULE,
+            AXIOS_MODULE,
             'pinia',
             'vue-router',
           ].includes(statement.moduleSpecifier.text))
@@ -898,7 +901,8 @@ function importsNatives({ importClause }: ts.ImportDeclaration, context: Context
         context.shared?.of(element.name) !== undefined ||
         context.shared?.composable(element.name) !== undefined ||
         context.stores?.of(element.name) !== undefined ||
-        context.stores?.hook(element.name) !== undefined,
+        context.stores?.hook(element.name) !== undefined ||
+        importsAxios(element.name, context.checker),
     )
   )
 }

@@ -21,7 +21,7 @@ import {
 } from './expression.js'
 import { isGlobal } from './builtin.js'
 import { lowerDateSetter } from './dates.js'
-import { isReadResponse, lowerRequest, webResponse } from './http.js'
+import { axiosAwaited, isReadResponse, lowerAxios, lowerRequest, webResponse } from './http.js'
 import { storeRead } from '../stores.js'
 import { conform, describeType, lowerType } from './type.js'
 
@@ -755,15 +755,17 @@ function lowerVariables(node: ts.VariableStatement, context: Context): ir.Statem
   return list.declarations.flatMap(
     (declaration) =>
       recover(context.diagnostics, () =>
-        ts.isObjectBindingPattern(declaration.name)
-          ? destructure(declaration, declaration.name, context)
-          : ts.isArrayBindingPattern(declaration.name)
-            ? positions(declaration, declaration.name, context)
-            : timerCalled(declaration.initializer, context)
-              ? timerVariable(declaration, context)
-              : isReadResponse(declaration, context)
-                ? []
-                : [lowerVariable(declaration, context)],
+        declaration.initializer && axiosAwaited(declaration.initializer, context)
+          ? [axiosVariable(declaration, context)]
+          : ts.isObjectBindingPattern(declaration.name)
+            ? destructure(declaration, declaration.name, context)
+            : ts.isArrayBindingPattern(declaration.name)
+              ? positions(declaration, declaration.name, context)
+              : timerCalled(declaration.initializer, context)
+                ? timerVariable(declaration, context)
+                : isReadResponse(declaration, context)
+                  ? []
+                  : [lowerVariable(declaration, context)],
       ) ?? [],
   )
 }
@@ -1051,6 +1053,56 @@ function fields(pattern: ts.ObjectBindingPattern, of: ir.Expression, context: Co
     }
     return [declareVariable(element.name, () => member, element, element, context)]
   })
+}
+
+/**
+ * An answer of axios kept in a variable, `const response = await axios.get<Task[]>(url)` or
+ * `const { data } = await axios.get<Task[]>(url)`: the variable holds its `data`.
+ */
+function axiosVariable(node: ts.VariableDeclaration, context: Context): ir.Let {
+  const { name, initializer } = node
+  const binding = ts.isObjectBindingPattern(name) ? name.elements : undefined
+  const [only] = binding ?? []
+  const named = ts.isIdentifier(name)
+    ? name
+    : binding?.length === 1 &&
+        only &&
+        !only.dotDotDotToken &&
+        !only.initializer &&
+        ts.isIdentifier(only.name) &&
+        (only.propertyName ?? only.name).getText() === 'data'
+      ? only.name
+      : undefined
+  if (!named)
+    throw refuse(
+      context,
+      name,
+      'invalid-request',
+      'An answer of axios is read as its data, as in const { data } = await axios.get<Task[]>(url)',
+    )
+  const fetching = lowerAxios(axiosAwaited(initializer!, context)!, context)!
+  if (!fetching.type) {
+    throw refuse(
+      context,
+      initializer!,
+      'invalid-request',
+      'Say what axios answers, as in axios.get<Task[]>(url)',
+    )
+  }
+  const { type, ...request } = fetching
+  const value: ir.Fetch = { kind: 'fetch', ...request, type }
+  const declared: ir.Let = {
+    kind: 'let',
+    name: named.text,
+    type: value.type,
+    value,
+    mutable: false,
+    span: context.span(node),
+  }
+  declareLocal(context, named, value.type)
+  const symbol = context.checker.getSymbolAtLocation(named)
+  if (symbol) context.variables.set(symbol, declared)
+  return declared
 }
 
 /** The variable is in reach only after its value is read, which cannot name it. */

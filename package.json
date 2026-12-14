@@ -22,6 +22,7 @@
     "@rafaelaugusto/jolt": "^0.1.0-rc.23",
     "@types/node": "^26.6.11",
     "@types/react": "^18.3.32",
+    "axios": "^1.22.0",
     "pinia": "^4.1.0",
     "prettier": "^3.10.2",
     "react": "^18.3.1",

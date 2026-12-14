@@ -2,7 +2,15 @@ import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
 import { sharedCalled } from '../functions.js'
 import { nativeAwaited, nativeCalled } from '../native.js'
-import { isWebFetch, lowerFetch, lowerWebAnswer, webFetching, webResponse } from './http.js'
+import {
+  axiosAnswer,
+  isWebFetch,
+  lowerAxios,
+  lowerFetch,
+  lowerWebAnswer,
+  webFetching,
+  webResponse,
+} from './http.js'
 import { storeRead } from '../stores.js'
 import { lowerBuiltin, lowerSlice } from './builtin.js'
 import { declareLocal, refuse, type Context, type Signature } from './context.js'
@@ -171,6 +179,8 @@ function lowerUnnarrowed(node: ts.Expression, context: Context, expected?: ir.Ty
     if (node.name.text === 'ok' && webResponse(node.expression, context)) {
       return { kind: 'literal', value: true, type: { kind: 'boolean' } }
     }
+    const answered = axiosAnswer(node.expression, context)
+    if (answered) return axiosData(node, answered, context)
     return lowerMember(node, context)
   }
   if (ts.isAwaitExpression(node)) return lowerAwaited(node, context)
@@ -337,6 +347,34 @@ export function isJsonAnswer(node: ts.Expression, context: Context): boolean {
     call.expression.name.text === 'json' &&
     webResponse(call.expression.expression, context) !== undefined
   )
+}
+
+/** The `data` of an answer of axios, which is what was asked for; the rest of it is not kept. */
+function axiosData(
+  node: ts.PropertyAccessExpression,
+  answered: 'awaited' | 'variable',
+  context: Context,
+): ir.Expression {
+  if (node.name.text !== 'data')
+    throw refuse(
+      context,
+      node.name,
+      'invalid-request',
+      'An answer of axios is read as its data, for now',
+    )
+  if (answered === 'variable') return lowerExpression(node.expression, context)
+  let awaited: ts.Expression = node.expression
+  while (ts.isParenthesizedExpression(awaited)) awaited = awaited.expression
+  const value = awaitedCall(awaited as ts.AwaitExpression, context)
+  if (value.kind !== 'fetch' || !value.fetching.type)
+    throw refuse(
+      context,
+      node,
+      'invalid-request',
+      'Say what axios answers, as in axios.get<Task[]>(url)',
+    )
+  const { type, ...request } = value.fetching
+  return { kind: 'fetch', ...request, type }
 }
 
 /** A value that reading again gives again: a state, a prop, a local or a field of one. */
@@ -1307,6 +1345,7 @@ export function awaitedCall(
   if (ts.isCallExpression(call)) {
     const fetching =
       lowerFetch(call, context) ??
+      lowerAxios(call, context) ??
       (isWebFetch(call, context)
         ? webFetching(call, undefined, context)
         : lowerWebAnswer(call, node, context))
