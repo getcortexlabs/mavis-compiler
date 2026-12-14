@@ -56,7 +56,7 @@ function isNavigation(name: ts.Identifier, checker: ts.TypeChecker): boolean {
 }
 
 /** The component that a name imported from a `.vue` file is, once that file has been read. */
-function componentOf(name: ts.Identifier, context: Context): Shown | undefined {
+function componentOf(name: ts.Identifier, context: Context): Shown | null | undefined {
   const declaration = declarationOf(name, context.checker)
   const from =
     declaration && ts.isImportClause(declaration) ? declaration.parent.moduleSpecifier : undefined
@@ -98,6 +98,7 @@ export function frameUpdates(node: ts.Expression, context: Context): ir.Statemen
   const [target, options, ...more] = node.arguments
   if (more.length > 0) throw fail(more[0]!, '$navigateTo takes a component and its props')
   const shown = target && ts.isIdentifier(target) ? componentOf(target, context) : undefined
+  if (shown === null) return []
   if (!shown)
     throw fail(
       target ?? node,

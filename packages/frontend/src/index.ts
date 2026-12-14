@@ -271,8 +271,9 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
 
   stores.shownAt = (path) => {
     const unit = byPath.get(path)
-    const shown = unit && drafted.get(unit)
-    return shown?.isWhole ? shown.declared : undefined
+    if (!unit) return undefined
+    const shown = drafted.get(unit)
+    return shown?.isWhole ? shown.declared : null
   }
   for (const unit of units) draft(unit)
   const views = placeComponents(drafts, natives.all)

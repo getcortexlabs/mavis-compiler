@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -97,6 +97,12 @@ function add() {
     <Page>
       <ActionBar title="Tasks">
         <ActionItem text="Clear" ios.position="right" @tap="tasks = []" />
+        <ActionItem
+          ios.systemIcon="13"
+          android.systemIcon="ic_menu_revert"
+          ios.position="left"
+          @tap="title = ''"
+        />
       </ActionBar>
       <ScrollView>
         <StackLayout padding="16">
@@ -260,6 +266,7 @@ describe('NativeScript-Vue', () => {
     expect(app).toContain('NavigationStack {')
     expect(app).toContain('.navigationTitle(Text(verbatim: "Tasks"))')
     expect(app).toContain('ToolbarItem(placement: .topBarTrailing) {')
+    expect(app).toContain('ToolbarItem(placement: .topBarLeading) {')
     expect(app).toContain(
       'Text(verbatim: "Today")\n                        .modifier(MvFont(size: 22, weight: .bold))',
     )
@@ -461,6 +468,40 @@ ${body}
       'visits is kept as one type, the same in every get and set',
       'Dialogs.alert of @nativescript/core is not supported yet: show an <Alert v-model="shown" title="…"> in the Page',
     ])
+  })
+
+  it(
+    'says why a page is refused once, and not again where it is opened',
+    { timeout: 60_000 },
+    () => {
+      const broken = {
+        ...pages,
+        'src/Editor.vue': pages['src/Editor.vue']!.replace(
+          'withDefaults(defineProps<{ expense: Expense; step?: number }>(), { step: 1 })',
+          'withDefaults(defineProps<{ expense: Expense; step?: number }>(), { step: 1 })\nconst draft = ref(props.expense.title)',
+        ).replace(
+          "import { $navigateBack } from 'nativescript-vue'",
+          "import { $navigateBack, ref } from 'nativescript-vue'",
+        ),
+      }
+      expect(messages(build(project(broken), 'src/app.ts', 'swiftui'))).toEqual([
+        'An initial value cannot read props, state or computed values yet',
+      ])
+    },
+  )
+
+  it('compiles the example of the guide', { timeout: 60_000 }, () => {
+    const guide = readFileSync(join(root, 'docs/guide/nativescript.md'), 'utf8')
+    const written = (name: string) =>
+      new RegExp('```(?:ts|vue) \\[' + name.replace('.', '\\.') + '\\]\\n([\\s\\S]*?)```').exec(
+        guide,
+      )![1]!
+    const dir = project({
+      'src/app.ts': written('src/app.ts'),
+      'src/App.vue': written('src/App.vue'),
+    })
+    for (const target of ['swiftui', 'compose'] as const)
+      expect(messages(build(dir, 'src/app.ts', target))).toEqual([])
   })
 
   it('says what a ListView needs to keep its rows', { timeout: 60_000 }, () => {

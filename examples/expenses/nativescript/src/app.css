@@ -1,0 +1,18 @@
+Page {
+  background-color: #f2f2f7;
+}
+
+Label {
+  color: #1c1c1e;
+}
+
+.muted {
+  color: rgba(60, 60, 67, 0.6);
+}
+
+.card {
+  background-color: white;
+  border-radius: 16;
+  padding: 14 16 8 16;
+  margin: 0 16 10 16;
+}

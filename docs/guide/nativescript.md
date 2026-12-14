@@ -4,6 +4,13 @@ Mavis Compiler compiles an app written with [NativeScript-Vue](https://nativescr
 
 A project whose `package.json` depends on `nativescript-vue` is read as one. Its templates hold the elements of NativeScript, and what it imports from `nativescript-vue` is what Vue gives, as `ref`, `computed` and `watch`:
 
+```ts [src/app.ts]
+import { createApp } from 'nativescript-vue'
+import App from './App.vue'
+
+createApp(App).start()
+```
+
 ```vue [src/App.vue]
 <script setup lang="ts">
 import { ref } from 'nativescript-vue'
@@ -21,45 +28,111 @@ function add() {
   <Frame>
     <Page>
       <ActionBar title="Tasks" />
-      <StackLayout padding="16">
+      <GridLayout rows="auto, *" padding="16">
         <GridLayout columns="*, auto">
           <TextField v-model="title" hint="What to do" returnKeyType="done" @returnPress="add" />
           <Button col="1" text="Add" :isEnabled="title.length > 0" @tap="add" />
         </GridLayout>
-        <Label v-for="task in tasks" :key="task" :text="task" />
-      </StackLayout>
+        <ListView row="1" :items="tasks">
+          <template #default="{ item }">
+            <Label :text="item" />
+          </template>
+        </ListView>
+      </GridLayout>
     </Page>
   </Frame>
 </template>
 ```
 
 ```sh
-npx @rafaelaugusto/mavis-compiler build src/App.vue --target swiftui --app Tasks --out build
+npx @rafaelaugusto/mavis-compiler build src/app.ts --target swiftui --app Tasks --out build
 ```
 
-Build the root component, as `src/App.vue`, for now: `app.ts`, which starts the app in NativeScript, is not read yet.
+## Starting the app
+
+`app.ts` is built as NativeScript starts it: from the component that `createApp` is given, imported from a `.vue` file. The `app.css` next to it, in the folder that `appPath` of `nativescript.config.ts` names, or `app` when it names none, styles every view of the app before the `<style>` of each component.
 
 ## Elements
 
-| NativeScript                                                         | What it becomes                                                                               |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `Frame`                                                              | A [`Navigation`](/guide/screens) that starts with its first `Page`                            |
-| `Page`, `actionBarHidden`                                            | A `Screen`, and `toolbarHidden`                                                               |
-| `ActionBar`, `ActionItem`                                            | Its toolbar with a title, and its actions; `ios.position` puts one at the start or at the end |
-| `StackLayout`, `orientation`                                         | A `Stack` along its axis                                                                      |
-| `GridLayout`, `rows`, `columns`, `row`, `col`                        | A `Grid`: one row of columns, one column of rows, or its children on top of one another       |
-| `ScrollView`, `ContentView`                                          | A `Scroll` and a `Box`                                                                        |
-| `Label`, `FormattedString`, `Span`                                   | A `Text`; the `Span`s of a `FormattedString` are written one after the other                  |
-| `Button`, `@tap`                                                     | A `Button`. Any other element with `@tap` is pressed as a whole                               |
-| `TextField`, `hint`, `keyboardType`, `returnKeyType`, `@returnPress` | An `Input` with its placeholder, keyboard, return key and submit                              |
-| `TextView`                                                           | A `TextArea`                                                                                  |
-| `Switch`, `Slider` (`minValue`, `maxValue`)                          | A `Toggle` and a `Slider`, through `v-model`                                                  |
-| `Image`, `stretch`                                                   | An `Image`; `aspectFit` and `aspectFill` fit it inside or fill its room                       |
-| `ActivityIndicator`, `busy`                                          | A `Progress` that turns while it is busy                                                      |
-| `WebView`                                                            | A `WebView`                                                                                   |
+| NativeScript                                                         | What it becomes                                                                                                                                                                  |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Frame`                                                              | A [`Navigation`](/guide/screens) that starts with its first `Page`                                                                                                               |
+| `Page`, `actionBarHidden`                                            | A `Screen`, and `toolbarHidden`                                                                                                                                                  |
+| `ActionBar`, `ActionItem`                                            | Its toolbar with a title, and its actions; `ios.position` puts one at the start or at the end, and `ios.systemIcon` or `android.systemIcon` gives it a standard action, as `add` |
+| `StackLayout`, `orientation`                                         | A `Stack` along its axis                                                                                                                                                         |
+| `GridLayout`, `rows`, `columns`, `row`, `col`                        | A `Grid`: one row of columns, one column of rows, or its children on top of one another                                                                                          |
+| `ScrollView`, `ContentView`                                          | A `Scroll` and a `Box`                                                                                                                                                           |
+| `ListView`, `:items`, `@itemTap`                                     | A [`List`](/guide/list-actions) with a row for each item                                                                                                                         |
+| `Label`, `FormattedString`, `Span`                                   | A `Text`; the `Span`s of a `FormattedString` are written one after the other                                                                                                     |
+| `Button`, `@tap`                                                     | A `Button`. Any other element with `@tap` is pressed as a whole                                                                                                                  |
+| `TextField`, `hint`, `keyboardType`, `returnKeyType`, `@returnPress` | An `Input` with its placeholder, keyboard, return key and submit                                                                                                                 |
+| `TextView`                                                           | A `TextArea`                                                                                                                                                                     |
+| `Switch`, `Slider` (`minValue`, `maxValue`)                          | A `Toggle` and a `Slider`, through `v-model`                                                                                                                                     |
+| `Image`, `stretch`                                                   | An `Image`; `aspectFit` and `aspectFill` fit it inside or fill its room                                                                                                          |
+| `ActivityIndicator`, `busy`                                          | A `Progress` that turns while it is busy                                                                                                                                         |
+| `WebView`                                                            | A `WebView`                                                                                                                                                                      |
 
-`isEnabled` disables an element while it is false. The attributes of style, as `margin`, `padding`, `horizontalAlignment`, `fontSize`, `color` and `textWrap`, and the classes of the `<style>` of the component, including rules for an element, as `Label { font-size: 15 }`, are read as in [layout and style](/guide/layout-and-style). A message about an element names it as it was written, as `maxLines is not supported on Label yet`.
+`isEnabled` disables an element while it is false. The attributes of style, as `margin`, `padding`, `horizontalAlignment`, `fontSize`, `color` and `textWrap`, the rules of `app.css` and the classes of the `<style>` of the component, including rules for an element, as `Label { font-size: 15 }`, and for an element inside another, as `.card Image`, are read as in [layout and style](/guide/layout-and-style). A message about an element names it as it was written, as `maxLines is not supported on Label yet`.
+
+## Lists
+
+The template of a `ListView` is given `{ item, index }` for each of its `items`, and what answers `@itemTap` is given the same in `$event`:
+
+```vue
+<ListView :items="expenses" @itemTap="$navigateTo(Detail, { props: { expense: $event.item } })">
+  <template #default="{ item }">
+    <Label :text="item.title" />
+  </template>
+</ListView>
+```
+
+A `List` keeps each row while the items change, so the items are strings or numbers, or objects with an `id` field of either. A function given to `@itemTap` by its name takes nothing: call it with what it needs, as `@itemTap="open($event.item)"`.
+
+## Going from page to page
+
+`$navigateTo` opens the page of a component over the others in the `Frame`, given its props, and `$navigateBack` takes the page on top away. Both are written in a template, or imported from `nativescript-vue` in a script:
+
+```vue [src/Detail.vue]
+<script setup lang="ts">
+import { $navigateBack, $navigateTo } from 'nativescript-vue'
+import Editor from './Editor.vue'
+import type { Expense } from './models'
+
+const props = defineProps<{ expense: Expense }>()
+
+function edit() {
+  $navigateTo(Editor, { props: { expense: props.expense } })
+}
+</script>
+
+<template>
+  <Page>
+    <ActionBar :title="expense.title">
+      <ActionItem text="Edit" ios.position="right" @tap="edit" />
+    </ActionBar>
+    <Button text="Done" @tap="$navigateBack()" />
+  </Page>
+</template>
+```
+
+The props are checked against those the component declares, and one it needs and is not given is refused. The `Frame` is the root of the app, and holds the page it starts with. Going back with the button of the bar, or with a swipe, takes the page away as `$navigateBack` does.
+
+## ApplicationSettings
+
+What `ApplicationSettings` of `@nativescript/core` keeps is [kept on the device](/guide/storage), under its key, and read again when the app opens:
+
+```ts
+import { ApplicationSettings } from '@nativescript/core'
+
+const name = ref(ApplicationSettings.getString('name', ''))
+
+function save() {
+  ApplicationSettings.setString('name', name.value)
+}
+```
+
+`getString`, `getNumber` and `getBoolean`, with or without a default, `setString`, `setNumber` and `setBoolean`, `hasKey` and `remove` are read, as the functions imported from `@nativescript/core/application-settings` are. A key is written in place and keeps one type in the whole app. A view that reads a key is drawn again when it is set.
 
 ## What is not supported yet
 
-Going from page to page with `$navigateTo` and `$navigateBack`, vue-router-ns, the modules of `@nativescript/core`, as `ApplicationSettings` and `Dialogs`, and the global `app.css`, read with `app.ts`, are next. `ListView`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `TabView`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, rules for an element inside another, as `.card Image`, calls to the APIs of iOS and Android, and plugins are refused. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).
+vue-router-ns, `$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, as `Dialogs`, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `TabView`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, `font-family`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).

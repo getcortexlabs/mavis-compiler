@@ -23,6 +23,8 @@ jobs:
             entry: react/Expenses.tsx
           - framework: Dart
             entry: dart/expenses.dart
+          - framework: NativeScript
+            entry: nativescript/src/app.ts
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -44,6 +46,8 @@ jobs:
       - run: npm ci && npm run build
       - if: matrix.framework == 'Dart'
         run: dart pub get --enforce-lockfile
+      - if: matrix.framework == 'NativeScript'
+        run: npm ci --ignore-scripts --prefix examples/expenses/nativescript
       - name: Let the emulator use KVM
         if: runner.environment == 'github-hosted'
         run: |
@@ -98,6 +102,8 @@ jobs:
             entry: react/Expenses.tsx
           - framework: Dart
             entry: dart/expenses.dart
+          - framework: NativeScript
+            entry: nativescript/src/app.ts
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -111,6 +117,8 @@ jobs:
       - run: npm ci && npm run build
       - if: matrix.framework == 'Dart'
         run: dart pub get --enforce-lockfile
+      - if: matrix.framework == 'NativeScript'
+        run: npm ci --ignore-scripts --prefix examples/expenses/nativescript
       - name: Play the flows on a simulator
         working-directory: examples/expenses
         env:

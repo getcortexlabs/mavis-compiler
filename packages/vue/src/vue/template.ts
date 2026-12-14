@@ -479,6 +479,7 @@ export function lowerTemplate(
       return []
     }
     const root = nodes([first])
+    if (root.length === 0) return []
     const stores = context.stores
     const screens = [...(stores?.frameScreens.values() ?? [])]
     const navigation = (model: Element['model'], more: Node[]): Node[] => [

@@ -72,8 +72,11 @@ export class Stores {
   private readonly named = new Map<string, ts.SourceFile>()
   private readonly lowering = new Set<ts.SourceFile>()
   private readonly adopted: ir.Store[] = []
-  /** The component in each file that has been read, which `$navigateTo` opens by its import. */
-  shownAt: (path: string) => Shown | undefined = () => undefined
+  /**
+   * The component in each file that has been read, which `$navigateTo` opens by its import: null
+   * when the file is refused, which says why itself.
+   */
+  shownAt: (path: string) => Shown | null | undefined = () => undefined
   /** The screens that `$navigateTo` opens in the Frame, with the field of the route for each prop. */
   readonly frameScreens = new Map<string, { shown: Shown; fields: Map<string, string> }>()
   private frameModel: ir.Model | undefined
