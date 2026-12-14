@@ -5,6 +5,8 @@ import type { Node } from '@rafaelaugusto/mavis-compiler-ui'
 /** A route of a router: the path it is opened at, and the component it shows. */
 export interface Route {
   path: string
+  /** The name that `router.push({ name })` and `RouterLink` open the route by. */
+  name?: string
   /** The name the component of the route is known by among those the app shows. */
   component: string
   file: string
@@ -33,16 +35,14 @@ export function routerNavigation(
   const show = (route: Route): Node[] => {
     const shown = shownOf(route.component)
     if (!shown) return []
-    const params = route.props
-      ? route.path
-          .split('/')
-          .filter((part) => part.startsWith(':'))
-          .map((part) => part.slice(1))
-      : []
+    const params = route.path
+      .split('/')
+      .filter((part) => part.startsWith(':'))
+      .map((part) => part.slice(1))
     const props: ir.Argument[] = []
     for (const name of params) {
       const prop = shown.props.find((each) => each.name === name)
-      if (!prop) continue
+      if (!prop || !(route.props || prop.fromRoute)) continue
       if (prop.type.kind !== 'string') {
         context.diagnostics.push({
           code: 'unsupported-router',

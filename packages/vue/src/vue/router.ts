@@ -99,6 +99,10 @@ export function readRoutes(componentPath: string): Routes {
             }
           break
         case 'name':
+          if (!ts.isStringLiteralLike(value))
+            return { problem: "The name of a route is a text, as 'profile'" }
+          route.name = value.text
+          break
         case 'meta':
           break
         default:

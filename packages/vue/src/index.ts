@@ -23,6 +23,7 @@ export const vueFrontend = componentFrontend({
           : []),
       ],
       sheet: source.sheet,
+      ...(source.router && 'routes' in source.router.read && { routes: source.router.read.routes }),
       draft(name, project, models, imported, diagnostics) {
         const lowered = lowerSource(source, project, models, imported, diagnostics)
         if (!lowered) return undefined

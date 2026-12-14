@@ -42,7 +42,7 @@ export default createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'home', component: HomeView },
-    { path: '/profile/:id', component: ProfileView, props: true },
+    { path: '/profile/:id', name: 'profile', component: ProfileView, props: true },
     { path: '/about', component: () => import('../views/AboutView.vue') },
   ],
 })
@@ -99,6 +99,54 @@ const router = useRouter()
 `,
 }
 
+const linked: Record<string, string> = {
+  ...app,
+  'router/index.ts': router.replace(
+    "{ path: '/about', component",
+    "{ path: '/about/:topic', name: 'about', component",
+  ),
+  'views/HomeView.vue': `<script setup lang="ts">
+import { ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+
+const router = useRouter()
+const people = ref([7, 8])
+
+function open(id: number) {
+  router.push({ name: 'profile', params: { id } })
+}
+</script>
+
+<template>
+  <Screen>
+<Column>
+  <Button text="Open" @click="open(7)" />
+  <Button text="Help" @click="router.replace({ path: '/about/help' })" />
+  <RouterLink v-for="person in people" :key="person" :to="{ name: 'profile', params: { id: person } }">Person {{ person }}</RouterLink>
+  <RouterLink to="/about/team" replace>Team</RouterLink>
+</Column>
+  </Screen>
+</template>
+`,
+  'views/AboutView.vue': `<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+
+const route = useRoute()
+const title = computed(() => 'About ' + route.params.topic)
+</script>
+
+<template>
+  <Screen>
+<Column>
+  <Text :text="title" />
+  <Text :text="'On ' + route.params.topic" />
+</Column>
+  </Screen>
+</template>
+`,
+}
+
 describe('vue-router', () => {
   it('shows the screen of each route in a NavigationStack in Swift', () => {
     const result = build(project(app), 'App.vue', 'swiftui')
@@ -131,7 +179,7 @@ describe('vue-router', () => {
   })
 
   it.skipIf(!hasSwift)('type-checks in Swift', { timeout: 120_000 }, () => {
-    const dir = project(app)
+    const dir = project(linked)
     const result = build(dir, 'App.vue', 'swiftui')
     const out = join(dir, 'out')
     const paths = result.files
@@ -145,19 +193,40 @@ describe('vue-router', () => {
     expect(typecheck(paths).stderr).toBe('')
   })
 
-  it('reads params as props, and says what it cannot take', () => {
+  it('opens places by name, by path and through RouterLink, and reads params with useRoute', () => {
+    const result = build(project(linked), 'App.vue', 'swiftui')
+    expect(result.diagnostics).toEqual([])
+    const home = file(result, 'HomeView.swift')
+    expect(home).toContain('routerPush("/profile/\\(id)")')
+    expect(home).toContain('routerReplace("/about/help")')
+    expect(home).toContain('routerPush("/profile/\\(person)")')
+    expect(home).toContain('routerReplace("/about/team")')
+    expect(file(result, 'App.swift')).toContain(
+      'AboutView(__mvPushed: true, topic: routeParam(route: route, pattern: "/about/:topic", name: "topic"))',
+    )
+    expect(file(result, 'AboutView.swift')).toContain('let topic: String')
+    const compose = build(project(linked), 'App.vue', 'compose')
+    expect(compose.diagnostics).toEqual([])
+  })
+
+  it('says what of a place it cannot take', () => {
     const result = build(
       project({
         ...app,
-        'views/ProfileView.vue': `<script setup lang="ts">
-import { useRoute } from 'vue-router'
+        'views/HomeView.vue': `<script setup lang="ts">
+import { RouterLink, useRouter } from 'vue-router'
 
-const route = useRoute()
+const router = useRouter()
 </script>
 
 <template>
   <Screen>
-    <Text text="Profile" />
+    <Column>
+      <Button text="Nowhere" @click="router.push({ name: 'nowhere' })" />
+      <Button text="Missing" @click="router.push({ name: 'profile' })" />
+      <Button text="Query" @click="router.push({ path: '/about', query: { q: 'a' } })" />
+      <RouterLink :to="{ name: 'profile', params: { id: 7, tab: 'x' } }">Ana</RouterLink>
+    </Column>
   </Screen>
 </template>
 `,
@@ -165,9 +234,13 @@ const route = useRoute()
       'App.vue',
       'swiftui',
     )
-    expect(result.diagnostics.map(({ message }) => message)).toContain(
-      'A screen of vue-router reads the params of its path as props: give its route props: true',
-    )
+    expect(result.diagnostics.map(({ message }) => message)).toEqual([
+      'A Navigation holds the Screen it starts with',
+      'No route of createRouter is named nowhere',
+      'The route profile takes the param id',
+      "A place of vue-router is { name: 'profile', params: { id } } or { path: '/about' }, for now",
+      'tab is no param of /profile/:id, the path of profile',
+    ])
     const missing = build(project({ 'App.vue': app['App.vue']! }), 'App.vue', 'swiftui')
     expect(missing.diagnostics.map(({ message }) => message)).toEqual([
       'RouterView shows the routes of createRouter in router.ts or router/index.ts beside this component',
