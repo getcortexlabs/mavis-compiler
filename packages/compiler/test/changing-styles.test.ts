@@ -202,7 +202,7 @@ const size = ref(12)
       "class is names written out, each there always or while a condition holds, as in { active: isActive } or isActive ? 'tab active' : 'tab'",
       'class is names with spaces between them, and this puts a name together from parts: write each name out whole',
       "fontSize is one value or another that is written out, as in done ? 'gray' : '#336699'",
-      'width is the same whatever holds, for now: what changes with a condition is colors, opacity, the font, corners, padding and margins',
+      'width is the same whatever holds, for now: what changes with a condition is colors, opacity, the font, corners, borders, shadows, padding and margins',
     ])
   })
 

@@ -59,6 +59,7 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
       only(inside, fixed),
     ),
     ...frame(filled.map(infinite), only(inside, filled)),
+    ...least(style),
     ...(changes('background')
       ? [`.background(${choose('background', (c) => (c ? qualified(color(c)) : 'Color.clear'))})`]
       : style.background
@@ -70,6 +71,14 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
       : style.cornerRadius
         ? [`.clipShape(.rect(cornerRadius: ${style.cornerRadius}))`]
         : []),
+    ...edged(
+      style,
+      choose,
+      changes('cornerRadius')
+        ? choose('cornerRadius', (r) => String(r ?? 0))
+        : String(style.cornerRadius ?? 0),
+    ),
+    ...shadowed(style, choose),
   ]
   const outer = [
     ...animations(node, site),
@@ -271,6 +280,85 @@ function frame(sizes: string[], { horizontal = 'center', vertical = 'center' }: 
   return [`.frame(${[...sizes, ...(aligned ? [`alignment: .${aligned}`] : [])].join(', ')})`]
 }
 
+const EDGES = ['top', 'trailing', 'bottom', 'leading'] as const
+
+type Choose = ReturnType<typeof chooser>
+
+/** A choice between what the style is and what its cases make it, written once where all alike. */
+function settled<K extends ir.StyleField>(style: ir.Style, choose: Choose, field: K) {
+  const variants = [style[field], ...ir.changes(style, field).cases.map(({ value }) => value)]
+  return (write: (value: NonNullable<ir.Style[K]> | undefined) => string): string => {
+    const written = variants.map((value) => write(value ?? undefined))
+    return written.every((each) => each === written[0]) ? written[0]! : choose(field, write)
+  }
+}
+
+/** The one line on every side of a border, where its sides are all alike. */
+export function around(border: ir.Border): ir.Line | undefined {
+  const [first, ...others] = EDGES.map((edge) => border[edge])
+  const same = (line: ir.Line | undefined) =>
+    line?.width === first?.width && JSON.stringify(line?.color) === JSON.stringify(first?.color)
+  return first && others.every(same) ? first : undefined
+}
+
+/**
+ * The lines along the edges: the same line on every side follows the corners, and a side of its
+ * own is a line along that edge. A border that a case changes keeps its shape, with no line where
+ * a side has none.
+ */
+function edged(style: ir.Style, choose: Choose, radius: string): string[] {
+  const variants = [style.border, ...ir.changes(style, 'border').cases.map(({ value }) => value)]
+  const bare = (border: ir.Border | undefined) => !border || EDGES.every((edge) => !border[edge])
+  if (variants.every(bare)) return []
+  const pick = settled(style, choose, 'border')
+  const ink = (line: ir.Line | undefined) => (line ? qualified(color(line.color)) : 'Color.clear')
+  if (variants.every((border) => bare(border) || around(border!))) {
+    const line = (border: ir.Border | undefined) => (border ? around(border) : undefined)
+    const width = pick((border) => String(line(border)?.width ?? 0))
+    const shade = pick((border) => ink(line(border)))
+    return [
+      `.overlay(RoundedRectangle(cornerRadius: ${radius}).strokeBorder(${shade}, lineWidth: ${width}))`,
+    ]
+  }
+  return EDGES.flatMap((edge) => {
+    if (!variants.some((border) => border?.[edge])) return []
+    const width = pick((border) => String(border?.[edge]?.width ?? 0))
+    const shade = pick((border) => ink(border?.[edge]))
+    const extent = edge === 'top' || edge === 'bottom' ? 'height' : 'width'
+    return [
+      `.overlay(alignment: .${edge}) { Rectangle().fill(${shade}).frame(${extent}: ${width}) }`,
+    ]
+  })
+}
+
+/**
+ * A shadow as CSS writes one, of the view as a whole and not of each thing it draws: SwiftUI's
+ * radius is half of the blur.
+ */
+function shadowed(style: ir.Style, choose: Choose): string[] {
+  const cases = ir.changes(style, 'shadow').cases
+  if (!style.shadow && cases.length === 0) return []
+  const of = (write: (shadow: ir.Shadow) => string, none: string) =>
+    settled(style, choose, 'shadow')((shadow) => (shadow ? write(shadow) : none))
+  const shade = of(({ color: given }) => qualified(color(given)), 'Color.clear')
+  const radius = of(({ blur }) => String(blur / 2), '0')
+  const x = of(({ x }) => String(x), '0')
+  const y = of(({ y }) => String(y), '0')
+  return [`.compositingGroup().shadow(color: ${shade}, radius: ${radius}, x: ${x}, y: ${y})`]
+}
+
+/** The least room a view takes, whatever it holds. */
+function least({ minWidth, minHeight }: ir.Style): string[] {
+  const sizes = [
+    ...(minWidth ? [`minWidth: ${minWidth}`] : []),
+    ...(minHeight ? [`minHeight: ${minHeight}`] : []),
+  ]
+  return sizes.length > 0 ? [`.frame(${sizes.join(', ')})`] : []
+}
+
+/** The size that the ems of letter spacing are of: the text's own, or the body's, 17 points. */
+const BODY = 17
+
 function glass({ variant, tint, isInteractive, cornerRadius }: ir.Glass): string {
   const given = [
     ...(cornerRadius === undefined ? [] : [`cornerRadius: ${cornerRadius}`]),
@@ -344,6 +432,12 @@ function text(node: ir.Boxed, site: Site): string[] {
     )
     lines.push(`.foregroundStyle(${inked})`)
   } else if (ink) lines.push(`.foregroundStyle(${color(ink)})`)
+  const { letterSpacing, lineSpacing, decoration, textCase } = node.style
+  if (letterSpacing)
+    lines.push(`.tracking(${Math.round(letterSpacing * (fontSize ?? BODY) * 1000) / 1000})`)
+  if (lineSpacing) lines.push(`.lineSpacing(${lineSpacing})`)
+  if (decoration) lines.push(`.${decoration}()`)
+  if (textCase) lines.push(`.textCase(.${textCase}case)`)
   if (node.kind !== 'text') return lines
   if (!node.wraps) lines.push('.lineLimit(1)')
   else if (node.alignment !== 'start') {

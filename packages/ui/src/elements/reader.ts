@@ -1,7 +1,7 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import { describeType } from '@rafaelaugusto/mavis-compiler-ir'
 import type { Attribute, Element, Event, Model, Node } from '../element.js'
-import { cascade, type Case } from '../style/cascade.js'
+import { cascade, type Ancestor, type Case } from '../style/cascade.js'
 import { propertyOf, type Alignment, type Declared } from '../style/declared.js'
 import { CODE, type Sheet } from '../style/sheet.js'
 import type { Room } from './room.js'
@@ -9,6 +9,17 @@ import type { Room } from './room.js'
 const NEEDED = { string: 'a string', boolean: 'a boolean', number: 'a number' }
 
 type Side = 'Top' | 'Right' | 'Bottom' | 'Left'
+
+const BORDERS = [
+  'borderTopWidth',
+  'borderRightWidth',
+  'borderBottomWidth',
+  'borderLeftWidth',
+  'borderTopColor',
+  'borderRightColor',
+  'borderBottomColor',
+  'borderLeftColor',
+] as const satisfies (keyof Declared)[]
 
 const BOX = [
   'width',
@@ -31,7 +42,20 @@ const BOX = [
   'fontSize',
   'fontWeight',
   'textSizeAdjust',
+  ...BORDERS,
+  'boxShadow',
+  'minWidth',
+  'minHeight',
+  'letterSpacing',
+  'lineHeight',
+  'textDecoration',
 ] as const satisfies (keyof Declared)[]
+
+/** What a case gives where `box-shadow: none` takes away the shadow there is otherwise. */
+const NO_SHADOW: ir.Shadow = { x: 0, y: 0, blur: 0, color: { red: 0, green: 0, blue: 0, alpha: 0 } }
+
+/** The elements whose own text is written in capitals or in small letters. */
+const CASED = new Set(['Text', 'Button'])
 
 const ROLES = ['header', 'button', 'link', 'image'] as const
 
@@ -56,6 +80,8 @@ const CHANGES = new Set<keyof Declared>([
   'paddingRight',
   'paddingBottom',
   'paddingLeft',
+  ...BORDERS,
+  'boxShadow',
 ])
 
 const AXES = {
@@ -70,6 +96,8 @@ export interface Reading {
   room: Room
   /** Whether the element is the root of its component. */
   isRoot: boolean
+  /** The elements that hold it in the template of its component, from the outermost. */
+  ancestors?: readonly Ancestor[]
   resolve(
     child: Node,
     room: Room,
@@ -93,7 +121,12 @@ export class ElementReader {
     private readonly element: Element,
     private readonly reading: Reading,
   ) {
-    const { declared, cases, read } = cascade(element, reading.sheet, reading.diagnostics)
+    const { declared, cases, read } = cascade(
+      element,
+      reading.sheet,
+      reading.diagnostics,
+      reading.ancestors,
+    )
     this.declared = declared
     this.cases = cases
     this.untaken = new Set(Object.keys(declared) as (keyof Declared)[])
@@ -332,6 +365,14 @@ export class ElementReader {
       fontSize: declared.fontSize,
       fontWeight: declared.fontWeight,
       fixedText: declared.textSizeAdjust === 'none' || undefined,
+      border: this.border(),
+      shadow: declared.boxShadow,
+      minWidth: declared.minWidth || undefined,
+      minHeight: declared.minHeight || undefined,
+      letterSpacing: declared.letterSpacing || undefined,
+      lineSpacing: declared.lineHeight || undefined,
+      decoration: declared.textDecoration === 'none' ? undefined : declared.textDecoration,
+      textCase: this.textCase(),
     }
     const when = this.changing(edges)
     if (when.length > 0) style.when = when
@@ -347,7 +388,7 @@ export class ElementReader {
         const { css } = propertyOf(field)
         this.report({
           code: CODE,
-          message: `${css} is the same whatever holds, for now: what changes with a condition is colors, opacity, the font, corners, padding and margins`,
+          message: `${css} is the same whatever holds, for now: what changes with a condition is colors, opacity, the font, corners, borders, shadows, padding and margins`,
           span,
         })
       }
@@ -372,10 +413,43 @@ export class ElementReader {
           cornerRadius: changed.borderRadius,
           padding: edges('padding'),
           margin: edges('margin'),
+          border: BORDERS.some((field) => field in changed)
+            ? (this.border({ ...this.declared, ...changed }) ?? {})
+            : undefined,
+          shadow: 'boxShadow' in changed ? (changed.boxShadow ?? NO_SHADOW) : undefined,
         }).filter(([, value]) => value !== undefined),
       )
       return Object.keys(style).length > 0 ? [{ condition, style }] : []
     })
+  }
+
+  /** The lines along the edges, black where a side is given a width and no color. */
+  private border(declared: Declared = this.declared): ir.Border | undefined {
+    const sides = { top: 'Top', trailing: 'Right', bottom: 'Bottom', leading: 'Left' } as const
+    const black: ir.Color = { red: 0, green: 0, blue: 0, alpha: 1 }
+    const lines = Object.entries(sides).flatMap(([edge, side]) => {
+      const width = declared[`border${side}Width`]
+      if (!width) return []
+      return [[edge, { width, color: declared[`border${side}Color`] ?? black }]]
+    })
+    return lines.length > 0 ? Object.fromEntries(lines) : undefined
+  }
+
+  /**
+   * Capitals or small letters, which a Text or a Button writes its text in: `none` is what any
+   * element does.
+   */
+  private textCase(): 'upper' | 'lower' | undefined {
+    const { textTransform } = this.declared
+    if (textTransform === 'none' || (textTransform && CASED.has(this.element.tag)))
+      this.untaken.delete('textTransform')
+    return textTransform === 'none' || !CASED.has(this.element.tag) ? undefined : textTransform
+  }
+
+  /** The color of what a field shows while it is empty. */
+  placeholderColor(): ir.Color | undefined {
+    this.untaken.delete('placeholderColor')
+    return this.declared.placeholderColor
   }
 
   /** The one style of an element that has no box of its own: what is drawn behind it. */

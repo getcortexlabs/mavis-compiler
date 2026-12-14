@@ -26,7 +26,49 @@
 </style>
 ```
 
-Por padrão, um filho ocupa o espaço disponível no eixo transversal da pilha. Ao longo da pilha, ele ocupa seu tamanho natural. Tamanho, alinhamento, margem, padding, cor, raio dos cantos e estilos de fonte são resolvidos na IR antes de os modificadores nativos serem gerados. Os tamanhos usam unidades lógicas, expressas em pontos no SwiftUI e em dp no Compose. Os tamanhos de texto nativos usam pontos e sp, respectivamente, e crescem com o tamanho de texto que a pessoa escolheu, a não ser que `text-size-adjust: none` os mantenha: veja [Acessibilidade](/pt/guide/accessibility#text-size). As classes sobrepõem as regras de tag, e os atributos do elemento sobrepõem as duas. O compilador relata seletores, propriedades CSS e arranjos de grid sem suporte no próprio código-fonte. Um layout que muda com a largura da janela, como uma lista ao lado do seu detalhe em um iPad, lê [`windowWidth()`](/pt/guide/adaptive-layouts).
+Por padrão, um filho ocupa o espaço disponível no eixo transversal da pilha. Ao longo da pilha, ele ocupa seu tamanho natural. Tamanho, alinhamento, margem, padding, cor, raio dos cantos e estilos de fonte são resolvidos na IR antes de os modificadores nativos serem gerados. Os tamanhos usam unidades lógicas, expressas em pontos no SwiftUI e em dp no Compose. Os tamanhos de texto nativos usam pontos e sp, respectivamente, e crescem com o tamanho de texto que a pessoa escolheu, a não ser que `text-size-adjust: none` os mantenha: veja [Acessibilidade](/pt/guide/accessibility#text-size). As classes sobrepõem as regras de tag, as regras de um elemento dentro de outros sobrepõem as classes, e os atributos do elemento sobrepõem todas: veja [seletores](#selectors). O compilador relata seletores, propriedades CSS e arranjos de grid sem suporte no próprio código-fonte. Um layout que muda com a largura da janela, como uma lista ao lado do seu detalhe em um iPad, lê [`windowWidth()`](/pt/guide/adaptive-layouts).
+
+## Seletores {#selectors}
+
+Uma regra nomeia uma classe, `.card`, um elemento, `Image`, ou os dois juntos, `.date-choice.selected` e `Text.title`. Nomes separados uns dos outros estilizam um elemento dentro de outros, em qualquer profundidade, no template do mesmo componente: `.compact-card .photo-card Image` é uma `Image` dentro de um elemento da classe `photo-card` dentro de um da classe `compact-card`.
+
+```vue
+<template>
+  <Column class="stay" :class="{ 'compact-card': compact }">
+    <Image class="photo" :src="stay.image" />
+    <Text :class="chosen ? 'choice selected' : 'choice'">{{ stay.title }}</Text>
+  </Column>
+</template>
+
+<style scoped>
+.compact-card .photo {
+  border-radius: 20;
+}
+.choice.selected {
+  border-color: #222222;
+}
+</style>
+```
+
+Um elemento recebe primeiro as regras do seu elemento, depois as das suas classes, depois as dele dentro de outros ou de classes juntas, cada grupo na ordem em que foi escrito, e por último os seus próprios atributos. Uma regra vale enquanto as classes que ela nomeia estão lá: quando uma só está lá enquanto uma condição vale, como `compact` acima, a regra é um [estilo que muda](#styles-that-change) com essa condição, unida com `&&` à condição da classe do próprio elemento. Uma regra que vale enquanto uma condição vale vem depois das que valem sempre. Um filho (`>`), um irmão (`+`, `~`), um atributo (`[lang]`) e uma pseudo-classe (`:active`) são recusados.
+
+## Bordas, sombras e texto {#borders-shadows-and-text}
+
+| Propriedade                                              | Recebe                                                            | SwiftUI                                                        | Compose                                                    |
+| -------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| `border-width`, `border-color`                           | De um a quatro valores, com os lados preenchidos como `margin`    | `.overlay(RoundedRectangle(cornerRadius:).strokeBorder())`     | `Modifier.border(width, color, shape)`                     |
+| `border-top-width`, `border-top-color` e os outros lados | Um valor                                                          | Uma linha em um `.overlay` ao longo dessa borda                | Linhas desenhadas com `drawBehind`                         |
+| `box-shadow`                                             | `0 2 3 rgba(0, 0, 0, 0.15)`: deslocamentos, desfoque, cor; `none` | `.shadow(color:radius:x:y:)`, com o raio na metade do desfoque | `Modifier.dropShadow`                                      |
+| `background`                                             | Uma cor, como `background-color`                                  | `.background()`                                                | `Modifier.background()`                                    |
+| `min-width`, `min-height`                                | Pontos                                                            | `.frame(minWidth:minHeight:)`                                  | `Modifier.defaultMinSize()`                                |
+| `letter-spacing`                                         | Ems, como `0.05`                                                  | `.tracking()`, em pontos do tamanho da fonte                   | `letterSpacing` em `em`                                    |
+| `line-height`                                            | Os pontos somados entre as linhas, como o NativeScript lê         | `.lineSpacing()`                                               | `lineHeight`, 1,2 vez o tamanho da fonte mais esses pontos |
+| `text-transform`                                         | `none`, `uppercase`, `lowercase`, em `Text` e `Button`            | `.textCase()`                                                  | `uppercase()`, `lowercase()`                               |
+| `text-decoration`                                        | `none`, `underline`, `line-through`                               | `.underline()`, `.strikethrough()`                             | `textDecoration`                                           |
+| `placeholder-color`                                      | Uma cor, em `Input` e `TextArea`                                  | O `.foregroundStyle()` do prompt                               | A cor da dica                                              |
+| `android-elevation`                                      | `0`: nenhuma view recebe elevação                                 | Nada                                                           | Nada                                                       |
+
+Um lado com largura e sem cor é preto. Um gradiente ou uma imagem em `background`, mais de uma sombra, e um espalhamento ou `inset` em `box-shadow` são recusados.
 
 ## Largura máxima proporcional {#proportional-maximum-width}
 
@@ -110,4 +152,4 @@ Row(className: active ? 'tab selected' : 'tab', children: [
 | `` `tab ${active ? 'on' : ''}` ``, `.join(' ')`  | Nomes separados uns dos outros, com espaços onde as partes se encontram   |
 | `:color="late ? 'red' : 'gray'"`, `:style`       | O valor do ramo que vale                                                  |
 
-O que muda é o que é desenhado: cores, opacidade, a fonte, os cantos, o padding e as margens. O SwiftUI e o Compose escolhem o valor enquanto o app roda, como em `.background(active ? … : Color.clear)` e `Modifier.background(if (active) … else Color.Transparent)`, então a view continua sendo a mesma view e mantém seu estado. Quando duas classes que valem ao mesmo tempo declaram a mesma propriedade, vence a que foi escrita depois na folha de estilo, e um estilo escrito no elemento vence as duas. Cada nome precisa estar inteiro: `title-${kind}` é recusado, porque a folha de estilo é lida quando o app é gerado. Tamanhos e alinhamento são os mesmos seja qual for a condição que vale; para mudar o layout, mostre outra view com `v-if`.
+O que muda é o que é desenhado: cores, opacidade, a fonte, os cantos, as bordas, as sombras, o padding e as margens. O SwiftUI e o Compose escolhem o valor enquanto o app roda, como em `.background(active ? … : Color.clear)` e `Modifier.background(if (active) … else Color.Transparent)`, então a view continua sendo a mesma view e mantém seu estado. Quando duas classes que valem ao mesmo tempo declaram a mesma propriedade, vence a que foi escrita depois na folha de estilo, e um estilo escrito no elemento vence as duas. Cada nome precisa estar inteiro: `title-${kind}` é recusado, porque a folha de estilo é lida quando o app é gerado. Tamanhos e alinhamento são os mesmos seja qual for a condição que vale; para mudar o layout, mostre outra view com `v-if`.

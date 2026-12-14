@@ -2,7 +2,7 @@ import { AuthoredFile } from '@rafaelaugusto/mavis-compiler-typescript'
 import { describe, expect, it } from 'vitest'
 import { span } from '../../../test/support/ir.js'
 import type { Element } from '../src/element.js'
-import { cascade } from '../src/style/cascade.js'
+import { cascade, type Ancestor } from '../src/style/cascade.js'
 import { readColor } from '../src/style/color.js'
 import { readSheet, type Sheet } from '../src/style/sheet.js'
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
@@ -14,7 +14,12 @@ function sheet(css: string): Sheet {
   return read
 }
 
-function declared(css: string, tag: string, attributes: Record<string, string> = {}) {
+function declared(
+  css: string,
+  tag: string,
+  attributes: Record<string, string> = {},
+  ancestors: Ancestor[] = [],
+) {
   const element: Element = {
     kind: 'element',
     tag,
@@ -29,7 +34,7 @@ function declared(css: string, tag: string, attributes: Record<string, string> =
     span,
   }
   const diagnostics: ir.Diagnostic[] = []
-  const found = cascade(element, sheet(css), diagnostics)
+  const found = cascade(element, sheet(css), diagnostics, ancestors)
   expect(diagnostics).toEqual([])
   return found.declared
 }
@@ -137,5 +142,101 @@ describe('the styles of an element', () => {
     expect(declared(sized, 'Text', { class: 'wide' })).toEqual({ width: 200 })
     expect(declared(sized, 'Text', { class: 'wide', width: 'auto' }).width).toBeUndefined()
     expect(declared('', 'Text', { textWrap: 'true' })).toEqual({ textWrap: true })
+  })
+  const card: Ancestor = { tag: 'Column', classes: [{ name: 'card' }] }
+  const page: Ancestor = { tag: 'Page', written: 'Page', classes: [] }
+
+  it('styles an element inside others, however deep, over the rules for its tag and classes', () => {
+    const nested = `
+      .card .title { font-size: 20 }
+      .title { font-size: 12; opacity: 0.5 }
+      Page Text { color: red }
+      .card Text.title { font-weight: bold }
+    `
+    expect(declared(nested, 'Text', { class: 'title' })).toEqual({ fontSize: 12, opacity: 0.5 })
+    expect(declared(nested, 'Text', { class: 'title' }, [page, card])).toEqual({
+      fontSize: 20,
+      opacity: 0.5,
+      color: { red: 255, green: 0, blue: 0, alpha: 1 },
+      fontWeight: 700,
+    })
+    expect(declared(nested, 'Text', { class: 'title' }, [card, page])).toMatchObject({
+      fontSize: 20,
+    })
+    expect(declared(nested, 'Image', {}, [page, card])).toEqual({})
+  })
+
+  it('takes a rule for classes together only where the element has them all', () => {
+    const both = '.choice { padding: 4 } .choice.selected { opacity: 0.5 } .selected { width: 9 }'
+    expect(declared(both, 'Text', { class: 'choice' })).toEqual({
+      paddingTop: 4,
+      paddingRight: 4,
+      paddingBottom: 4,
+      paddingLeft: 4,
+    })
+    expect(declared(both, 'Text', { class: 'choice selected' })).toMatchObject({
+      opacity: 0.5,
+      width: 9,
+    })
+  })
+
+  it('makes a case of a rule for an element inside one whose class holds only while a condition does', () => {
+    const diagnostics: ir.Diagnostic[] = []
+    const compact: ir.Expression = { kind: 'state', name: 'compact', type: { kind: 'boolean' } }
+    const element: Element = {
+      kind: 'element',
+      tag: 'Text',
+      attributes: [{ name: 'class', value: ir.text('title'), span }],
+      events: [],
+      model: undefined,
+      children: [],
+      span,
+    }
+    const found = cascade(
+      element,
+      sheet('.title { opacity: 1 } .compact .title { opacity: 0.5 }'),
+      diagnostics,
+      [{ tag: 'Column', classes: [{ name: 'compact', condition: compact }] }],
+    )
+    expect(diagnostics).toEqual([])
+    expect(found.declared).toEqual({ opacity: 1 })
+    expect(found.cases).toEqual([
+      expect.objectContaining({ condition: compact, declared: { opacity: 0.5 } }),
+    ])
+  })
+})
+
+describe('borders, shadows and text', () => {
+  it('fills in the sides of a border as a margin does, and takes a side of its own', () => {
+    expect(sheet('.a { border-width: 1 2; border-top-color: red }').rules[0]?.declared).toEqual({
+      borderTopWidth: 1,
+      borderRightWidth: 2,
+      borderBottomWidth: 1,
+      borderLeftWidth: 2,
+      borderTopColor: { red: 255, green: 0, blue: 0, alpha: 1 },
+    })
+  })
+
+  it('reads one shadow as NativeScript writes it, and a color for background', () => {
+    expect(
+      sheet('.a { box-shadow: 0 2 3 rgba(0, 0, 0, 0.5); background: #fff }').rules[0]?.declared,
+    ).toEqual({
+      boxShadow: { x: 0, y: 2, blur: 3, color: { red: 0, green: 0, blue: 0, alpha: 0.5 } },
+      backgroundColor: { red: 255, green: 255, blue: 255, alpha: 1 },
+    })
+  })
+
+  it('reads letter spacing in ems, line height as the points it adds, and the case and lines of text', () => {
+    expect(
+      sheet(
+        '.a { letter-spacing: -0.025; line-height: 6; text-transform: uppercase; text-decoration: line-through; min-height: 0; android-elevation: 0 }',
+      ).rules[0]?.declared,
+    ).toEqual({
+      letterSpacing: -0.025,
+      lineHeight: 6,
+      textTransform: 'upper',
+      textDecoration: 'strikethrough',
+      minHeight: 0,
+    })
   })
 })
