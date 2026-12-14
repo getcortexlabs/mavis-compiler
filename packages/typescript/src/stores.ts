@@ -12,6 +12,8 @@ import { lowerExpression } from './lower/expression.js'
 /** The store of the path of the Frame of a NativeScript app, and the model of each of its screens. */
 export const FRAME_STORE = 'FrameStore'
 export const FRAME_ROUTE = 'FrameRoute'
+/** The store of what ApplicationSettings of NativeScript keeps on the device, a state for each key. */
+export const SETTINGS_STORE = 'SettingsStore'
 
 /** What a component that is shown is known by, as a screen opened in a Frame is. */
 export type Shown = Pick<ir.Component, 'name' | 'props'>
@@ -275,6 +277,32 @@ export class Stores {
         span,
       })
     return { kind: 'state', name: 'path', store: ir.ROUTER_STORE, type }
+  }
+
+  /**
+   * What ApplicationSettings keeps under a key, kept on the device: missing until it is set, of
+   * the type that the gets and sets of the key give it.
+   */
+  setting(key: string, type: ir.Type, span: ir.Span): ir.StateReference {
+    let store = this.adopted.find(({ name }) => name === SETTINGS_STORE)
+    if (!store) {
+      store = { name: SETTINGS_STORE, state: [], computed: [], span }
+      this.adopted.push(store)
+    }
+    const kept: ir.Type = { kind: 'optional', of: type }
+    let state = store.state.find((each) => each.storageKey === key)
+    if (!state) {
+      const words = key.split(/[^A-Za-z0-9]+/).filter(Boolean)
+      const joined = words
+        .map((word, at) => (at === 0 ? word : word[0]!.toUpperCase() + word.slice(1)))
+        .join('')
+      const base = /^[A-Za-z_]/.test(joined) ? joined : `setting${joined}`
+      let name = base
+      for (let n = 2; store.state.some((each) => each.name === name); n++) name = `${base}${n}`
+      state = { storageKey: key, name, type: kept, initial: { kind: 'nothing', type: kept }, span }
+      store.state.push(state)
+    }
+    return { kind: 'state', name: state.name, store: SETTINGS_STORE, type: kept }
   }
 
   /** The path of the Frame of a NativeScript app: the screens opened over its first one. */

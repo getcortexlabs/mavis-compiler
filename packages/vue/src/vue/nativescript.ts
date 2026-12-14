@@ -3,6 +3,12 @@ import { dirname, join, resolve } from 'node:path'
 import ts from 'typescript'
 
 /** The package that a NativeScript app written in Vue depends on, which gives what Vue gives. */
+/** The modules of `@nativescript/core` whose calls Mavis Compiler reads, as ApplicationSettings. */
+export const NATIVESCRIPT_CORE: readonly string[] = [
+  '@nativescript/core',
+  '@nativescript/core/application-settings',
+]
+
 export const NATIVESCRIPT_VUE = 'nativescript-vue'
 
 /**

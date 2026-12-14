@@ -23,6 +23,26 @@ function project(files: Record<string, string>): string {
     }),
     'node_modules/nativescript-vue/package.json':
       '{ "name": "nativescript-vue", "types": "index.d.ts" }',
+    'node_modules/@nativescript/core/package.json':
+      '{ "name": "@nativescript/core", "types": "index.d.ts" }',
+    'node_modules/@nativescript/core/index.d.ts': `export declare namespace ApplicationSettings {
+  function getString(key: string): string | undefined
+  function getString(key: string, defaultValue: string): string
+  function getNumber(key: string): number | undefined
+  function getNumber(key: string, defaultValue: number): number
+  function getBoolean(key: string): boolean | undefined
+  function getBoolean(key: string, defaultValue: boolean): boolean
+  function setString(key: string, value: string): void
+  function setNumber(key: string, value: number): void
+  function setBoolean(key: string, value: boolean): void
+  function hasKey(key: string): boolean
+  function remove(key: string): void
+  function clear(): void
+}
+export declare namespace Dialogs {
+  function alert(message: string): Promise<void>
+}
+`,
     'node_modules/nativescript-vue/index.d.ts': `export * from 'vue'
 export declare function $navigateTo(page: unknown, options?: { props?: Record<string, unknown> }): void
 export declare function $navigateBack(): void
@@ -200,6 +220,38 @@ function more() {
 `,
 }
 
+const settings: Record<string, string> = {
+  'src/App.vue': `<script setup lang="ts">
+import { computed, ref } from 'nativescript-vue'
+import { ApplicationSettings, Dialogs } from '@nativescript/core'
+
+const name = ref(ApplicationSettings.getString('user.name', ''))
+const visits = ref(ApplicationSettings.getNumber('visits', 0) + 1)
+const known = computed(() => ApplicationSettings.hasKey('user.name'))
+
+function save() {
+  ApplicationSettings.setString('user.name', name.value)
+  ApplicationSettings.setNumber('visits', visits.value)
+}
+
+function forget() {
+  ApplicationSettings.remove('user.name')
+}
+</script>
+
+<template>
+  <Page>
+    <StackLayout>
+      <TextField v-model="name" hint="Name" />
+      <Label :text="known ? 'Saved' : 'New'" />
+      <Button text="Save" @tap="save" />
+      <Button text="Forget" @tap="forget" />
+    </StackLayout>
+  </Page>
+</template>
+`,
+}
+
 describe('NativeScript-Vue', () => {
   it('compiles the elements of NativeScript to SwiftUI', () => {
     const result = build(project(tasks), 'src/App.vue', 'swiftui')
@@ -312,6 +364,7 @@ createApp(App).start()
   it.skipIf(!hasSwift).each([
     ['the tasks', tasks, 'src/App.vue'],
     ['the pages', pages, 'src/app.ts'],
+    ['the settings', settings, 'src/App.vue'],
   ])('type-checks %s in Swift', { timeout: 120_000 }, (_, files, entry) => {
     const dir = project(files)
     const result = build(dir, entry, 'swiftui')
@@ -375,6 +428,40 @@ ${body}
       ).toEqual(['A Span takes its text, for now: give the Label the style of its text'])
     },
   )
+
+  it('keeps on the device what ApplicationSettings keeps', { timeout: 60_000 }, () => {
+    const swift = build(project(settings), 'src/App.vue', 'swiftui')
+    expect(messages(swift)).toEqual([])
+    const store = file(swift, 'SettingsStore.swift')
+    expect(store).toContain('var userName: String? = MavisStorage.read("user.name", default: nil)')
+    expect(store).toContain('var visits: Double? = MavisStorage.read("visits", default: nil)')
+    const app = file(swift, 'App.swift')
+    expect(app).toContain('(SettingsStore.shared.userName ?? "")')
+    expect(app).toContain('SettingsStore.shared.userName = name')
+    expect(app).toContain('SettingsStore.shared.userName = nil')
+    expect(app).toContain('(SettingsStore.shared.userName != nil)')
+    const kotlin = build(project(settings), 'src/App.vue', 'compose')
+    expect(messages(kotlin)).toEqual([])
+    const refused = build(
+      project({
+        ...settings,
+        'src/App.vue': settings['src/App.vue']!.replace(
+          "ApplicationSettings.remove('user.name')",
+          "Dialogs.alert('Forgotten')",
+        ).replace(
+          "ApplicationSettings.setNumber('visits', visits.value)",
+          "ApplicationSettings.setString('visits', 'many')",
+        ),
+      }),
+      'src/App.vue',
+      'swiftui',
+    )
+    expect(messages(refused)).toEqual([
+      'visits is kept as one type, the same in every get and set',
+      'visits is kept as one type, the same in every get and set',
+      'Dialogs.alert of @nativescript/core is not supported yet: show an <Alert v-model="shown" title="…"> in the Page',
+    ])
+  })
 
   it('says what a ListView needs to keep its rows', { timeout: 60_000 }, () => {
     const list = (body: string) =>

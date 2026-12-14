@@ -26,6 +26,7 @@ import {
   supportedType,
 } from './type.js'
 import { isTranslation, lowerTranslation } from '../i18n.js'
+import { lowerSetting } from './settings.js'
 
 type Combine = (left: ir.Expression, right: ir.Expression) => ir.Expression | undefined
 
@@ -880,6 +881,8 @@ function lowerMember(node: ts.PropertyAccessExpression, context: Context): ir.Ex
 function lowerCall(node: ts.CallExpression, context: Context): ir.Expression {
   const callee = node.expression
   if (isTranslation(node, context)) return lowerTranslation(node, context)
+  const setting = lowerSetting(node, context)
+  if (setting) return setting
   if (context.bindings.function(callee)) return lowerInvocation(node, context)
   if (
     ts.isPropertyAccessExpression(callee) &&

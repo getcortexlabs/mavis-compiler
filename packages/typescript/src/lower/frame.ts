@@ -13,7 +13,10 @@ const CODE = 'unsupported-navigation'
  * What a name is declared as, followed from the template to the script: an import, or the
  * function that the module of a NativeScript-Vue template declares.
  */
-function declarationOf(name: ts.Identifier, checker: ts.TypeChecker): ts.Declaration | undefined {
+export function declarationOf(
+  name: ts.Identifier,
+  checker: ts.TypeChecker,
+): ts.Declaration | undefined {
   const declared = checker.getSymbolAtLocation(name)?.declarations?.[0]
   if (!declared || !ts.isBindingElement(declared)) return declared
   const holder = declared.parent.parent
