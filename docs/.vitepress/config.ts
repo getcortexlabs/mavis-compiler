@@ -21,6 +21,7 @@ const sidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Editor support', link: '/guide/editor' },
       { text: 'Writing in React', link: '/guide/react' },
       { text: 'Writing in Dart', link: '/guide/dart' },
+      { text: 'Compiling NativeScript', link: '/guide/nativescript' },
     ],
   },
   {

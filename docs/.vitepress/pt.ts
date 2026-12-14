@@ -22,6 +22,7 @@ const pages: Record<string, string> = {
   '/guide/editor': 'Suporte no editor',
   '/guide/react': 'Escrevendo em React',
   '/guide/dart': 'Escrevendo em Dart',
+  '/guide/nativescript': 'Compilando NativeScript',
   '/guide/views': 'Views e estado',
   '/guide/components': 'Componentes',
   '/guide/conditions-and-lists': 'Condições e listas',

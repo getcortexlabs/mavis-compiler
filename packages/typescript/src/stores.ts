@@ -8,6 +8,9 @@ import { storedInitial } from './storage.js'
 import { declaredSymbol, scriptDeclaration } from './symbols.js'
 import { refuse, type Context } from './lower/context.js'
 import { lowerExpression } from './lower/expression.js'
+
+/** The modules that give what Vue gives: Vue, and nativescript-vue, which hands Vue on. */
+export const VUE_MODULES: ReadonlySet<string> = new Set(['vue', 'nativescript-vue'])
 import { getterResult } from './lower/getter.js'
 import type { Models } from './lower/models.js'
 import { conform, lowerType } from './lower/type.js'
@@ -439,7 +442,7 @@ export class Stores {
 
   /** `ref` or `computed`, as Vue gives them. */
   private maker(callee: ts.Expression): 'ref' | 'computed' | undefined {
-    const name = this.imported(callee, 'vue')
+    const name = [...VUE_MODULES].map((module) => this.imported(callee, module)).find(Boolean)
     return name === 'ref' || name === 'computed' ? name : undefined
   }
 

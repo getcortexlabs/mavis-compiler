@@ -61,11 +61,11 @@ pnpm dlx @rafaelaugusto/mavis-compiler build src/Hello.vue --app Hello --out ios
 pnpm dlx @rafaelaugusto/mavis-compiler build src/Hello.vue --app Hello --target compose --out android
 ```
 
-[Quick start](https://mavis-compiler.rafaelaugusto.dev/guide/quick-start) · [React](https://mavis-compiler.rafaelaugusto.dev/guide/react) · [Dart](https://mavis-compiler.rafaelaugusto.dev/guide/dart)
+[Quick start](https://mavis-compiler.rafaelaugusto.dev/guide/quick-start) · [React](https://mavis-compiler.rafaelaugusto.dev/guide/react) · [Dart](https://mavis-compiler.rafaelaugusto.dev/guide/dart) · [NativeScript](https://mavis-compiler.rafaelaugusto.dev/guide/nativescript)
 
 ## At a glance
 
-- **Sources:** Vue SFCs with `<script setup lang="ts">`, React TSX with hooks, Dart component classes.
+- **Sources:** Vue SFCs with `<script setup lang="ts">`, React TSX with hooks, Dart component classes, and the templates of NativeScript-Vue apps.
 - **Targets:** SwiftUI for iOS and macOS, Jetpack Compose for Android and Compose Desktop. `--app` writes a project that Xcode or Gradle opens, in [each platform's own layout](https://mavis-compiler.rafaelaugusto.dev/guide/project-layout).
 - **State:** refs and `useState`, computed values, watchers and effects, typed models shared between components, props and events, Vue stores and React contexts, and composables and hooks with state of their own.
 - **Language:** the array, string and number methods listed in [Status and limits](https://mavis-compiler.rafaelaugusto.dev/guide/status), with JavaScript's answers at the edges. A number that only holds integers is an `Int`.
