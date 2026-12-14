@@ -49,6 +49,13 @@ export function lowerClasses(node: ts.Expression, context: Context): ir.Expressi
   if (ts.isObjectLiteralExpression(node)) {
     return apart(
       node.properties.map((property) => {
+        if (ts.isShorthandPropertyAssignment(property) && !property.objectAssignmentInitializer) {
+          return either(
+            lowerCondition(property.name, context),
+            ir.text(property.name.text),
+            ir.text(''),
+          )
+        }
         if (
           !ts.isPropertyAssignment(property) ||
           !(ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))

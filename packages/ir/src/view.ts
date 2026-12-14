@@ -1,7 +1,7 @@
 import type { Expression, Place } from './expression.js'
 import type { Span } from './span.js'
 import type { Statement } from './statement.js'
-import type { Color, Placement, Style } from './style.js'
+import type { Background, Color, Placement, Style } from './style.js'
 
 export type View = Boxed | Screen | Navigation | Tabs | Instance | Slot | When | Each | ListItem
 
@@ -35,6 +35,8 @@ export type Boxed = { access?: Access } & (
 
 /** What VoiceOver and TalkBack read of a view, past what the view says of itself. */
 export interface Access {
+  /** The identifier for UI tests, separate from the spoken label. */
+  identifier?: string
   /** Read in place of what the view shows. */
   label?: Expression
   /** Read after a pause, to say what happens when it is used. */
@@ -108,6 +110,8 @@ export type Axis = 'vertical' | 'horizontal'
  */
 export interface Stack {
   kind: 'stack'
+  /** Unequal flexible tracks by child, zero for fixed or intrinsic tracks. */
+  weights?: number[]
   axis: Axis
   /** In points. */
   spacing: number
@@ -256,7 +260,16 @@ export interface Picture {
   span: Span
 }
 
+export interface TabBar {
+  selectedTabTextColor?: Color
+  tabTextColor?: Color
+  tabBackgroundColor?: Color
+  tabTextFontSize?: number
+}
+
 export interface Tabs {
+  /** A NativeScript TabView uses zero-based indices instead of string IDs. */
+  indexed?: { initial: number; bar: TabBar }
   kind: 'tabs'
   selection?: ControlValue
   items: { id: string; title: Expression; icon?: SymbolName; content: Navigation | ScreenView }[]
@@ -401,7 +414,7 @@ export interface Screen {
   /** Absent when it is shown with no bar. */
   bar: Bar | undefined
   /** Behind the content and the bar. */
-  background: Color | undefined
+  background: Background | undefined
   content: View
   span: Span
 }

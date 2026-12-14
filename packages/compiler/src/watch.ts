@@ -9,6 +9,8 @@ const SOURCES = new Set([
   '.swift',
   '.kt',
   '.css',
+  '.ttf',
+  '.otf',
   '.png',
   '.jpg',
   '.jpeg',

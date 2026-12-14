@@ -1,6 +1,6 @@
 import type {
   Axis,
-  ImageAssets,
+  BundledAssets,
   Field,
   Component,
   Diagnostic,
@@ -27,7 +27,7 @@ export interface Site {
   natives?: ReadonlyMap<string, Native>
   /** What the natives need from the package: its dependencies, and what iOS asks for. */
   requirements?: Omit<NativeRequirements, 'span'>
-  assets?: ImageAssets
+  assets?: BundledAssets
   writtenFields?: ReadonlySet<Field>
   storedModels?: ReadonlySet<Model>
   /** Where the views are to run: an iPhone and an iPad, or a Mac. */

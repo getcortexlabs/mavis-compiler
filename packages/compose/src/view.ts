@@ -45,6 +45,17 @@ export function color(c: ir.Color): string {
   return c.dark ? `(if (isSystemInDarkTheme()) ${shade(c.dark)} else ${shade(c)})` : shade(c)
 }
 
+function paint(value: ir.Background): string {
+  if (!('stops' in value)) return color(value)
+  const reverse = value.direction === 'left' || value.direction === 'top'
+  const axis = value.direction === 'top' || value.direction === 'bottom' ? 'vertical' : 'horizontal'
+  const stops = value.stops.map(
+    ({ color: ink, location }) => `${reverse ? 1 - location : location}f to ${color(ink)}`,
+  )
+  if (reverse) stops.reverse()
+  return `androidx.compose.ui.graphics.Brush.${axis}Gradient(${stops.join(', ')})`
+}
+
 function shade(c: ir.Shade): string {
   const hex = [Math.round(c.alpha * 255), c.red, c.green, c.blue]
     .map((b) => b.toString(16).padStart(2, '0'))
@@ -139,6 +150,8 @@ function modifier(
   else if (typeof s.width === 'number') m += `.width(${dp(s.width)})`
   if (s.height === 'fill' && stretches) m += '.fillMaxHeight()'
   else if (typeof s.height === 'number') m += `.height(${dp(s.height)})`
+  if (s.scaleX !== undefined || s.scaleY !== undefined)
+    m += `.scale(${s.scaleX ?? 1}f, ${s.scaleY ?? 1}f)`
   const opacity = chosen(s, 'opacity', ctx, (o) => `${o ?? 1}f`)
   if (opacity) m += `.alpha(${opacity})`
   else if (s.opacity !== undefined) m += `.alpha(${s.opacity}f)`
@@ -162,9 +175,16 @@ function modifier(
     m += `.clip(${shape}).background(${surface})`
   } else {
     if (corners || s.cornerRadius !== undefined) m += `.clip(${shape})`
-    const behind = chosen(s, 'background', ctx, (c) => (c ? color(c) : 'Color.Transparent'))
+    const mixed = [s.background, ...ir.changes(s, 'background').cases.map((c) => c.value)].some(
+      (value) => value && 'stops' in value,
+    )
+    const behind = chosen(s, 'background', ctx, (c) => {
+      if (c && 'stops' in c) return paint(c)
+      const ink = c ? color(c) : 'Color.Transparent'
+      return mixed ? `androidx.compose.ui.graphics.SolidColor(${ink})` : ink
+    })
     if (behind) m += `.background(${behind})`
-    else if (s.background) m += `.background(${color(s.background)})`
+    else if (s.background) m += `.background(${paint(s.background)})`
   }
   m += edged(s, ctx, shape)
   if (s.minWidth || s.minHeight)
@@ -252,7 +272,8 @@ function described(node: ir.Boxed, read: (value: ir.Expression) => string): stri
     ...(combined ? ['merge = true'] : []),
     ...(live ? ['live = true'] : []),
   ]
-  const told = given.length ? `.mvAccess(${given.join(', ')})` : ''
+  const id = access.identifier ? `.testTag(${quote(access.identifier)})` : ''
+  const told = id + (given.length ? `.mvAccess(${given.join(', ')})` : '')
   if (!hidden) return told
   if (hidden.kind === 'literal') return hidden.value === true ? '.mvAccess(hidden = true)' : told
   return `${told}.mvAccess(hidden = ${read(hidden)})`
@@ -262,6 +283,7 @@ function described(node: ir.Boxed, read: (value: ir.Expression) => string): stri
 function inks(s: ir.Style): boolean {
   return (
     s.color !== undefined ||
+    s.fontFamily !== undefined ||
     s.fontSize !== undefined ||
     s.fontWeight !== undefined ||
     s.letterSpacing !== undefined ||
@@ -280,6 +302,11 @@ function textStyle(s: ir.Style, ctx: Context, alignment?: ir.Placement): string 
     points === undefined ? 'TextUnit.Unspecified' : `${points}.sp`,
   )
   const weight = chosen(s, 'fontWeight', ctx, (w) => (w ? `FontWeight(${w})` : 'null'))
+  if (s.fontFamily) {
+    const file = ctx.assets?.get(s.fontFamily)
+    if (!file) reject(ctx, 'invalid-font', 'Missing bundled font asset')
+    else props.push(`fontFamily = mvBundledFont(${quote(file.path)})`)
+  }
   if (ink) props.push(`color = ${ink}`)
   else if (s.color) props.push(`color = ${color(s.color)}`)
   if (size) props.push(`fontSize = ${size}`)
@@ -304,7 +331,7 @@ function textStyle(s: ir.Style, ctx: Context, alignment?: ir.Placement): string 
     )
   if (!props.length) return 'MvTextStyle.current'
   const made = `TextStyle(${props.join(', ')})`
-  const runs = ink || size || weight || line?.startsWith('mvLineHeight')
+  const runs = s.fontFamily || ink || size || weight || line?.startsWith('mvLineHeight')
   return `MvTextStyle.current.merge(${runs ? made : constant(ctx, 'TextStyle', made)})`
 }
 
@@ -508,14 +535,37 @@ export function view(
       const tabs = node.items.map(
         (t) => `MvTab(${quote(t.id)}, ${read(t.title)}, ${t.icon ? quote(t.icon) : 'null'})`,
       )
-      const selection = node.selection ? control(node.selection, ctx) : 'null, null'
-      out.block(`MvTabs(listOf(${tabs.join(', ')}), ${selection}, ${base}) { __mvTab ->`, () => {
-        out.block('when (__mvTab) {', () => {
-          for (const tab of node.items)
-            out.block(`${quote(tab.id)} -> {`, () => view(tab.content, out, ctx))
-          out.line('else -> Unit')
-        })
-      })
+      let selection = node.selection ? control(node.selection, ctx) : 'null, null'
+      let appearance = ''
+      if (node.indexed) {
+        const { initial, bar } = node.indexed
+        if (node.selection && node.selection.kind !== 'binding') {
+          const integer = node.selection.type.kind === 'integer'
+          const toNumber = integer ? 'it.toLong()' : 'it.toDouble()'
+          // Match only whole indices. Truncating a fraction would select an unrelated tab.
+          const id =
+            read(node.selection) + (integer ? '.toString()' : '.toString().removeSuffix(".0")')
+          selection = `${id}, { ${assigned(node.selection, toNumber, ctx)} }`
+        }
+        const args = [
+          `initial = ${initial}`,
+          ...(bar.selectedTabTextColor ? [`selected = ${color(bar.selectedTabTextColor)}`] : []),
+          ...(bar.tabTextColor ? [`normal = ${color(bar.tabTextColor)}`] : []),
+          ...(bar.tabBackgroundColor ? [`background = ${color(bar.tabBackgroundColor)}`] : []),
+          ...(bar.tabTextFontSize !== undefined ? [`size = ${bar.tabTextFontSize}.sp`] : []),
+        ]
+        appearance = `, MvTabBar(${args.join(', ')})`
+      }
+      out.block(
+        `MvTabs(listOf(${tabs.join(', ')}), ${selection}, ${base}${appearance}) { __mvTab ->`,
+        () => {
+          out.block('when (__mvTab) {', () => {
+            for (const tab of node.items)
+              out.block(`${quote(tab.id)} -> {`, () => view(tab.content, out, ctx))
+            out.line('else -> Unit')
+          })
+        },
+      )
       break
     }
     case 'picture': {
@@ -587,7 +637,7 @@ export function view(
     case 'screen': {
       for (const r of node.requests ?? []) http(r, out, ctx)
       for (const s of node.sockets ?? []) socket(s, out, ctx)
-      const background = node.background ? color(node.background) : 'MvBackground'
+      const background = node.background ? paint(node.background) : 'MvBackground'
       out.block(`Column(${base}.fillMaxSize().background(${background})) {`, () => {
         const bar = node.bar
         if (bar || (back && !node.backButtonHidden)) {
@@ -731,7 +781,16 @@ export function view(
           const space = column ? 'verticalArrangement' : 'horizontalArrangement'
           out.block(
             `${container}(${m}, ${align}, ${space} = Arrangement.spacedBy(${dp(node.spacing)})) {`,
-            () => children(node.children, column ? 'column' : 'row'),
+            () =>
+              node.children.forEach((child, index) => {
+                const weight = node.weights?.[index]
+                if (!weight) view(child, out, ctx, column ? 'column' : 'row')
+                else
+                  out.block(
+                    `Box(Modifier.weight(${weight}f), contentAlignment = Alignment.Center) {`,
+                    () => view(child, out, ctx, 'box'),
+                  )
+              }),
           )
         }
       }

@@ -5,4 +5,4 @@
 12:5 unsupported-glass: spacing takes a number of points from 0 to 200
 13:14 unsupported-value: fallback must be written as blur
 13:30 unsupported-value: interactive must be written as true or false
-17:5 unsupported-grid: A Glass with rows and columns is not supported yet: it is one row of columns, one column of rows, or its children on top of one another
+17:5 unsupported-grid: A Glass with multiple rows needs fixed or proportional columns instead of auto

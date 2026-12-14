@@ -9,7 +9,7 @@ import { expression, range } from './expression.js'
 import { projected } from './place.js'
 import { slotArguments, slotHolder, slotMember, slotOpening } from './slot.js'
 import { statements } from './statement.js'
-import { alone, color, isBoxed, modifiers } from './style.js'
+import { alone, background, color, isBoxed, modifiers } from './style.js'
 
 function control(value: ir.ControlValue, site: Site): string {
   if (value.kind !== 'binding') return projected(value, site)
@@ -61,15 +61,41 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       break
     }
     case 'tabs': {
+      const show = (tab: ir.Tabs['items'][number]) => {
+        const kind =
+          tab.content.kind === 'instance'
+            ? site.components.get(tab.content.component)?.view.kind
+            : tab.content.kind
+        if (kind === 'screen') out.block('NavigationStack {', () => view(tab.content, out, site))
+        else view(tab.content, out, site)
+      }
+      if (node.indexed) {
+        const { initial, bar } = node.indexed
+        const args = [
+          `titles: [${node.items.map((t) => expression(t.title, site)).join(', ')}]`,
+          ...(node.selection
+            ? [`selection: mvTabIndex(${control(node.selection, site)})`]
+            : [`initial: ${initial}`]),
+          ...(bar.selectedTabTextColor ? [`selected: ${color(bar.selectedTabTextColor)}`] : []),
+          ...(bar.tabTextColor ? [`normal: ${color(bar.tabTextColor)}`] : []),
+          ...(bar.tabBackgroundColor ? [`background: ${color(bar.tabBackgroundColor)}`] : []),
+          ...(bar.tabTextFontSize !== undefined ? [`size: ${bar.tabTextFontSize}`] : []),
+        ]
+        out.block(`MvIndexedTabs(${args.join(', ')}) { __mvTab in`, () => {
+          out.block('switch __mvTab {', () => {
+            for (const [i, tab] of node.items.entries()) {
+              out.line(`case ${i}:`)
+              out.indent(() => show(tab))
+            }
+            out.line('default: EmptyView()')
+          })
+        })
+        break
+      }
       const selection = node.selection ? `(selection: ${control(node.selection, site)})` : ''
       out.block(`SwiftUI.TabView${selection} {`, () => {
         for (const tab of node.items) {
-          const kind =
-            tab.content.kind === 'instance'
-              ? site.components.get(tab.content.component)?.view.kind
-              : tab.content.kind
-          if (kind === 'screen') out.block('NavigationStack {', () => view(tab.content, out, site))
-          else view(tab.content, out, site)
+          show(tab)
           out.block('.tabItem {', () => {
             if (tab.icon) {
               out.block('SwiftUI.Label {', () => out.line(text(tab.title, site)))
@@ -193,7 +219,9 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
     case 'stack': {
       const stack = node.axis === 'vertical' ? 'VStack' : 'HStack'
       const { inner, outer } = modifiers(node, site)
-      const open = `${stack}(spacing: ${node.spacing}) {`
+      const open = node.weights
+        ? `MvWeightedStack(axis: .${node.axis}, weights: [${node.weights.join(', ')}]) {`
+        : `${stack}(spacing: ${node.spacing}) {`
       if (node.children.length === 0) out.line(`${open}}`)
       else out.block(open, () => views(node.children, { ...site, within: node.axis }))
       modified([...inner, ...outer], false)
@@ -581,7 +609,7 @@ function screen(node: ir.Screen, out: Writer, site: Site, barVisibility = '.hidd
   const lines = () => {
     if (node.backButtonHidden && site.platform === 'mobile')
       out.line('.navigationBarBackButtonHidden(true)')
-    if (node.background) out.line(`.background(${color(node.background)})`)
+    if (node.background) out.line(`.background(${background(node.background)})`)
     if (!node.bar) {
       if (node.search) return
       out.line(

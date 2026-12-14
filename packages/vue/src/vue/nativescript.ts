@@ -45,10 +45,15 @@ function appPath(project: string): string {
   return join(project, 'app')
 }
 
+export function nativeScriptRoot(path: string): string | undefined {
+  const project = nativeScriptProject(path)
+  return project && appPath(project)
+}
+
 /** The app.css that NativeScript applies to every view of the app, if the app has one. */
 export function globalSheet(path: string): string | undefined {
-  const project = nativeScriptProject(path)
-  const sheet = project && join(appPath(project), 'app.css')
+  const root = nativeScriptRoot(path)
+  const sheet = root && join(root, 'app.css')
   return sheet && existsSync(sheet) ? sheet : undefined
 }
 

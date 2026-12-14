@@ -39,14 +39,17 @@ import androidx.compose.ui.unit.*`
 /** What the file of a component imports: animation for a transition, and coroutines to launch. */
 function uiImports(component: ir.Component): string {
   let animates = false
+  let identified = false
   ir.visit(component, {
     view(node) {
       if (node.kind === 'when' && node.transition) animates = true
+      if ('access' in node && node.access?.identifier) identified = true
     },
   })
   return [
     COMPOSE_IMPORTS,
     ...(animates ? ['import androidx.compose.animation.*'] : []),
+    ...(identified ? ['import androidx.compose.ui.platform.testTag'] : []),
     ...(component.functions.some((f) => f.async) ? ['import kotlinx.coroutines.launch'] : []),
   ].join('\n')
 }
@@ -662,7 +665,7 @@ export const compose: ir.Backend = {
     if (app && platform === 'mobile') reserved.add('MainActivity')
     if (interactions) reserved.add('MvPressable')
     if (anchoredLists) reserved.add('MvAnchoredList')
-    if (tabs) for (const n of ['MvTab', 'MvTabs']) reserved.add(n)
+    if (tabs) for (const n of ['MvTab', 'MvTabs', 'MvTabBar']) reserved.add(n)
     if (advancedFields) for (const n of ['MvSearch', 'MvDatePicker', 'MvCivilDay']) reserved.add(n)
     if (pictures)
       for (const n of ['MvPicture', 'MvPictureCache', 'MvDecodedPicture']) reserved.add(n)
@@ -909,6 +912,12 @@ export const compose: ir.Backend = {
       )
     }
     const resources = new Map([...(assets?.values() ?? [])].map((asset) => [asset.path, asset]))
+    if ([...resources.keys()].some((path) => /\.(ttf|otf)$/i.test(path)))
+      own(
+        'designsystem',
+        'Font.kt',
+        template(platform === 'mobile' ? 'MavisFontAndroid.kt' : 'MavisFontDesktop.kt'),
+      )
     if (presentations) {
       const android = platform === 'mobile'
       const controls = template('MavisPresentations.kt').replace(

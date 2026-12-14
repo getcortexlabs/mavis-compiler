@@ -1,6 +1,8 @@
 # Layout e estilo
 
-`Column` e `Row` dispõem os filhos em ordem, com espaçamento zero por padrão. Defina `spacing="6"` para deixar seis unidades lógicas entre filhos adjacentes. `Stack axis="horizontal"` é a variante com eixo explícito. `Box` sobrepõe os filhos. `Grid` aceita uma única linha de colunas ou uma única coluna de linhas, com `auto`, tamanhos fixos e trilhas flexíveis iguais (`1fr`). Use `col` ou `row` para atribuir um filho a uma trilha.
+`Column` e `Row` dispõem os filhos em ordem, com espaçamento zero por padrão. Defina `spacing="6"` para deixar seis unidades lógicas entre filhos adjacentes. `Stack axis="horizontal"` é a variante com eixo explícito. `Box` sobrepõe os filhos.
+
+`Grid` distribui o espaço que sobra entre as colunas flexíveis. Em `columns="2* 1 3*"`, a coluna do meio tem um ponto e as outras recebem 2/5 e 3/5 do restante. Uma grade de um só eixo também aceita `auto`. Para várias linhas e colunas, use colunas fixas ou proporcionais e linhas `auto`, fixas ou proporcionais. Dê um filho a cada célula com `row` e `col` a partir de zero. Células mescladas e colunas `auto` em várias linhas continuam sem suporte.
 
 ```vue
 <template>
@@ -68,7 +70,9 @@ Um elemento recebe primeiro as regras do seu elemento, depois as das suas classe
 | `placeholder-color`                                      | Uma cor, em `Input` e `TextArea`                                  | O `.foregroundStyle()` do prompt                               | A cor da dica                                              |
 | `android-elevation`                                      | `0`: nenhuma view recebe elevação                                 | Nada                                                           | Nada                                                       |
 
-Um lado com largura e sem cor é preto. Um gradiente ou uma imagem em `background`, mais de uma sombra, e um espalhamento ou `inset` em `box-shadow` são recusados.
+Use `background: linear-gradient(to right, red, white 40%, blue)` para um degradê com duas ou mais cores. A direção pode ser `to right`, `to left`, `to top` ou `to bottom` (padrão). Posições em porcentagem vão de 0% a 100% em ordem crescente. As cores intermediárias sem posição dividem o intervalo igualmente. `scaleX="-1"` espelha a imagem na horizontal e `scaleY="-1"` na vertical, preservando o espaço no layout.
+
+Uma borda com largura e sem cor é preta. Imagens em `background`, gradientes radiais, várias sombras, espalhamento e `inset` em `box-shadow` continuam sem suporte.
 
 ## Largura máxima proporcional {#proportional-maximum-width}
 

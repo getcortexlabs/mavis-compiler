@@ -87,7 +87,7 @@ export function page(element: ElementReader): ir.Screen | undefined {
     reader.finish()
   }
   const [content, ...others] = nodes.filter(
-    (child) =>
+    (child): boolean =>
       !tagged(child) && !modal(child) && !isSearch(child) && !isRequest(child) && !isSocket(child),
   )
   for (const extra of [...bars.slice(1), ...others]) {
@@ -101,7 +101,12 @@ export function page(element: ElementReader): ir.Screen | undefined {
   const bar = declared ? actionBar(element.part(declared)) : EMPTY
   const isEmpty = bar.items.length === 0 && bar.title.kind === 'literal' && bar.title.value === ''
   const isShown = hidden === undefined ? !isEmpty : !hidden
-  const held = content && element.place(content, SCREEN)
+  const held =
+    content &&
+    (content.kind === 'element' && content.written === 'TabView'
+      ? element.stead(content, SCREEN)
+      : element.place(content, SCREEN))
+  if (element.writtenTag === 'Page' && held) inheritPageText(element, held)
   if (!content) element.refuse(CODE, 'A Screen needs something to show under its bar')
   return (
     held && {
@@ -117,6 +122,14 @@ export function page(element: ElementReader): ir.Screen | undefined {
       span: element.span,
     }
   )
+}
+
+/** A TabView may sit directly under Page. Carry the defaults through its screen boundaries. */
+function inheritPageText(element: ElementReader, view: ir.View): void {
+  if ('style' in view) element.inheritText(view.style)
+  else if (view.kind === 'tabs') for (const tab of view.items) inheritPageText(element, tab.content)
+  else if (view.kind === 'navigation') inheritPageText(element, view.root)
+  else if (view.kind === 'screen') inheritPageText(element, view.content)
 }
 
 function presentation(element: ElementReader): ir.Presentation | undefined {

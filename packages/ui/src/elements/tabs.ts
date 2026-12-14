@@ -7,7 +7,20 @@ import { isScreenView } from './frame.js'
 export function tabs(element: ElementReader): ir.Tabs {
   if (!element.isRoot) element.refuse('unsupported-page', 'Tabs must be the root of a component')
   const selection = element.optionalModel()?.place
-  if (selection && ir.controlRead(selection).type.kind !== 'string')
+  const indexed = element.writtenTag === 'TabView'
+  const initial = indexed && element.attribute('selectedIndex')
+  const index =
+    initial && initial.kind === 'literal' && /^\d+$/.test(String(initial.value))
+      ? Number(initial.value)
+      : 0
+  if (indexed && selection && !ir.isNumeric(ir.controlRead(selection).type))
+    element.refuse('unsupported-model', 'Bind TabView to a numeric selectedIndex')
+  if (initial && selection)
+    element.refuse(
+      'unsupported-model',
+      'Give TabView either selectedIndex or v-model:selectedIndex',
+    )
+  if (!indexed && selection && ir.controlRead(selection).type.kind !== 'string')
     element.refuse('unsupported-model', 'Bind Tabs to a string tab ID')
   const items: ir.Tabs['items'] = []
   const ids = new Set<string>()
@@ -21,9 +34,9 @@ export function tabs(element: ElementReader): ir.Tabs {
       continue
     }
     const tab = element.part(child)
-    const id = tab.written('id')
+    const id = indexed ? String(items.length) : tab.written('id')
     const title = tab.string('title')
-    const icon = tab.written('icon')
+    const icon = indexed ? undefined : tab.written('icon')
     if (!id?.trim() || ids.has(id))
       tab.refuse('unsupported-page', 'Each Tab needs a unique nonempty literal id')
     if (id) ids.add(id)
@@ -48,5 +61,19 @@ export function tabs(element: ElementReader): ir.Tabs {
     tab.finish()
   }
   if (!items.length) element.refuse('unsupported-page', 'Tabs needs at least one Tab')
-  return { kind: 'tabs', ...(selection && { selection }), items, span: element.span }
+  if (
+    initial &&
+    (initial.kind !== 'literal' || !/^\d+$/.test(String(initial.value)) || index >= items.length)
+  )
+    element.refuse(
+      'unsupported-value',
+      'selectedIndex must be the zero-based index of a tab. Use v-model:selectedIndex for a changing selection',
+    )
+  return {
+    kind: 'tabs',
+    ...(indexed && { indexed: { initial: index, bar: element.tabBar() } }),
+    ...(selection && { selection }),
+    items,
+    span: element.span,
+  }
 }

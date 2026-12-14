@@ -2,7 +2,7 @@ import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import { readColor } from './color.js'
 
 /** What the styles of an element come to, before it is known what room the element has. */
-export interface Declared {
+export interface Declared extends ir.TabBar {
   maxWidth?: number
   width?: number
   height?: number
@@ -16,9 +16,12 @@ export interface Declared {
   paddingRight?: number
   paddingBottom?: number
   paddingLeft?: number
-  backgroundColor?: ir.Color
+  backgroundColor?: ir.Background
+  fontFamily?: ir.FontFamily
   borderRadius?: number
   opacity?: number
+  scaleX?: number
+  scaleY?: number
   color?: ir.Color
   fontSize?: number
   fontWeight?: ir.FontWeight
@@ -228,6 +231,48 @@ function size(css: 'width' | 'height'): Property {
   }
 }
 
+function family(value: string): ir.FontFamily | undefined {
+  const families: string[] = []
+  for (const part of value.split(',')) {
+    const match = /^(?:"([^"]+)"|'([^']+)'|([\p{L}\p{N}_ .-]+))$/u.exec(part.trim())
+    const name = (match?.[1] ?? match?.[2] ?? match?.[3])?.trim()
+    if (!name || /[\\/\0]/.test(name)) return undefined
+    families.push(name)
+  }
+  return { families }
+}
+
+/** Separate stops outside rgb()/rgba(), then distribute runs of unspecified positions. */
+function background(value: string): ir.Background | undefined {
+  const body = /^linear-gradient\((.*)\)$/is.exec(value)?.[1]
+  if (!body) return readColor(value)
+  const parts = body.split(/,(?![^()]*\))/).map((part) => part.trim())
+  const direction = /^to\s+(top|right|bottom|left)$/i.exec(parts[0] ?? '')?.[1]
+  if (direction) parts.shift()
+  if (parts.length < 2) return undefined
+  const stops: ir.LinearGradient['stops'] = []
+  let anchor = 0
+  for (const [index, part] of parts.entries()) {
+    const percent = /\s+(\d*\.?\d+)%$/.exec(part)
+    const color = readColor(percent ? part.slice(0, percent.index) : part)
+    if (!color) return undefined
+    const location = percent ? Number(percent[1]) / 100 : index === parts.length - 1 ? 1 : 0
+    stops.push({ color, location })
+    if (location > 1) return undefined
+    if (index && (percent || index === parts.length - 1)) {
+      const start = stops[anchor]!.location
+      if (location < start) return undefined
+      for (let i = anchor + 1; i < index; i++)
+        stops[i]!.location = start + ((location - start) * (i - anchor)) / (index - anchor)
+      anchor = index
+    }
+  }
+  return {
+    direction: (direction?.toLowerCase() ?? 'bottom') as ir.LinearGradient['direction'],
+    stops,
+  }
+}
+
 export const PROPERTIES: Property[] = [
   size('width'),
   property('max-width', 'maxWidth', 'a percentage from 0% to 100%', (value) => {
@@ -256,8 +301,8 @@ export const PROPERTIES: Property[] = [
   property(
     'background',
     'backgroundColor',
-    `${COLOR}: an image or a gradient is not supported yet`,
-    readColor,
+    `${COLOR} or a linear gradient, as in linear-gradient(to right, red, blue)`,
+    background,
     'background',
   ),
   ...borders(),
@@ -277,9 +322,28 @@ export const PROPERTIES: Property[] = [
     read: (value) => (value === '0' ? {} : undefined),
   },
   property('border-radius', 'borderRadius', LENGTH, length),
+  ...(['X', 'Y'] as const).map((axis) =>
+    property(
+      `scale-${axis.toLowerCase()}`,
+      `scale${axis}` as const,
+      'a scale factor such as 1 or -1',
+      (value) =>
+        /^-?\d*\.?\d+$/.test(value) && Number.isFinite(Number(value)) ? Number(value) : undefined,
+    ),
+  ),
   property('opacity', 'opacity', 'a number from 0 to 1', within(0, 1)),
   property('color', 'color', COLOR, readColor),
   property('tint-color', 'tintColor', COLOR, readColor),
+  property(
+    'font-family',
+    'fontFamily',
+    'one or more bundled font names separated by commas',
+    family,
+  ),
+  property('tab-background-color', 'tabBackgroundColor', COLOR, readColor),
+  property('tab-text-color', 'tabTextColor', COLOR, readColor),
+  property('selected-tab-text-color', 'selectedTabTextColor', COLOR, readColor),
+  property('tab-text-font-size', 'tabTextFontSize', LENGTH, length),
   property('font-size', 'fontSize', LENGTH, length),
   property('font-weight', 'fontWeight', 'normal, bold or a hundred from 100 to 900', weight),
   property('letter-spacing', 'letterSpacing', 'a number of ems, as in 0.05 or -0.02', (value) =>

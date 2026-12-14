@@ -11,6 +11,10 @@ export interface Style extends Partial<Record<`${'margin' | 'padding'}${Side}`, 
   horizontalAlignment?: string
   verticalAlignment?: string
   backgroundColor?: string
+  background?: string
+  scaleX?: Size
+  scaleY?: Size
+  fontFamily?: string
   borderRadius?: Size
   opacity?: Size
   color?: string

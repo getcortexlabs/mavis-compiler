@@ -205,6 +205,33 @@ describe('stylesheets', () => {
     )
   })
 
+  it('preserves gradient direction and implicit stops when a class changes the background', () => {
+    const source = component(
+      '<Text class="card" :class="{ chosen }">Stay</Text>',
+      '.card { background: linear-gradient(to left, red 10%, green, blue 90%) } .chosen { background: white }',
+    )
+    const swift = build(source, 'swiftui')
+    const compose = build(source, 'compose')
+    expect(messages(swift)).toEqual([])
+    expect(messages(compose)).toEqual([])
+    expect(view(swift, 'App.swift')).toContain('AnyShapeStyle(Color.white)')
+    expect(view(swift, 'App.swift')).toContain('location: 0.5')
+    expect(view(swift, 'App.swift')).toContain('startPoint: .trailing, endPoint: .leading')
+    expect(view(compose, 'App.kt')).toContain('SolidColor(Color(0xFFFFFFFF))')
+    expect(view(compose, 'App.kt')).toContain('0.5f to Color(0xFF008000)')
+  })
+
+  it.each(['to nowhere, red, blue', 'red', 'red 50%, blue 20%', 'red, blue 110%', 'red, red,'])(
+    'diagnoses invalid linear gradients with %s',
+    (stops) => {
+      const result = build(
+        component('<Text>Stay</Text>', `Text { background: linear-gradient(${stops}) }`),
+        'swiftui',
+      )
+      expect(messages(result)).toContainEqual(expect.stringContaining('background takes a color'))
+    },
+  )
+
   it('refuses a selector it cannot match and what it cannot draw yet', () => {
     const result = build(
       component(
@@ -214,7 +241,7 @@ describe('stylesheets', () => {
 .card ~ .title { color: red; }
 .title[lang] { color: red; }
 .title:active { color: red; }
-.card { background: linear-gradient(to bottom, #f4f4f4, #ffffff); android-elevation: 2; }
+.card { background: radial-gradient(#f4f4f4, #ffffff); android-elevation: 2; }
 .title { text-transform: capitalize; box-shadow: 0 1 2 3 black; }
 `,
       ),

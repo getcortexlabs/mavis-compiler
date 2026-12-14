@@ -1,5 +1,6 @@
 import type { Translations } from './translations.js'
 import type { Diagnostic } from './diagnostic.js'
+import type { FontFamily } from './style.js'
 import type { Picture } from './view.js'
 import type { Module } from './module.js'
 
@@ -100,6 +101,8 @@ export type Platform = 'mobile' | 'desktop'
 /** Packaged image bytes resolved relative to the component declaring each asset. */
 export type ImageAssets = ReadonlyMap<Picture | { path: string }, OutputFile>
 
+export type BundledAssets = ReadonlyMap<Picture | { path: string } | FontFamily, OutputFile>
+
 /** The file that implements the natives of one declaration for a target, as it was written. */
 export interface NativeSource {
   /** Relative to the root, as diagnostics name it. */
@@ -116,7 +119,7 @@ export interface NativeSources {
 }
 
 export interface EmitOptions {
-  assets?: ImageAssets
+  assets?: BundledAssets
   /** By the file that declares the natives, relative to the root. */
   natives?: ReadonlyMap<string, NativeSources>
   /** Mobile, when it is not said. */

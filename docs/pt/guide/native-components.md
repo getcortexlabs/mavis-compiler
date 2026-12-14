@@ -25,16 +25,16 @@ Use estes elementos em um template Vue, importe-os de `@rafaelaugusto/mavis-comp
 
 ## Layout {#layout}
 
-| Elemento   | Use para                                                                                                         | SwiftUI                                            | Compose                                          |
-| ---------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------ |
-| `Column`   | Organizar os filhos na vertical.                                                                                 | `VStack`                                           | `Column`                                         |
-| `Row`      | Organizar os filhos na horizontal.                                                                               | `HStack`                                           | `Row`                                            |
-| `Stack`    | Escolher um layout vertical ou horizontal com `axis`.                                                            | `VStack` ou `HStack`                               | `Column` ou `Row`                                |
-| `Box`      | Sobrepor os filhos no mesmo espaço.                                                                              | `ZStack`                                           | `Box`                                            |
-| `Grid`     | Dispor uma única linha de colunas ou uma única coluna de linhas. Sem trilhas, os filhos se sobrepõem.            | `HStack`, `VStack` ou `ZStack` conforme as trilhas | `Row`, `Column` ou `Box` conforme as trilhas     |
-| `Scroll`   | Rolar um elemento de conteúdo ao longo de um eixo. Coloque vários filhos dentro de um layout.                    | `ScrollView`                                       | `Box` com `verticalScroll` ou `horizontalScroll` |
-| `List`     | Rolar linhas com chave, preservar a posição de leitura e saltar para uma âncora. Em Dart, escreve-se `ListView`. | `List` ou `ScrollView` com âncora e `LazyVStack`   | `LazyColumn` com itens com chave                 |
-| `ListItem` | A linha de uma `List` que se arrasta para apagar e se segura para abrir um menu.                                 | `.swipeActions` e `.contextMenu`                   | `SwipeToDismissBox` e um `DropdownMenu`          |
+| Elemento   | Use para                                                                                                         | SwiftUI                                          | Compose                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------ |
+| `Column`   | Organizar os filhos na vertical.                                                                                 | `VStack`                                         | `Column`                                         |
+| `Row`      | Organizar os filhos na horizontal.                                                                               | `HStack`                                         | `Row`                                            |
+| `Stack`    | Escolher um layout vertical ou horizontal com `axis`.                                                            | `VStack` ou `HStack`                             | `Column` ou `Row`                                |
+| `Box`      | Sobrepor os filhos no mesmo espaço.                                                                              | `ZStack`                                         | `Box`                                            |
+| `Grid`     | Organizar células em linhas e colunas. Sem trilhas, os filhos se sobrepõem.                                      | Pilhas, layout proporcional ou `ZStack`          | `Row`, `Column` ou `Box`                         |
+| `Scroll`   | Rolar um elemento de conteúdo ao longo de um eixo. Coloque vários filhos dentro de um layout.                    | `ScrollView`                                     | `Box` com `verticalScroll` ou `horizontalScroll` |
+| `List`     | Rolar linhas com chave, preservar a posição de leitura e saltar para uma âncora. Em Dart, escreve-se `ListView`. | `List` ou `ScrollView` com âncora e `LazyVStack` | `LazyColumn` com itens com chave                 |
+| `ListItem` | A linha de uma `List` que se arrasta para apagar e se segura para abrir um menu.                                 | `.swipeActions` e `.contextMenu`                 | `SwipeToDismissBox` e um `DropdownMenu`          |
 
 [Posição e âncoras da lista](/pt/guide/list-position) · [Arrastar, segurar, reordenar e carregar mais](/pt/guide/list-actions) · [Conteúdo pressionável e feedback](/pt/guide/pressable) · [Tamanhos de layout, alinhamento e trilhas de grade](/pt/guide/layout-and-style)
 

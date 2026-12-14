@@ -225,6 +225,51 @@ describe('a grid', () => {
     expect(resolve(grid({ rows: 'auto, auto' })).refused).toEqual(['unsupported-grid'])
   })
 
+  it('orders cells by row and column, including fixed and unequal flexible tracks', () => {
+    const { view, refused } = resolve(
+      element(
+        'Grid',
+        { columns: '1fr 3fr', rows: 'auto 60' },
+        label({ row: '1', col: '1', text: 'D' }),
+        label({ col: '1', text: 'B' }),
+        label({ row: '1', text: 'C' }),
+        label({ text: 'A' }),
+      ),
+    )
+    expect(refused).toEqual([])
+    expect(view).toMatchObject({
+      kind: 'stack',
+      axis: 'vertical',
+      children: [
+        {
+          weights: [1, 3],
+          children: [
+            { children: [{ content: ir.text('A') }] },
+            { children: [{ content: ir.text('B') }] },
+          ],
+        },
+        {
+          style: { height: 60 },
+          children: [
+            { children: [{ content: ir.text('C') }] },
+            { children: [{ content: ir.text('D') }] },
+          ],
+        },
+      ],
+    })
+  })
+
+  it('diagnoses duplicate, invalid and missing grid cells', () => {
+    const grid = (...nodes: Node[]) =>
+      resolve(element('Grid', { columns: '* *', rows: 'auto auto' }, ...nodes)).refused
+    expect(grid(label(), label())).toEqual(['unsupported-grid'])
+    expect(grid(label({ row: '2' }))).toEqual(['unsupported-grid'])
+    expect(grid(label())).toEqual(['unsupported-grid'])
+    expect(
+      resolve(element('Grid', { columns: '0* *' }, label(), label({ col: '1' }))).refused,
+    ).toContain('unsupported-grid')
+  })
+
   it('places a component it shows by the column it is given', () => {
     const badge: Node = {
       kind: 'instance',

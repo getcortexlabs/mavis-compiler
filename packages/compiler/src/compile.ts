@@ -1,5 +1,5 @@
 import { accessibilityWarnings } from './accessibility.js'
-import { imageAssets } from './assets.js'
+import { bundledAssets } from './assets.js'
 import {
   readTranslations,
   translationDiagnostics,
@@ -137,8 +137,8 @@ function emitted(
   const lowering = source.lower({ root, files, ...(themed && { theme: themed.variables }) })
   if (lowering.diagnostics.length > 0) return { files: [], diagnostics: lowering.diagnostics }
   lowered(lowering.module)
-  const images = imageAssets(lowering.module, root)
-  if (images.diagnostics.length) return { files: [], diagnostics: images.diagnostics }
+  const bundled = bundledAssets(lowering.module, root, resolve(root, first))
+  if (bundled.diagnostics.length) return { files: [], diagnostics: bundled.diagnostics }
   const natives = nativeSources(lowering.module, root)
   const translated = translations ? readTranslations(root, translations) : undefined
   if (translated && 'diagnostics' in translated)
@@ -148,7 +148,7 @@ function emitted(
   const options = {
     platform,
     ...(translated && { translations: translated.translations }),
-    ...(images.assets.size && { assets: images.assets }),
+    ...(bundled.assets.size && { assets: bundled.assets }),
     ...(natives.size && { natives }),
   }
   if (!app) return backend.emit(lowering.module, options)
