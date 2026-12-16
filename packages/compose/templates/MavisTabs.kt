@@ -23,9 +23,7 @@ internal data class MvTabBar(
 ) {
     @Composable
     fun Title(tab: MvTab, current: String) {
-        BadgedBox(badge = { tab.badge?.let { Badge { Text(it) } } }) {
-            Text(tab.title, color = if (current == tab.id) selected else normal, fontSize = size)
-        }
+        Text(tab.title, color = if (current == tab.id) selected else normal, fontSize = size)
     }
 }
 
@@ -72,19 +70,26 @@ private fun BottomTabs(tabs: List<MvTab>, current: String, select: (String) -> U
         Row(Modifier.fillMaxSize()) {
             if (rail && !hidden) NavigationRail(containerColor = background) {
                 for (tab in tabs) NavigationRailItem(selected = tab.id == current, onClick = { select(tab.id) },
-                    icon = { TabIcon(tab, current, bar) },
+                    icon = { WithBadge(tab) { TabIcon(tab, current, bar) } },
                     label = if (tab.icon == null && tab.drawable == null) null else { { bar.Title(tab, current) } })
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 body(Modifier.weight(1f).fillMaxWidth())
                 if (!rail && !hidden) NavigationBar(containerColor = background) {
                     for (tab in tabs) NavigationBarItem(selected = tab.id == current, onClick = { select(tab.id) },
-                        icon = { TabIcon(tab, current, bar) },
+                        icon = { WithBadge(tab) { TabIcon(tab, current, bar) } },
                         label = if (tab.icon == null && tab.drawable == null) null else { { bar.Title(tab, current) } })
                 }
             }
         }
     }
+}
+
+@Composable
+private fun WithBadge(tab: MvTab, content: @Composable () -> Unit) {
+    val count = tab.badge
+    if (count == null) content()
+    else BadgedBox(badge = { Badge { Text(count) } }) { content() }
 }
 
 @Composable
@@ -100,7 +105,7 @@ private fun TopTabs(tabs: List<MvTab>, current: String, select: (String) -> Unit
         if (!tabs.first { it.id == current }.hidden) PrimaryTabRow(selectedTabIndex = tabs.indexOfFirst { it.id == current },
             containerColor = if (bar.background == Color.Unspecified) TabRowDefaults.primaryContainerColor else bar.background) {
             for (tab in tabs) Tab(selected = tab.id == current, onClick = { select(tab.id) },
-                text = { bar.Title(tab, current) }, icon = tab.icon?.let { name -> { MvIcon(name, Modifier.size(20.dp), MvAccent, null) } })
+                text = { WithBadge(tab) { bar.Title(tab, current) } }, icon = tab.icon?.let { name -> { MvIcon(name, Modifier.size(20.dp), MvAccent, null) } })
         }
         body(Modifier.weight(1f).fillMaxWidth())
     }
