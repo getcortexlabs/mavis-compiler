@@ -31,6 +31,9 @@ export interface Bindings {
 }
 
 export interface Context {
+  /** Inside a record predicate whose values have been decoded against the record type. */
+  jsonEntry?: boolean
+  jsonGuards?: Map<ts.Symbol, Map<string | undefined, import('./json.js').Guard>>
   checkedIndex?: { index: ts.Symbol; array: ts.Symbol }
   program: ts.Program
   checker: ts.TypeChecker

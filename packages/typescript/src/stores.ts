@@ -1,13 +1,14 @@
 import { basename, relative, sep } from 'node:path'
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
+import { staticData } from './constants.js'
 import type { SharedFunctions } from './functions.js'
 import { AuthoredFile } from './origin.js'
 import { recover } from './refusal.js'
 import { storedInitial } from './storage.js'
 import { declaredSymbol, scriptDeclaration } from './symbols.js'
 import { refuse, type Context } from './lower/context.js'
-import { settingsMethod } from './lower/settings.js'
+import { settingsMethod, watchSetting } from './lower/settings.js'
 import { lowerExpression } from './lower/expression.js'
 
 /** The store of the path of the Frame of a NativeScript app, and the model of each of its screens. */
@@ -63,7 +64,60 @@ interface Parts {
  */
 export class Stores {
   readonly diagnostics: ir.Diagnostic[] = []
-  /** The functions of the `.ts` files, which the computed values of a store may call. */
+  private readonly tokens = new Map<ts.Declaration, ir.StateReference>()
+  private readonly tokenGetters = new Map<ts.Declaration, ir.ComputedReference>()
+
+  /** A fresh, empty object used solely for its identity, e.g. the lifetime of a session. */
+  token(node: ts.Expression): ir.StateReference | undefined {
+    if (!ts.isIdentifier(node)) return
+    const declaration = scriptDeclaration(node, this.checker)
+    return declaration && this.tokens.get(declaration)
+  }
+
+  tokenGetter(node: ts.Expression): ir.ComputedReference | undefined {
+    if (!ts.isIdentifier(node)) return
+    const declaration = scriptDeclaration(node, this.checker)
+    return declaration && this.tokenGetters.get(declaration)
+  }
+
+  private readonly constants = new Map<ts.VariableDeclaration, ir.ComputedReference | undefined>()
+  private readonly data = new Map<ts.SourceFile, ir.Store>()
+
+  /** Keep static data separate from the store it seeds, so a helper can consult it before
+   * the first ref has been constructed. A computed reference prevents reassigning a const. */
+  private constant(declaration: ts.VariableDeclaration): ir.ComputedReference | undefined {
+    if (this.constants.has(declaration)) return this.constants.get(declaration)
+    const file = declaration.getSourceFile()
+    if (
+      file.isDeclarationFile ||
+      !/\.m?ts$/.test(file.fileName) ||
+      file.fileName.includes('/node_modules/')
+    )
+      return
+    const name = storeName(file.fileName) + 'Data'
+    const state = staticData(declaration, this.context(file), name)
+    if (!state) {
+      this.constants.set(declaration, undefined)
+      return
+    }
+    let data = this.data.get(file)
+    if (!data) {
+      data = { name, span: state.span, state: [], computed: [] }
+      this.data.set(file, data)
+      this.adopt(data)
+    }
+    data.state.push(state)
+    const held: ir.ComputedReference = {
+      kind: 'computed',
+      store: name,
+      name: state.name,
+      type: state.type,
+    }
+    this.constants.set(declaration, held)
+    return held
+  }
+
+  /** The helpers called by initial values and getters. */
   shared: SharedFunctions | undefined
   /** The routes of vue-router, which `router.push({ name, params })` opens by their names. */
   routes: readonly {
@@ -111,6 +165,18 @@ export class Stores {
    * one of a Pinia store.
    */
   read(node: ts.Node): Kept | null | undefined {
+    if (ts.isCallExpression(node) && !node.arguments.length)
+      return this.tokenGetter(node.expression)
+    if (ts.isIdentifier(node)) {
+      const decl = scriptDeclaration(node, this.checker)
+      if (
+        decl &&
+        ts.isVariableDeclaration(decl) &&
+        decl.initializer &&
+        ts.isSourceFile(decl.parent.parent.parent)
+      )
+        return this.tokens.get(decl) ?? this.constant(decl)
+    }
     if (!ts.isPropertyAccessExpression(node)) return undefined
     if (node.name.text === 'value') return this.of(node.expression)
     const member = this.member(node)
@@ -701,6 +767,8 @@ export class Stores {
     // Only substitute these while building the initial values. A later read of a saved
     // value must not turn a module-level snapshot into a live settings lookup.
     const seeds = new Map<ts.Symbol, ir.Expression>()
+    const watchers: ts.CallExpression[] = []
+    const tokens: ir.State[] = []
     for (const statement of body) {
       if (pinia && statement === body.at(-1) && ts.isReturnStatement(statement)) continue
       const isAside =
@@ -709,10 +777,52 @@ export class Stores {
         ts.isInterfaceDeclaration(statement) ||
         ts.isTypeAliasDeclaration(statement)
       if (isAside) continue
+      if (
+        !pinia &&
+        ts.isExpressionStatement(statement) &&
+        ts.isCallExpression(statement.expression)
+      ) {
+        const call = statement.expression
+        if ([...VUE_MODULES].some((module) => this.imported(call.expression, module) === 'watch')) {
+          watchers.push(call)
+          continue
+        }
+      }
       const isConstant =
         ts.isVariableStatement(statement) &&
         (statement.declarationList.flags & ts.NodeFlags.Const) !== 0
       if (!isConstant) {
+        if (
+          !pinia &&
+          ts.isVariableStatement(statement) &&
+          statement.declarationList.flags & ts.NodeFlags.Let &&
+          statement.declarationList.declarations.length === 1
+        ) {
+          const d = statement.declarationList.declarations[0]!
+          if (
+            ts.isIdentifier(d.name) &&
+            d.type?.kind === ts.SyntaxKind.ObjectKeyword &&
+            d.initializer &&
+            ts.isObjectLiteralExpression(d.initializer) &&
+            !d.initializer.properties.length
+          ) {
+            const key = d.name.text
+            const span = context.span(d)
+            const model = name + key[0]!.toUpperCase() + key.slice(1) + 'Token'
+            if (this.models.named(model)) {
+              fail(d, 'A store identity conflicts with model ' + model)
+              continue
+            }
+            this.models.root.addInstance({
+              model: { name: model, fields: [], span },
+              diagnostics: [],
+            })
+            const type: ir.ObjectType = { kind: 'object', name: model }
+            this.tokens.set(d, { kind: 'state', name: key, store: name, type })
+            tokens.push({ name: key, type, initial: { kind: 'object', fields: [], type }, span })
+            continue
+          }
+        }
         fail(statement, refusal)
         continue
       }
@@ -735,6 +845,20 @@ export class Stores {
           )
           if (symbol && value) seeds.set(symbol, value)
           continue
+        }
+        if (!pinia && call && !ts.isCallExpression(call)) {
+          const body = getterResult(call)
+          const token = body && this.token(body)
+          if (token && ts.isIdentifier(declaration.name)) {
+            this.tokenGetters.set(declaration, { ...token, kind: 'computed' })
+            continue
+          }
+          const constant = this.constant(declaration)
+          if (constant) {
+            const symbol = this.checker.getSymbolAtLocation(declaration.name)
+            if (symbol) seeds.set(symbol, constant)
+            continue
+          }
         }
         const made = call && ts.isCallExpression(call) ? this.maker(call.expression) : undefined
         if (!made || !call || !ts.isCallExpression(call) || !ts.isIdentifier(declaration.name)) {
@@ -768,7 +892,7 @@ export class Stores {
         })
       }
     }
-    const store: ir.Store = { name, state: [], computed: [], span: context.span(source) }
+    const store: ir.Store = { name, state: tokens, computed: [], span: context.span(source) }
     for (const { at, whole, written, kept, refusal } of pending) {
       recover(context.diagnostics, () => {
         const span = context.span(at)
@@ -799,6 +923,23 @@ export class Stores {
           context,
         )
         store.computed.push({ name: kept.name, type: kept.type, value, span })
+      })
+    }
+    for (const watch of watchers)
+      recover(context.diagnostics, () => watchSetting(watch, store, context))
+    const shared = this.shared
+    const helpers = shared?.reachedFrom(ir.storeComponent(store)).functions
+    if (shared && helpers?.length) {
+      const initial = ir.storeComponent({ ...store, computed: [] })
+      initial.functions = store.computed.length ? shared.reachedFrom(initial).functions : helpers
+      store.functions = helpers
+      if (helpers.some((fn) => fn.async))
+        fail(source, 'Store initializers must use synchronous helpers')
+      ir.visit(initial, {
+        expression(value) {
+          if ((value.kind === 'state' || value.kind === 'computed') && value.store === name)
+            fail(source, 'A store initializer cannot read its own store before initialization')
+        },
       })
     }
     this.lowering.delete(source)

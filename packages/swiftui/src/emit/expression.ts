@@ -106,6 +106,23 @@ export function expression(node: ir.Expression, site: Site): string {
         return node.awaited ? `try await ${call}` : call
       }
       return `${node.awaited ? 'await ' : ''}${nativeCall(node.function, node.arguments, site)}`
+    case 'jsonEntries': {
+      const names = [node.key, node.item]
+      const scope = binding(site, [...names, ...node.locals.map((v) => v.name)])
+      const locals = node.locals.map(
+        (v) => `let ${local(v.name, scope)} = ${expression(v.value, scope)}`,
+      )
+      const body = [...locals, `return ${expression(node.predicate, scope)}`].join('\n')
+      return `${expression(node.of, site)}.record(${typeName(node.type.value)}.self, limit: ${node.limit ?? 'nil'}) { ${names.map((n) => local(n, scope)).join(', ')} in\n${body}\n}`
+    }
+    case 'json': {
+      const input = expression(node.of, site)
+      if (node.operation === 'whole') return `MvJSON.isInteger(Double(${input}))`
+      if (node.operation === 'finiteNumber') return `Double(${input}).isFinite`
+      if (node.operation === 'parse') return `try MvJSON.parse(${input})`
+      if (node.operation === 'field') return `${input}.field("${escaped(node.field!)}")`
+      return `${input}.${node.operation}`
+    }
     case 'fetch':
       return `try await MvFetch.json(${typeName(node.type)}.self, ${fetched(node, site)})`
     case 'length':
@@ -583,6 +600,8 @@ function isPrimary(node: ir.Expression): boolean {
       return true
     case 'invoke':
       return !node.awaited
+    case 'jsonEntries':
+    case 'json':
     case 'fetch':
       return false
     case 'member':

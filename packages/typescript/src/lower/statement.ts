@@ -1,5 +1,6 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
+import { guarded, parsedLocal } from './json.js'
 import { routerAction } from './route.js'
 import { namedFunction, sharedCalled } from '../functions.js'
 import { isPromiseChain, nativeCalled } from '../native.js'
@@ -1128,6 +1129,8 @@ function lowerVariable(node: ts.VariableDeclaration, context: Context): ir.Let {
         : 'A variable is one name with a first value, for now',
     )
   }
+  const parsed = parsedLocal(node, context)
+  if (parsed) return parsed
   if (!node.type && isJsonAnswer(initializer, context)) {
     throw refuse(
       context,
@@ -1184,11 +1187,11 @@ function giveBack(value: ts.Expression, node: ts.Node, context: Context): ir.Ret
 }
 
 function lowerIf(node: ts.IfStatement, context: Context): ir.If {
-  const branch = (statement: ts.Statement | undefined) => {
+  const branch = (statement: ts.Statement | undefined, scope: Context = context) => {
     if (!statement) return []
-    return lowerStatements(ts.isBlock(statement) ? statement.statements : [statement], context)
+    return lowerStatements(ts.isBlock(statement) ? statement.statements : [statement], scope)
   }
-  const then = branch(node.thenStatement)
+  const then = branch(node.thenStatement, guarded(context, node.expression))
   const otherwise = branch(node.elseStatement)
   return {
     kind: 'if',
@@ -1287,6 +1290,27 @@ function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
     }
     if (operator) {
       const place = lowerPlace(node.left, context)
+      if (context.stores?.token(node.left)) {
+        if (
+          operator !== '=' ||
+          !ts.isObjectLiteralExpression(node.right) ||
+          node.right.properties.length ||
+          place.type.kind !== 'object'
+        )
+          throw refuse(
+            context,
+            node,
+            'unsupported-store',
+            'An opaque identity can only be replaced with a fresh empty object',
+          )
+        return assign(
+          place,
+          operator,
+          { kind: 'object', fields: [], type: place.type },
+          node,
+          context,
+        )
+      }
       const value = lowerExpression(node.right, context)
       const given = operator === '=' ? conform(value, place.type, node.right, context) : value
       return assign(place, operator, given, node, context)

@@ -948,6 +948,7 @@ function importsNatives({ importClause }: ts.ImportDeclaration, context: Context
         context.shared?.of(element.name) !== undefined ||
         context.shared?.composable(element.name) !== undefined ||
         context.stores?.of(element.name) !== undefined ||
+        context.stores?.tokenGetter(element.name) !== undefined ||
         context.stores?.hook(element.name) !== undefined ||
         context.stores?.isRouter(element.name) ||
         importsAxios(element.name, context.checker),

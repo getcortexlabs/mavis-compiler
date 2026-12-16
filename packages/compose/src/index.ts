@@ -672,7 +672,8 @@ export const compose: ir.Backend = {
     if (forms) for (const n of ['MvForm', 'MvSection', 'MvProgress', 'MvFormInput']) reserved.add(n)
     if (storage.http)
       for (const n of ['MvRequest', 'MvRequestOwner', 'MvRefresh', 'MvSocket']) reserved.add(n)
-    if (storage.http || storage.enabled) for (const n of ['MvCodec', 'MvCodecs']) reserved.add(n)
+    if (storage.http || storage.enabled || storage.json)
+      for (const n of ['MvCodec', 'MvCodecs']) reserved.add(n)
     if (storage.enabled) for (const n of ['MvStore', 'MvPersist']) reserved.add(n)
     if (presentations) for (const n of ['MvPicker', 'MvSheet', 'MvAlert']) reserved.add(n)
     if (hasDestinations) reserved.add('MvNavigation')
@@ -735,7 +736,7 @@ export const compose: ir.Backend = {
       store(s, out, { component, span: s.span, owner: s.name, diagnostics, helpers })
       return { s, body: out.toString() }
     })
-    const data = storage.http || storage.enabled
+    const data = storage.http || storage.enabled || storage.json
     const uses: Layer[] = [
       ...(module.models.length || stores.length ? (['model'] as const) : []),
       'designsystem',
@@ -845,7 +846,7 @@ export const compose: ir.Backend = {
         ? 'import androidx.compose.runtime.*\nimport kotlinx.coroutines.launch'
         : 'import androidx.compose.runtime.*'
       const layers: Layer[] = [
-        ...(s.state.some((state) => state.storageKey) ? (['data'] as const) : []),
+        ...(storage.json || s.state.some((state) => state.storageKey) ? (['data'] as const) : []),
         ...(helpers.size ? (['util'] as const) : []),
       ]
       files.push({
@@ -956,6 +957,7 @@ export const compose: ir.Backend = {
     if (anchoredLists) own('designsystem', 'AnchoredList.kt', template('MavisAnchoredList.kt'))
     if (forms) own('designsystem', 'Forms.kt', template('MavisForms.kt'))
     if (data) own('data', 'Json.kt', template('MavisJSON.kt'))
+    if (storage.json) own('data', 'JsonValue.kt', template('MavisJSONValue.kt'))
     if (storage.http) own('data', 'Http.kt', template('MavisHTTP.kt'))
     if (files.some(({ contents }) => /\bMvSocket\(/.test(contents)))
       own('data', 'Socket.kt', template('MavisSocket.kt'))
@@ -1080,7 +1082,32 @@ function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
       const seed = state.storageKey
         ? `mvAppStore().read(${quote(state.storageKey)}, ${codec(state.type, ctx)}${state.secure ? ', secure = true' : ''}) { ${initial} }`
         : initial
-      out.line(`var ${name(state.name)}: ${type(state.type, ctx)} by mutableStateOf(${seed})`)
+      const field = name(state.name)
+      const held = type(state.type, ctx)
+      if (!state.setting) out.line(`var ${field}: ${held} by mutableStateOf(${seed})`)
+      else {
+        const value = '__mv_' + state.name
+        const target = expr(state.setting.target, ctx)
+        out.line(`private var ${value}: ${held} by mutableStateOf(${seed})`)
+        out.line(`var ${field}: ${held}`)
+        out.indent(() => {
+          out.line(`get() = ${value}`)
+          out.block('set(next) {', () => {
+            if (!state.setting!.json) out.line(`if (next == ${value}) return`)
+            out.line(`${value} = next`)
+            if (state.setting!.json)
+              out.line(`MvJSON.encode(next, ${codec(state.type, ctx)})?.let { ${target} = it }`)
+            else out.line(`${target} = next`)
+          })
+        })
+      }
+    }
+    for (const fn of s.functions ?? []) {
+      const params = fn.parameters.map((p) => `${name(p.name)}: ${type(p.type, ctx)}`)
+      out.block(
+        `private fun ${name(fn.name)}(${params.join(', ')})${fn.result ? ': ' + type(fn.result, ctx) : ''} {`,
+        () => statements(fn.body, out, { ...ctx, builders: listBuilders(fn.body) }),
+      )
     }
     const stored = s.state.filter((state) => state.storageKey)
     if (stored.length)

@@ -26,6 +26,7 @@ import {
   supportedType,
 } from './type.js'
 import { isTranslation, lowerTranslation } from '../i18n.js'
+import { guarded, jsonExpression } from './json.js'
 import { lowerSetting } from './settings.js'
 
 type Combine = (left: ir.Expression, right: ir.Expression) => ir.Expression | undefined
@@ -125,7 +126,11 @@ export function lowerExpression(
 
 function lowerUnnarrowed(node: ts.Expression, context: Context, expected?: ir.Type): ir.Expression {
   if (isNothing(node)) return lowerNothing(node, context, expected)
-  const read = context.bindings.read(node) ?? storeRead(node, context) ?? local(node, context)
+  const read =
+    jsonExpression(node, context) ??
+    context.bindings.read(node) ??
+    storeRead(node, context) ??
+    local(node, context)
   if (read) return read
   const authored = context.bindings.expression?.(node, context)
   if (authored) return authored
@@ -604,10 +609,40 @@ function lowerBinary(node: ts.BinaryExpression, context: Context): ir.Expression
         : `The operator ${token.getText()} is not supported yet`,
     )
   }
+  // A length is non-negative and finite, so only zero takes the fallback.
+  if (
+    token.kind === ts.SyntaxKind.BarBarToken &&
+    isNothing(node.right) &&
+    ts.isPropertyAccessExpression(node.left) &&
+    node.left.name.text === 'length'
+  ) {
+    const count = lowerExpression(node.left, context)
+    if (count.kind === 'length' && isPlainRead(count.of)) {
+      const type: ir.OptionalType = { kind: 'optional', of: DOUBLE }
+      return {
+        kind: 'conditional',
+        type,
+        then: count,
+        else: { kind: 'nothing', type },
+        condition: {
+          kind: 'comparison',
+          operator: '>',
+          left: count,
+          right: { kind: 'literal', value: 0, type: INTEGER },
+          type: BOOLEAN,
+        },
+      }
+    }
+  }
   const logic =
     token.kind === ts.SyntaxKind.AmpersandAmpersandToken || token.kind === ts.SyntaxKind.BarBarToken
   const operand = (side: ts.Expression) => {
-    const value = lowerExpression(side, context)
+    const value = lowerExpression(
+      side,
+      side === node.right && token.kind === ts.SyntaxKind.AmpersandAmpersandToken
+        ? guarded(context, node.left)
+        : context,
+    )
     return logic && value.type.kind === 'optional' ? truthy(value, side, context) : value
   }
   const left = operand(node.left)
@@ -685,8 +720,10 @@ function lowerConditional(
   const [first, second] = isNothing(node.whenTrue)
     ? [node.whenFalse, node.whenTrue]
     : [node.whenTrue, node.whenFalse]
-  const one = lowerExpression(first, context, expected)
-  const other = lowerExpression(second, context, expected ?? ir.optional(one.type))
+  const scope = (value: ts.Expression) =>
+    value === node.whenTrue ? guarded(context, node.condition) : context
+  const one = lowerExpression(first, scope(first), expected)
+  const other = lowerExpression(second, scope(second), expected ?? ir.optional(one.type))
   const [then, otherwise] = first === node.whenTrue ? [one, other] : [other, one]
   const type = commonType(then.type, otherwise.type)
   if (type) return { kind: 'conditional', condition, then, else: otherwise, type }
@@ -886,7 +923,9 @@ function lowerCall(node: ts.CallExpression, context: Context): ir.Expression {
   if (context.bindings.function(callee)) return lowerInvocation(node, context)
   if (
     ts.isPropertyAccessExpression(callee) &&
-    context.checker.isArrayType(context.checker.getTypeAtLocation(callee.expression))
+    (context.checker.isArrayType(context.checker.getTypeAtLocation(callee.expression)) ||
+      (context.jsonEntry &&
+        context.checker.isTupleType(context.checker.getTypeAtLocation(callee.expression))))
   ) {
     return lowerArrayMethod(node, callee, context)
   }

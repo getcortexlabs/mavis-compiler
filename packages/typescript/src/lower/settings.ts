@@ -1,6 +1,8 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
 import { refuse, type Context } from './context.js'
+import { builtinCall } from './json.js'
+import { inlineFunction, soleResult } from './getter.js'
 import { lowerExpression } from './expression.js'
 import { scriptDeclaration } from '../symbols.js'
 import { declarationOf } from './frame.js'
@@ -195,4 +197,73 @@ export function settingsUpdates(node: ts.Expression, context: Context): ir.State
   if (method === 'clear')
     throw refuse(context, node, CODE, 'clear is not supported yet: remove each key')
   return undefined
+}
+
+/** Compile module watch(ref, value => ApplicationSettings.set*(key, value)) once on
+ * the owning store. Never attach a second observer when another page reads that store. */
+export function watchSetting(call: ts.CallExpression, store: ir.Store, context: Context): void {
+  const fail = () =>
+    refuse(
+      context,
+      call,
+      'unsupported-watch',
+      'A module watch saves its own ref to ApplicationSettings using the new value or JSON.stringify(value). Only flush: "sync" is supported as an explicit option',
+    )
+  const [source, callback, options, extra] = call.arguments
+  if (!source || !ts.isIdentifier(source) || extra) throw fail()
+  const held = context.stores?.of(source)
+  const state =
+    held?.kind === 'state' &&
+    held.store === store.name &&
+    store.state.find((s) => s.name === held.name)
+  if (!state || state.setting || call.getStart() < sourceDeclarationStart(source, context))
+    throw fail()
+  if (options) {
+    if (!ts.isObjectLiteralExpression(options)) throw fail()
+    for (const flag of options.properties)
+      if (
+        !ts.isPropertyAssignment(flag) ||
+        !ts.isIdentifier(flag.name) ||
+        flag.name.text !== 'flush' ||
+        !ts.isStringLiteralLike(flag.initializer) ||
+        flag.initializer.text !== 'sync'
+      )
+        throw fail()
+  }
+  const fn = inlineFunction(callback)
+  const param = fn?.parameters[0]
+  if (
+    !fn ||
+    fn.parameters.length !== 1 ||
+    !param ||
+    !ts.isIdentifier(param.name) ||
+    param.initializer ||
+    param.dotDotDotToken
+  )
+    throw fail()
+  const only =
+    ts.isBlock(fn.body) && fn.body.statements.length === 1 ? fn.body.statements[0] : undefined
+  const write = only && ts.isExpressionStatement(only) ? only.expression : soleResult(fn)
+  if (!write || !ts.isCallExpression(write) || write.arguments.length !== 2) throw fail()
+  const method = settingsMethod(write, context.checker)
+  if (!method || !/^set(String|Boolean|Number)$/.test(method)) throw fail()
+  const input = write.arguments[1]!
+  const json =
+    ts.isCallExpression(input) &&
+    input.arguments.length === 1 &&
+    builtinCall(input, 'JSON', 'stringify', context)
+  const value = json && ts.isCallExpression(input) ? input.arguments[0]! : input
+  if (
+    !ts.isIdentifier(value) ||
+    context.checker.getSymbolAtLocation(value) !== context.checker.getSymbolAtLocation(param.name)
+  )
+    throw fail()
+  const target = kept(write, method, context)
+  const expected = ir.present(target.type)
+  if (json ? expected.kind !== 'string' : !ir.sameType(expected, state.type)) throw fail()
+  state.setting = { target, json }
+}
+
+function sourceDeclarationStart(source: ts.Identifier, context: Context): number {
+  return scriptDeclaration(source, context.checker)?.getStart() ?? Infinity
 }

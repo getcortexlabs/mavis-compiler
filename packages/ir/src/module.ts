@@ -1,11 +1,11 @@
-import type { Expression } from './expression.js'
+import type { Expression, StateReference } from './expression.js'
 import type { NativeRequirements } from './requirements.js'
 import type { Span } from './span.js'
 import type { Statement } from './statement.js'
 import type { Type } from './type.js'
 import type { Handler, View } from './view.js'
 
-export const IR_VERSION = 24
+export const IR_VERSION = 25
 
 export interface Module {
   version: typeof IR_VERSION
@@ -32,6 +32,8 @@ export interface Store {
   name: string
   state: State[]
   computed: Computed[]
+  /** Synchronous helpers called by shared initializers or getters. */
+  functions?: FunctionDeclaration[]
   span: Span
 }
 
@@ -120,6 +122,8 @@ export interface Field {
 export interface State {
   /** Stable app-scoped key used to restore and persist this state. */
   storageKey?: string
+  /** A module-level watch that writes the new ref value to ApplicationSettings. */
+  setting?: { target: StateReference; json: boolean }
   /** Kept in the Keychain, or sealed with a key of the Android Keystore, rather than in a plain file. */
   secure?: true
   name: string

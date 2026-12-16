@@ -219,6 +219,33 @@ const restored = ApplicationSettings.getString(key, 'home')
 export const current = ref(tabs.includes(restored) ? restored : 'home')
 ```
 
+### Restaurar e salvar um ref em um módulo TypeScript
+
+O store executa a inicialização uma vez. Um `watch` no nível do módulo pode gravar um ref em `ApplicationSettings` quando você substitui o valor. Por exemplo, `saved.value = [...saved.value, id]` salva a nova lista. Outras páginas que importam o store compartilham a lista e o código que faz a gravação.
+
+```ts [src/saved.ts]
+import { ref, watch } from 'nativescript-vue'
+import { ApplicationSettings } from '@nativescript/core'
+
+function loadSaved(): string[] {
+  try {
+    const value: unknown = JSON.parse(ApplicationSettings.getString('saved', '[]'))
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : []
+  } catch {
+    return []
+  }
+}
+
+export const saved = ref(loadSaved())
+watch(saved, (ids) => ApplicationSettings.setString('saved', JSON.stringify(ids)))
+```
+
+Guarde o resultado de `JSON.parse` em uma `const` local dentro de um `try` com `catch`. Confira o tipo de cada campo com `typeof`, `Number.isFinite` ou `Number.isInteger` antes de usá-lo. Para uma lista de textos, confirme que o valor é um array e filtre primeiro pelo tipo. Com `Object.fromEntries(Object.entries(value).filter(...)) as Record<string, T>`, cada entrada é decodificada separadamente. O store descarta as entradas que falham na decodificação ou no filtro. Um `.slice(-n)` depois do filtro mantém as últimas `n` entradas aceitas.
+
+O `watch` recebe um ref declarado no mesmo módulo e uma função com uma única chamada de gravação. Passe o parâmetro da função diretamente para `setBoolean`, `setNumber` ou `setString`, ou use `JSON.stringify` com `setString`. O código gerado atualiza o valor na atribuição. Você pode especificar `{ flush: 'sync' }`. Observação profunda, funções de gravação arbitrárias, conversões de tipo genéricas e leituras de JSON sem validação continuam sem suporte.
+
 ## O que ainda não tem suporte {#what-is-not-supported-yet}
 
 O `$showModal`, as opções do `$navigateTo` além de `props`, como `transition`, `clearHistory` e `frame`, os outros módulos do `@nativescript/core`, como `Dialogs`, `Utils`, `Http` e `Screen`, o `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, o `DatePicker` e o `TimePicker` do NativeScript, um `Progress` com valor, um `Span` com estilo próprio, `visibility`, regras com `>`, `+` ou `~`, chamadas às APIs do iOS e do Android e plugins são recusados. Um alerta é mostrado com um [`<Alert>`](/pt/guide/native-components) na `Page`. Uma view ou função que precisa das APIs de uma plataforma pode ser escrita em [Swift e Kotlin](/pt/guide/native-code).

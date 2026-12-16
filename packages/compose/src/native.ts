@@ -20,6 +20,8 @@ function kotlinType(type: ir.Type): string {
       return `${kotlinType(type.of)}?`
     case 'map':
       return `Map<String, ${kotlinType(type.value)}>`
+    case 'json':
+      return 'MvJSON'
     case 'date':
       return 'MvDate'
   }

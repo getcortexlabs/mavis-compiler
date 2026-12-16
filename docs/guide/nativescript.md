@@ -219,6 +219,33 @@ const restored = ApplicationSettings.getString(key, 'home')
 export const current = ref(tabs.includes(restored) ? restored : 'home')
 ```
 
+### Restoring and saving a ref in a TypeScript module
+
+The store runs its initializer once. A module-level `watch` can write a ref to `ApplicationSettings` when you replace its value. For example, assigning `saved.value = [...saved.value, id]` saves the new list. Opening another page that imports the store shares the same list and writer.
+
+```ts [src/saved.ts]
+import { ref, watch } from 'nativescript-vue'
+import { ApplicationSettings } from '@nativescript/core'
+
+function loadSaved(): string[] {
+  try {
+    const value: unknown = JSON.parse(ApplicationSettings.getString('saved', '[]'))
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : []
+  } catch {
+    return []
+  }
+}
+
+export const saved = ref(loadSaved())
+watch(saved, (ids) => ApplicationSettings.setString('saved', JSON.stringify(ids)))
+```
+
+Read `JSON.parse` into a local `const` in a `try` with a `catch`. Check a field with `typeof`, `Number.isFinite` or `Number.isInteger` before using it. For a string list, guard the array and filter by type first. A typed `Object.fromEntries(Object.entries(value).filter(...)) as Record<string, T>` decodes entries individually and drops values that fail decoding or the predicate. An optional `.slice(-n)` after the filter keeps the last `n` accepted entries.
+
+The watcher takes a ref declared in that module and one setter call. Pass the callback parameter directly to `setBoolean`, `setNumber` or `setString`, or wrap it in `JSON.stringify` for `setString`. The generated setter updates the settings value on assignment. You can specify `{ flush: 'sync' }`. Deep watchers, arbitrary callback bodies, general casts and unchecked JSON reads are unsupported.
+
 ## What is not supported yet
 
 `$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, as `Dialogs`, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).

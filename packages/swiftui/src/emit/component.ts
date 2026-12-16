@@ -193,7 +193,7 @@ function handlers(node: ir.Component, site: Site): string[] {
 }
 
 /** A parameter has no label, so a call reads as it does in the source. */
-function declared(node: ir.FunctionDeclaration, out: Writer, site: Site): void {
+export function declared(node: ir.FunctionDeclaration, out: Writer, site: Site): void {
   const parameters = node.parameters.map(
     (parameter) => `_ ${local(parameter.name, site)}: ${typeName(parameter.type)}`,
   )

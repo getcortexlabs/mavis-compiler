@@ -220,7 +220,7 @@ function attempt(node: ir.Attempt, out: Writer, site: Site): void {
     out.line('do {')
     out.indent(() => statements(node.body, out, site))
     const caught = recover.error === undefined ? site : binding(site, [recover.error])
-    out.line('} catch let __mvError {')
+    out.line(recover.error === undefined ? '} catch {' : '} catch let __mvError {')
     out.indent(() => {
       if (recover.error !== undefined)
         out.line(`let ${local(recover.error, caught)} = __mvError.localizedDescription`)

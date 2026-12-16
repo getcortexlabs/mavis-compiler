@@ -33,6 +33,8 @@ export function sample(
       return { kind: 'literal', value: 1, type }
     case 'boolean':
       return { kind: 'literal', value: false, type }
+    case 'json':
+      throw new Error('Raw JSON is local to a function')
     case 'date':
       return { kind: 'makeDate', from: { kind: 'now' }, type }
     case 'optional':

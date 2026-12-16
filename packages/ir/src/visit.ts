@@ -41,7 +41,11 @@ export function mayFail(body: Statement[]): boolean {
         if (value)
           visitExpression(value, node.span, {
             expression(e) {
-              if (e.kind === 'fetch' || (e.kind === 'invoke' && e.awaited && !e.native))
+              if (
+                (e.kind === 'json' && e.operation === 'parse') ||
+                e.kind === 'fetch' ||
+                (e.kind === 'invoke' && e.awaited && !e.native)
+              )
                 found = true
             },
           })
@@ -184,6 +188,9 @@ export function operands(node: Expression): Expression[] {
       return [node.of, node.value]
     case 'object':
       return node.fields.map((field) => field.value)
+    case 'jsonEntries':
+      return [node.of, ...node.locals.map((v) => v.value), node.predicate]
+    case 'json':
     case 'member':
     case 'length':
       return [node.of]
@@ -715,7 +722,7 @@ export function storeComponent(store: Store): Component {
     events: [],
     state: store.state,
     computed: store.computed,
-    functions: [],
+    functions: store.functions ?? [],
     effects: [],
     watchers: [],
     models: [],

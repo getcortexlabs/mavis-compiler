@@ -93,6 +93,8 @@ export const swiftui: Backend = {
     )
       native.add('MvComputed')
     if (storage.models.size) native.add('MvJSONField')
+    if (storage.json) native.add('MvJSON')
+    if (storage.jsonRecords) native.add('MvJSONRecord')
     if (sources.some((source) => /\bMvMap\b/.test(source.contents))) native.add('MvMap')
     if (sources.some((source) => /\bMvDate\b/.test(source.contents))) native.add('MvDate')
     if (sources.some((source) => /\bMvTimers\b/.test(source.contents))) {
