@@ -66,6 +66,11 @@ export function connectRoutes(
   operations: Iterable<RouteOperation>,
   diagnostics: ir.Diagnostic[],
 ): void {
+  const list = (values: string[]): ir.Expression => ({
+    kind: 'array',
+    elements: values.map(ir.text),
+    type: { kind: 'array', element: { kind: 'string' } },
+  })
   const frames: Frame[] = [...stores.routerViews.values()]
   let selection: ir.StateReference | undefined
   const update = (
@@ -76,17 +81,15 @@ export function connectRoutes(
     const { kind, withParents, clearHistory } = operation
     if (!frames.length) return change(kind, path, span)
     const opens = kind === 'push' || kind === 'replace'
-    const list = (values: string[]): ir.Expression => ({
-      kind: 'array',
-      elements: values.map(ir.text),
-      type: path.type as ir.ArrayType,
-    })
+    const guard = stores.routerGuard
+    const controlled = opens && (guard || stores.routes.some((r) => r.modal))
+
     return assign(
       path,
       {
         kind: 'invoke',
         native: true,
-        function: ir.ROUTE_STACK,
+        function: controlled ? ir.ROUTE_NAVIGATE : ir.ROUTE_STACK,
         type: path.type,
         arguments: [
           path,
@@ -95,20 +98,77 @@ export function connectRoutes(
           list(opens ? stores.routes.map((r) => r.path) : []),
           list(withParents ? stores.routes.map((r) => r.parent ?? '') : []),
           { kind: 'literal', value: !!clearHistory, type: { kind: 'boolean' } },
+          ...(controlled
+            ? [
+                list(stores.routes.filter((r) => r.modal).map((r) => r.path)),
+                list(stores.routes.filter((r) => r.protected).map((r) => r.path)),
+                guard?.allowed ??
+                  ({ kind: 'literal', value: true, type: { kind: 'boolean' } } as const),
+                ir.text(guard?.redirect ?? ''),
+                ir.text(guard?.query ?? ''),
+              ]
+            : []),
         ],
       },
       span,
     )
   }
   for (const component of components) {
+    let host = false
     if (frames.length)
       ir.visit(component, {
         view(node) {
           if (node.kind !== 'navigation') return
           const path = node.destination?.path
-          if (path?.kind === 'state' && path.store === ir.ROUTER_STORE) node.includesRoot = true
+          if (path?.kind === 'state' && path.store === ir.ROUTER_STORE) {
+            host = true
+            node.includesRoot = true
+            if (stores.routes.some((r) => r.modal))
+              node.routeModals = stores.routes.map(({ path: pattern, modal }) => ({
+                pattern,
+                modal,
+              }))
+          }
         },
       })
+    // On sign-out, an inactive frame must not expose an old protected page
+    // on reselect or a native Back gesture. Keep the public prefix of each frame.
+    if (host && stores.routerGuard) {
+      const { allowed } = stores.routerGuard
+      const { span } = component
+
+      component.watchers.push({
+        sources: [{ source: allowed, value: undefined, previous: undefined }],
+        immediate: false,
+        span,
+        body: [
+          {
+            kind: 'if',
+            condition: { kind: 'not', operand: allowed, type: { kind: 'boolean' } },
+            span,
+            else: [],
+            then: frames.map((frame) =>
+              assign(
+                frame.path,
+                {
+                  kind: 'invoke',
+                  native: true,
+                  function: ir.ROUTE_PRUNE,
+                  type: frame.path.type,
+                  arguments: [
+                    frame.path,
+                    list(stores.routes.map((r) => r.path)),
+                    list(stores.routes.filter((r) => r.protected).map((r) => r.path)),
+                    ir.text(frame.initial),
+                  ],
+                },
+                span,
+              ),
+            ),
+          },
+        ],
+      })
+    }
     const tabs = component.view
     if (tabs.kind !== 'tabs' || !tabs.routed || !tabs.items.length) continue
     const { span } = tabs
@@ -203,6 +263,15 @@ export function connectRoutes(
       : selection
   }
 
+  if (stores.routeLimits && frames.length) {
+    const store = stores.all.find((s) => s.name === ir.ROUTER_STORE)!
+    store.routeDiagnostics = {
+      ...stores.routeLimits,
+      selection,
+      patterns: stores.routes.map((r) => r.path),
+      frames: frames.map((f) => ({ name: f.name, path: f.path.name, tab: f.tab })),
+    }
+  }
   if (!selection && frames.length && (frames.length > 1 || frames[0]!.reset)) {
     diagnostics.push({
       code: 'unsupported-router',

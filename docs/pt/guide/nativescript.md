@@ -136,7 +136,42 @@ Importe `createRouter` de `vue-router-ns` em `router.ts` ou `router/index.ts` ao
 - As ações usam a aba selecionada. Para escolher outra, passe o nome literal do `RouterView` em `frame`. No exemplo, `router.push('/saved/Porto/map', { frame: 'saved', withParents: true, clearHistory: true })` substitui o histórico de Saved pela lista, pela página de Porto e pelo mapa. Ao voltar, você verá a página de Porto.
 - Use um ref de texto em `v-model:selected` ou omita o atributo para começar na primeira aba. Use `icon` para um SF Symbol, `androidIcon="sys://ic_menu_search"` para um ícone do Android e `badge` para um número ou texto. No Android, `:rail="600"` move a barra para a lateral a partir de 600 dp. Use `meta: { tabBarVisibility: 'hidden' }` para esconder a barra nessa rota e nas filhas. Uma filha pode voltar a mostrá-la com `'visible'`.
 
-O compilador aceita caminhos estáticos e parâmetros obrigatórios. Guardas de navegação, carregadores de dados, rotas modais, restauração, diagnósticos do roteador, pré-carregamento e configuração de links externos ainda ficam de fora. O compilador acusa essas opções para evitar que uma verificação de login seja ignorada.
+### Login antes de abrir uma página protegida
+
+Em `examples/routes/nativescript`, toque em **My trip**. Cancele para ficar onde estava ou toque em **Continue as demo guest** para abrir a viagem. O exemplo usa um ref booleano compartilhado em `session.ts`. Um único `beforeEach` declarado no módulo pode redirecionar com base em um campo booleano de `meta` e no valor de um ref ou computed importado.
+
+```ts
+import { createRouter } from 'vue-router-ns'
+import { signedIn } from './session'
+
+export const router = createRouter({
+  diagnostics: { maxEvents: 50, recording: { maxRecords: 100, maxBytes: 128 * 1024 } },
+  routes: [
+    { path: '/', component: () => import('./Explore.vue') },
+    { path: '/login', modal: true, component: () => import('./SignIn.vue') },
+    {
+      path: '/trips/:id',
+      meta: { requiresSession: true },
+      children: [{ path: 'plan', component: () => import('./TripPage.vue') }],
+    },
+  ],
+})
+
+router.beforeEach((to) => {
+  if (to.meta.requiresSession && !signedIn.value)
+    return { path: '/login', query: { next: to.fullPath } }
+})
+```
+
+A página inicial precisa ser pública e ficar fora de um modal. As filhas herdam a proteção. Quando o ref passa a ser falso, cada aba mantém o histórico anterior à primeira página protegida. O redirecionamento preserva a query e o fragmento da URL original em `next`. Na tela de login, leia `const next = route.query.next` antes de chamar `router.back()`. Depois de entrar, chame `router.push(next)` se `typeof next === 'string'`. Uma chave ausente, repetida ou escrita sem `=` fica sem valor na leitura de texto.
+
+Use `modal: true` numa rota sem filhas para abrir um modal nativo. O exemplo também mostra como usar `ios: { detents: ['large'], grabber: true }` e `android: { sheet: { state: 'expanded', skipCollapsed: true } }` dentro de `modal`. Fechar o modal mantém o histórico da página que o abriu.
+
+### Registros de navegação
+
+Um componente pode usar `watch(tab, () => router.diagnostics?.checkpoint(), { flush: 'post' })` para registrar a troca de aba. Com a gravação ativa, **Trip notes → Capture navigation** lê `router.diagnostics?.recording()?.records.length`. As outras métricas disponíveis são `retainedBytes` e `droppedRecords`. O registro nativo guarda padrões de rota, nomes dos frames e quais estão selecionados. Valores de parâmetros, conteúdo da query e dados das páginas ficam de fora. Uma captura maior que o limite de bytes vira uma lacuna. Ao atingir o limite de registros ou de bytes, os registros mais antigos saem primeiro.
+
+Outros formatos de guard, retorno de resultados de modais, exportação completa de diagnósticos, carregadores de dados, restauração, pré-carregamento e configuração de links externos ainda ficam de fora. O compilador aponta configurações incompatíveis durante o build.
 
 Para compilar o exemplo, rode os comandos na raiz do repositório depois de `npm run build`.
 

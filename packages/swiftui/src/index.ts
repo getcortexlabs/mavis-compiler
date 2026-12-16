@@ -109,6 +109,7 @@ export const swiftui: Backend = {
       'MvMapView',
       'MvFont',
       'MvIndexedTabs',
+      'MvRouteHost',
     ])
       if (sources.some((source) => new RegExp(`\\b${control}\\(`).test(source.contents)))
         native.add(control)
@@ -122,6 +123,7 @@ export const swiftui: Backend = {
     if (sells(module.natives)) native.add('MvPurchases')
     if (measuresWindow(module.natives)) native.add('MvWindow')
     if (routes(module.natives)) native.add('MvRouter')
+    if (module.stores?.some((s) => s.routeDiagnostics)) native.add('MvRouteDiagnostics')
     if (platform === 'mobile' && module.components.some((c) => c.background))
       native.add('MvBackground')
     if (sources.some((source) => /\bMvSocket\(/.test(source.contents))) native.add('MvSocket')

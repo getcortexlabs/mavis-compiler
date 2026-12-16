@@ -1,0 +1,54 @@
+import SwiftUI
+
+/// Each sheet owns a navigation stack. Dismissal removes its whole suffix, while a
+/// swipe in the navigation stack only removes pages belonging to that presentation.
+struct MvRouteHost<Page: View>: View {
+    @Binding var stack: [String]
+    let routes: [(String, MvRouteModal?)]
+    @ViewBuilder let page: (String, Bool) -> Page
+
+    private func style(_ route: String) -> MvRouteModal? {
+        routes.first { routeMatches(route: route, pattern: $0.0) }?.1
+    }
+
+    var body: some View {
+        let boundary = stack.indices.dropFirst().first { style(stack[$0]) != nil } ?? stack.count
+        let visible = Array(stack.prefix(boundary))
+        let modal = stack.dropFirst(boundary).first
+        let path = Binding(get: { Array(visible.dropFirst()) }, set: { next in
+            if stack == visible { stack = Array(visible.prefix(1)) + next }
+        })
+        NavigationStack(path: path) {
+            ZStack {
+                if let root = visible.first { page(root, false).id(root) }
+            }
+            .navigationDestination(for: String.self) { route in page(route, true) }
+        }
+        .sheet(isPresented: Binding(get: { modal != nil }, set: { isShown in
+            if !isShown, modal != nil, stack.dropFirst(boundary).first == modal { stack = visible }
+        })) {
+            if let modal, let options = style(modal) {
+                let suffix = Binding(get: { Array(stack.dropFirst(boundary)) }, set: { next in
+                    if stack.dropFirst(boundary).first == modal { stack = visible + next }
+                })
+                let host = AnyView(MvRouteHost(stack: suffix, routes: routes, page: page))
+                    .id(modal)
+                #if os(iOS)
+                let indicator: Visibility = options.grabber.map { $0 ? .visible : .hidden } ?? .automatic
+                if options.large {
+                    host.presentationDetents([.large]).presentationDragIndicator(indicator)
+                } else {
+                    host.presentationDragIndicator(indicator)
+                }
+                #else
+                host
+                #endif
+            }
+        }
+    }
+}
+
+struct MvRouteModal {
+    var large: Bool
+    var grabber: Bool?
+}

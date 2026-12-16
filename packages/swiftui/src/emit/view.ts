@@ -230,6 +230,24 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       if (pathType.kind !== 'array') throw new Error('Navigation paths must be arrays')
       const model = pathType.element.kind === 'object'
       const stored = expression(ir.controlRead(route.path), site)
+      if (node.routeModals) {
+        const routes = node.routeModals.map(
+          ({ pattern, modal }) =>
+            `(${quoted(pattern)}, ${modal ? `MvRouteModal(large: ${!!modal.large}, grabber: ${modal.grabber ?? 'nil'})` : 'nil'})`,
+        )
+        const item = local(route.item, site)
+        out.block(
+          `MvRouteHost(stack: Binding(get: { ${stored} }, set: { ${stored} = $0 }), routes: [${routes.join(', ')}]) { ${item}, __mvRoutePushed in`,
+          () =>
+            view(
+              route.screen,
+              out,
+              binding(site, [route.item]),
+              '__mvRoutePushed ? .visible : .hidden',
+            ),
+        )
+        break
+      }
       const path = node.includesRoot
         ? `Binding(get: { Array(${stored}.dropFirst()) }, set: { ${stored} = Array(${stored}.prefix(1)) + $0 })`
         : control(route.path, site)
@@ -475,7 +493,14 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       break
     }
     case 'instance':
-      instance(node, out, site, !!barVisibility)
+      instance(
+        node,
+        out,
+        site,
+        barVisibility === '__mvRoutePushed ? .visible : .hidden'
+          ? '__mvRoutePushed'
+          : !!barVisibility,
+      )
       break
     case 'slot': {
       const name = slotMember(node.name)
@@ -848,7 +873,7 @@ function nativeView(node: ir.Instance, native: ir.NativeView, out: Writer, site:
   out.line(')')
 }
 
-function instance(node: ir.Instance, out: Writer, site: Site, pushed: boolean): void {
+function instance(node: ir.Instance, out: Writer, site: Site, pushed: boolean | string): void {
   const native = site.natives?.get(node.component)
   if (native?.kind === 'view') {
     nativeView(node, native, out, site)
@@ -867,7 +892,7 @@ function instance(node: ir.Instance, out: Writer, site: Site, pushed: boolean): 
     return given ? [`${identifier(name)}: ${expression(given.value, site)}`] : []
   })
   if (pushed && shown.view.kind === 'screen' && !shown.view.bar)
-    props.unshift(`${pushedParameter(shown)}: true`)
+    props.unshift(`${pushedParameter(shown)}: ${pushed}`)
   const handlers = shown.events.flatMap((event) => {
     const handler = node.handlers.find((candidate) => candidate.event === event.name)
     return handler ? [{ event, handler }] : []

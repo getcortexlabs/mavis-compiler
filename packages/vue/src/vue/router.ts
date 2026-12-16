@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import type { Route, Routes } from '@rafaelaugusto/mavis-compiler-frontend'
+import { modalOptions, readGuard, diagnosticsOptions } from './route-options.js'
+import type { Route, Routes, RouteGuard } from '@rafaelaugusto/mavis-compiler-frontend'
 import ts from 'typescript'
 
 const SHAPE =
@@ -70,11 +71,16 @@ export function readRoutes(componentPath: string): Routes {
     return { problem: `The routes of createRouter in ${basename(file)} are a list written there` }
   const routes: Route[] = []
   const problems = new Set<string>()
+  let guard: RouteGuard | undefined
+  let limits: ReturnType<typeof diagnosticsOptions>
   // A route guard, restoration or a modal must never disappear in the generated app.
   if (nsFactory) {
     for (const prop of options.properties) {
       const key = prop.name?.getText(source)
-      if (key !== 'routes') problems.add(key ?? 'spread options')
+      if (key === 'diagnostics' && ts.isPropertyAssignment(prop) && !limits) {
+        limits = diagnosticsOptions(prop.initializer)
+        if (!limits) problems.add('diagnostics')
+      } else if (key !== 'routes') problems.add(key ?? 'spread options')
     }
     // Registration can be an initializer (const remove = router.beforeEach(...)) or
     // conditional. Inspect setup calls outside the static table, including nested ones.
@@ -85,7 +91,9 @@ export function readRoutes(componentPath: string): Routes {
         node.arguments[0] !== options &&
         node.expression.kind !== ts.SyntaxKind.ImportKeyword
       ) {
-        problems.add(node.expression.getText(source))
+        const parsed = readGuard(node, options!)
+        if (parsed && !guard) guard = parsed
+        else problems.add(node.expression.getText(source))
         return
       }
       if (
@@ -103,13 +111,19 @@ export function readRoutes(componentPath: string): Routes {
     parent?: string,
     inherited = false,
     parentPage?: string,
+    restricted = false,
   ): { problem: string } | undefined {
     for (const written of records.elements) {
       let children: ts.ArrayLiteralExpression | undefined
       if (!ts.isObjectLiteralExpression(written)) return { problem: SHAPE }
       const route: Partial<Route> = {
         props: false,
-        ...(nsFactory && { native: true, parent: parentPage, hideTabBar: inherited }),
+        ...(nsFactory && {
+          native: true,
+          parent: parentPage,
+          hideTabBar: inherited,
+          ...(restricted && { protected: true }),
+        }),
       }
       for (const property of written.properties) {
         if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name))
@@ -188,7 +202,15 @@ export function readRoutes(componentPath: string): Routes {
                       field.initializer.text === 'inherit'
                         ? inherited
                         : field.initializer.text === 'hidden'
-                  else problems.add('meta.' + field.name.text)
+                  else if (
+                    field.name.text === guard?.meta &&
+                    (field.initializer.kind === ts.SyntaxKind.TrueKeyword ||
+                      field.initializer.kind === ts.SyntaxKind.FalseKeyword)
+                  ) {
+                    route.protected = field.initializer.kind === ts.SyntaxKind.TrueKeyword
+                    if (restricted && !route.protected)
+                      problems.add('unguarded child of a protected route')
+                  } else problems.add('meta.' + field.name.text)
                 }
             }
             break
@@ -198,7 +220,11 @@ export function readRoutes(componentPath: string): Routes {
             children = value
             break
           case 'modal':
-            if (!nsFactory || value.kind !== ts.SyntaxKind.FalseKeyword) problems.add('modal')
+            if (!nsFactory) problems.add('modal')
+            else if (value.kind !== ts.SyntaxKind.FalseKeyword) {
+              route.modal = modalOptions(value)
+              if (!route.modal) problems.add('modal')
+            }
             break
           default:
             return {
@@ -208,6 +234,7 @@ export function readRoutes(componentPath: string): Routes {
       }
       if (route.path === undefined || (!route.file && !children?.elements.length))
         return { problem: SHAPE }
+      if (route.modal && (!route.file || children)) problems.add('modal with children')
       if (children) {
         // A group contributes a URL prefix and metadata, but no page to the back stack.
         const problem = append(
@@ -215,6 +242,7 @@ export function readRoutes(componentPath: string): Routes {
           route.path,
           route.hideTabBar,
           route.file ? route.path : parentPage,
+          route.protected,
         )
         if (problem) return problem
       }
@@ -234,6 +262,7 @@ export function readRoutes(componentPath: string): Routes {
   if (problem) return problem
   if (problems.size)
     return {
+      limits,
       problem: `Unsupported router features in ${basename(file)}: ${[...problems].join(', ')}`,
     }
   if (nsFactory) {
@@ -248,7 +277,9 @@ export function readRoutes(componentPath: string): Routes {
       }
       return a.length - b.length
     })
-    return { routes, native: true }
+    if (guard && !routes.some((route) => route.path === guard!.redirect && !route.protected))
+      return { problem: 'router.beforeEach must redirect to a declared public path' }
+    return { routes, native: true, guard, limits }
   }
   if (!routes.some(({ path }) => path === '/'))
     return { problem: "The routes of the app start with the one of '/'" }

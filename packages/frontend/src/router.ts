@@ -15,9 +15,20 @@ export interface Route {
   hideTabBar?: boolean
   parent?: string
   native?: boolean
+  modal?: ir.RouteModal
+  protected?: boolean
 }
 
-export type Routes = { routes: Route[]; native?: true } | { problem: string }
+export interface RouteGuard {
+  file: string
+  ref: string
+  meta: string
+  redirect: string
+  query?: string
+}
+export type Routes = (
+  { routes: Route[]; native?: true; guard?: RouteGuard } | { problem: string }
+) & { limits?: ir.RouteLimits }
 
 /**
  * The view of a router: a Navigation bound to the path of `RouterStore`, which starts with the
@@ -46,6 +57,20 @@ export function routerNavigation(
       .map((part) => part.slice(1))
     const props: ir.Argument[] = []
     for (const prop of shown.props) {
+      if (prop.routeQuery) {
+        natives.ensure(ir.ROUTE_QUERY, span)
+        props.push({
+          name: prop.name,
+          value: {
+            kind: 'invoke',
+            native: true,
+            function: ir.ROUTE_QUERY,
+            arguments: [location, ir.text(prop.routeQuery)],
+            type: prop.type,
+          },
+        })
+        continue
+      }
       if (!prop.routeField) continue
       if (prop.routeField === 'path') natives.ensure(ir.ROUTE_PATH, span)
       const value: ir.Expression =
@@ -112,6 +137,16 @@ export function routerNavigation(
       )
     )
   })
+  if (start?.modal || start?.protected) {
+    context.diagnostics.push({
+      code: 'unsupported-router',
+      message: 'The initial path must be a public, non-modal page',
+      span,
+    })
+    return []
+  }
+  if (routes.some((r) => r.protected)) natives.ensure(ir.ROUTE_PRUNE, span)
+  if (routes.some((r) => r.modal || r.protected)) natives.ensure(ir.ROUTE_NAVIGATE, span)
   if (!start || !initial.startsWith('/')) {
     context.diagnostics.push({
       code: 'unsupported-router',

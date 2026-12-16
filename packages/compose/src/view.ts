@@ -639,6 +639,21 @@ export function view(
       if (!route) view(node.root, out, ctx, parent, base)
       else {
         const stored = read(ir.controlRead(route.path))
+        if (node.routeModals) {
+          const routes = node.routeModals.map(
+            ({ pattern, modal }) =>
+              `${quote(pattern)} to ${modal ? quote(modal.sheet ? 'sheet' : 'dialog') : 'null'}`,
+          )
+          out.block(
+            `MvRouteHost(${stored}, { ${stored} = it }, ${base}, listOf(${routes.join(', ')})) { ${name(route.item)}, __mvRouteBack ->`,
+            () =>
+              view(route.screen, out, ctx, undefined, 'Modifier', {
+                name: '__mvRouteBack',
+                optional: true,
+              }),
+          )
+          break
+        }
         const path = node.includesRoot
           ? `${stored}.drop(1), { ${stored} = ${stored}.take(1) + it }`
           : control(route.path, ctx)

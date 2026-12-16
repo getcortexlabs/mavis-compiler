@@ -136,7 +136,42 @@ Import `createRouter` from `vue-router-ns` in `router.ts` or `router/index.ts` b
 - Actions target the selected tab. A literal `frame` selects a named view. In the example, `router.push('/saved/Porto/map', { frame: 'saved', withParents: true, clearHistory: true })` replaces the Saved history with the list, Porto and its map. Back now shows Porto.
 - Use a string ref for `v-model:selected` or omit it to start on the first tab. Use `icon` for an SF Symbol, `androidIcon="sys://ic_menu_search"` for an Android drawable, and `badge` for a number or text. On Android, `:rail="600"` moves the bar to the side at 600 dp. Set `meta: { tabBarVisibility: 'hidden' }` on a route to hide the bar there and on its children. A child can override it with `'visible'`.
 
-The compiler supports static paths and required parameters. Guards, data loaders, modal routes, restoration, diagnostics, preloading and deep link configuration are unsupported. The compiler reports these options so a build cannot silently skip a login check.
+### A sign-in sheet before a protected page
+
+In `examples/routes/nativescript`, choose **My trip**. Cancel to stay where you were, or choose **Continue as demo guest** to open the trip. The demo uses a shared boolean ref in `session.ts`. A single top-level `beforeEach` can redirect based on a boolean metadata field and the imported ref or computed value.
+
+```ts
+import { createRouter } from 'vue-router-ns'
+import { signedIn } from './session'
+
+export const router = createRouter({
+  diagnostics: { maxEvents: 50, recording: { maxRecords: 100, maxBytes: 128 * 1024 } },
+  routes: [
+    { path: '/', component: () => import('./Explore.vue') },
+    { path: '/login', modal: true, component: () => import('./SignIn.vue') },
+    {
+      path: '/trips/:id',
+      meta: { requiresSession: true },
+      children: [{ path: 'plan', component: () => import('./TripPage.vue') }],
+    },
+  ],
+})
+
+router.beforeEach((to) => {
+  if (to.meta.requiresSession && !signedIn.value)
+    return { path: '/login', query: { next: to.fullPath } }
+})
+```
+
+The initial page must be public and outside a modal. Children inherit the protection. When the ref becomes false, each tab keeps its history up to the first protected page. A redirect preserves the original query and fragment in `next`. On the login page, read `const next = route.query.next` before calling `router.back()`. After sign-in, call `router.push(next)` if `typeof next === 'string'`. Scalar query reads return no value for a missing, repeated or bare key.
+
+Use `modal: true` on a leaf route for a separate native presentation. The example also shows `ios: { detents: ['large'], grabber: true }` and `android: { sheet: { state: 'expanded', skipCollapsed: true } }` inside `modal`. Dismissing a modal keeps the presenting stack.
+
+### Navigation checkpoints
+
+A component can use `watch(tab, () => router.diagnostics?.checkpoint(), { flush: 'post' })` after a tab change. With recording enabled, **Trip notes → Capture navigation** reads `router.diagnostics?.recording()?.records.length`. The other supported readings are `retainedBytes` and `droppedRecords`. The native buffers keep route patterns, frame names and selection flags. Resolved parameters, query values and page data stay out. A record too large for the byte limit becomes a gap. The oldest records leave first when either limit is reached.
+
+Other guards, modal results, full diagnostic exports, data loaders, restoration, preloading and deep link configuration remain unsupported. The compiler reports unsupported setup at build time.
 
 Build the example from the repository root after `npm run build`.
 

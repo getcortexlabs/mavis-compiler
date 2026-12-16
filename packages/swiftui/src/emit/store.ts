@@ -23,6 +23,22 @@ export function store(node: ir.Store, whole: Whole): string {
   out.line('@Observable')
   out.block(`final class ${node.name} {`, () => {
     out.line(`static let shared = ${node.name}()`)
+    const diagnostics = node.routeDiagnostics
+    const quote = (value: string) => '"' + escaped(value) + '"'
+    if (diagnostics) {
+      const { patterns, maxEvents, maxRecords, maxBytes, frames, selection } = diagnostics
+      out.line(
+        `@ObservationIgnored let diagnostics = MvRouteDiagnostics(patterns: [${patterns.map(quote).join(', ')}], maxEvents: ${maxEvents}, maxRecords: ${maxRecords}, maxBytes: ${maxBytes})`,
+      )
+      out.block('func capture(_ boundary: String) {', () => {
+        const stacks = frames.map(
+          (f) =>
+            `(${quote(f.name)}, ${identifier(f.path)}, ${selection && f.tab ? (selection.store === node.name ? identifier(selection.name) : expression(selection, site)) + ' == ' + quote(f.tab) : 'true'})`,
+        )
+        out.line(`diagnostics.capture(boundary, [${stacks.join(', ')}])`)
+      })
+      out.line('private init() { capture("initial") }')
+    }
     for (const state of node.state) {
       const initial = expression(state.initial, at(site, state.span))
       const seed = state.storageKey
@@ -31,7 +47,16 @@ export function store(node: ir.Store, whole: Whole): string {
       out.line()
       const field = identifier(state.name)
       const property = `var ${field}: ${typeName(state.type)} = ${seed}`
-      if (!state.setting) out.line(property)
+      const frame = diagnostics?.frames.find((f) => f.path === state.name)
+      if (frame)
+        out.block(property + ' {', () =>
+          out.block('didSet {', () => {
+            out.line(`guard oldValue != ${field} else { return }`)
+            out.line(`diagnostics.event(${quote(frame.name)}, ${field}.last ?? "")`)
+            out.line('capture("navigation")')
+          }),
+        )
+      else if (!state.setting) out.line(property)
       else {
         const target = expression(state.setting.target, site)
         out.block(property + ' {', () =>

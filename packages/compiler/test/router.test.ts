@@ -551,6 +551,10 @@ describe('vue-router-ns', () => {
       'src/Saved.vue',
       'src/Place.vue',
       'src/MapPage.vue',
+      'src/TripPage.vue',
+      'src/Notes.vue',
+      'src/SignIn.vue',
+      'src/session.ts',
     ].map((name) => [name, sample(name)]),
   )
   // Exercise the same source as the installed example without requiring its npm install in Vitest.
@@ -559,9 +563,10 @@ describe('vue-router-ns', () => {
       ...sources,
       'node_modules/nativescript-vue/index.d.ts': "export * from 'vue'\n",
       'node_modules/vue-router-ns/index.d.ts': `export function useRouter(): Router
-export function useRoute(): {params:Record<string,string>; path:string; fullPath:string}
+export function useRoute(): {params:Record<string,string>; path:string; fullPath:string; query:Record<string,string|null|string[]|undefined>}
 export function createRouter(options:unknown): Router
 interface Router {
+  diagnostics?: {checkpoint():void;recording():{records:unknown[];retainedBytes:number;droppedRecords:number}|undefined}
   push(value: unknown, options?:unknown): Promise<void>
   replace(value:unknown): Promise<void>
   back(): Promise<void>
@@ -591,8 +596,20 @@ interface Router {
       expect(app).toContain('backToRoot')
       expect(app).toContain('mvTabBadge(')
       expect(app).toContain(swift ? 'magnifyingglass' : 'ic_menu_search')
+      expect(app).toContain(swift ? 'MvRouteHost(stack: Binding(' : 'MvRouteHost(RouterStore.path,')
+      expect(app).toContain('routeQuery(')
+      expect(app).toContain('routeCheckpoint()')
+      expect(store).toContain('MvRouteDiagnostics(')
+      expect(store).toContain('131072')
       expect(app).toContain(
-        swift ? 'NavigationStack(path: Binding(' : 'MvNavigation(RouterStore.path.drop(1)',
+        swift ? '.onChange(of: RouterStore.shared.selectedTab)' : 'LaunchedEffect(__mvWatch0_0)',
+      )
+      expect(file(result, 'Explore.' + ext)).toContain(
+        swift ? 'allowed: SessionStore.shared.signedIn' : 'SessionStore.signedIn, "/login", "next"',
+      )
+      expect(file(result, 'SignIn.' + ext)).toContain('mvRouteQuery_next')
+      expect(file(result, swift ? 'MvRouteHost.swift' : 'RouteHost.kt')).toContain(
+        swift ? '.sheet(isPresented:' : 'skipPartiallyExpanded = true',
       )
       expect(app).toContain('routePath(')
       expect(app).toContain('routeParam(')
@@ -600,7 +617,7 @@ interface Router {
       expect(file(result, 'Place.' + ext)).toContain('selectedTab = "explore"')
       expect(file(result, 'Saved.' + ext)).toContain('routerPush("/saved/Lisbon")')
       expect(file(result, 'Explore.' + ext)).toContain(
-        swift ? 'clearHistory: true' : '"/saved/:id"), true',
+        swift ? 'clearHistory: true' : '"/saved/:id"), true,',
       )
     }
   })
@@ -634,7 +651,34 @@ interface Router {
       writeFileSync(
         main,
         file(result, 'MvRouter.swift') +
+          '\n' +
+          file(result, 'MvRouteDiagnostics.swift') +
+          '\n' +
+          file(result, 'RouterStore.swift') +
           `
+let raw = "/trips/A%2FB+C/plan?day=1+2&x=#top"
+let gated = routeNavigate(stack:["/", "/saved"],target:raw,action:"replace",patterns:["/login","/trips/:id","/trips/:id/plan"],parents:["","","/trips/:id"],clearHistory:true,modals:["/login"],restricted:["/trips/:id","/trips/:id/plan"],allowed:false,redirect:"/login",query:"next")
+precondition(gated.dropLast() == ["/","/saved"])
+precondition(routePrune(stack: ["/", "/saved", raw, "/notes"], patterns:["/", "/saved", "/trips/:id/plan", "/notes"],restricted:["/trips/:id/plan"],initial:"/") == ["/","/saved"])
+precondition(routePrune(stack:[raw],patterns:["/trips/:id/plan"],restricted:["/trips/:id/plan"],initial:"/saved")==["/saved"])
+precondition(routeQuery(route:gated.last!, name:"next") == raw)
+precondition(routeQuery(route:"/?v=a&v=b", name:"v") == nil)
+precondition(routeQuery(route:"/?v=%C3%A9+a%2B#end",name:"v") == "é a+")
+MainActor.assumeIsolated {
+    let store = RouterStore.shared
+    store.path = gated
+    routeCheckpoint()
+    precondition(routeMetric(metric:"records") == 4)
+    let data = store.diagnostics.records.map { String(decoding:$0, as: UTF8.self) }.joined()
+    precondition(data.contains("manual") && !data.contains("day=") && !data.contains("next="))
+    let buffer = MvRouteDiagnostics(patterns:["/trip/:id"],maxEvents:1,maxRecords:2,maxBytes:1024)
+    for _ in 0..<3 { buffer.event("main","/trip/private") }
+    buffer.capture("manual",[("main",Array(repeating:"/trip/private",count:200),true)])
+    precondition(buffer.events == ["/trip/:id"])
+    precondition(buffer.records.count==2 && buffer.droppedRecords==2)
+    precondition(buffer.retainedBytes == buffer.records.reduce(3) { $0 + $1.count })
+    precondition(String(decoding:buffer.records.last!,as:UTF8.self).contains("oversized"))
+}
 precondition(routeMatches(route: "/SAVED/Berlin", pattern: "/saved/:id"))
 let target = "/saved/A%2FB+C/map?x=1#top"
 let patterns = ["/saved", "/saved/:id", "/saved/:id/map"]
@@ -650,6 +694,32 @@ precondition(routeStack(stack: stack, target: "/bad", action: "replace", pattern
       expect(ran.status, ran.stderr).toBe(0)
     },
   )
+  it('keeps a plain frame free of modal and diagnostic support', () => {
+    const dir = directory({
+      'src/App.vue': '<template><RouterView /></template>',
+      'src/router.ts': `import { createRouter } from 'vue-router-ns'
+import Saved from './Saved.vue'
+export const router = createRouter({routes:[{path:'/',component:Saved}]})`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      expect(result.files.some((f) => /RouteHost|RouteDiagnostics/.test(f.path))).toBe(false)
+      expect(file(result, target === 'swiftui' ? 'App.swift' : 'App.kt')).toContain(
+        target === 'swiftui'
+          ? 'NavigationStack(path: Binding('
+          : 'MvNavigation(RouterStore.path.drop(1)',
+      )
+    }
+  })
+  it('reports a broken destination once without blaming the tabs', () => {
+    const dir = directory({
+      'src/TripPage.vue': '<template><Page><MissingWidget /></Page></template>',
+    })
+    const result = build(dir, entry, 'compose')
+    expect(result.diagnostics.length).toBeGreaterThan(0)
+    expect(result.diagnostics.every((d) => d.span.file.endsWith('TripPage.vue'))).toBe(true)
+  })
   it('uses the actual initial path for a standalone view and accepts an aliased router factory', () => {
     const dir = directory({
       'src/App.vue': '<template><RouterView name="saved" initial="/saved/Paris" /></template>',
@@ -692,6 +762,16 @@ import { router } from './router'
     ['src/Place.vue', "frame: 'explore'", "frame: 'missing'", 'No RouterView is named missing'],
     ['src/router.ts', "path: ':id'", "path: ':id?'", 'Unsupported route pattern'],
     ['src/router.ts', 'routes: [', 'restore: true, routes: [', 'restore'],
+    ['src/App.vue', 'initial="/saved"', 'initial="/login"', 'public, non-modal'],
+    ['src/App.vue', 'initial="/saved"', 'initial="/trips/88/plan"', 'public, non-modal'],
+    ['src/router.ts', 'maxEvents: 50', 'maxEvents: 0', 'diagnostics'],
+    ['src/router.ts', '128 * 1024', '512', 'diagnostics'],
+    ['src/router.ts', 'maxRecords: 100', 'maxRecords: config', 'diagnostics'],
+    ['src/router.ts', 'skipCollapsed: true', 'skipCollapsed: false', 'modal'],
+    ['src/router.ts', "path: '/login', query:", "path: '/missing', query:", 'public path'],
+    ['src/router.ts', 'to.fullPath', 'to.path', 'beforeEach'],
+    ['src/router.ts', '!signedIn.value', '!signedIn.value && restricted', 'beforeEach'],
+    ['src/router.ts', '!signedIn.value', '!missing.value', 'boolean ref'],
     ['src/router.ts', "path: '/saved'", "path: '/saved', modal: true", 'modal'],
   ])('refuses %s with %s changed to %s', (name, before, after, message) => {
     const result = build(directory(changed(name, before, after)), entry, 'swiftui')
@@ -701,14 +781,15 @@ import { router } from './router'
   it('uses the prefix and inherited visibility of a group without adding a phantom page', () => {
     const dir = directory({
       'src/router.ts': sample('src/router.ts')
-        .replace("tabBarVisibility: 'hidden'", "tabBarVisibility: 'visible'")
+        .replace("meta: { tabBarVisibility: 'hidden' }", "meta: { tabBarVisibility: 'visible' }")
         .replace('component: Saved,', "meta: { tabBarVisibility: 'hidden' },"),
       'src/App.vue': sample('src/App.vue').replace('initial="/saved"', 'initial="/SAVED/Berlin"'),
     })
     const result = build(dir, entry, 'compose')
     expect(result.diagnostics).toEqual([])
     expect(file(result, 'RouterStore.kt')).toContain('"/SAVED/Berlin"')
-    expect(file(result, 'App.kt')).toContain('"/saved/:id" to true, "/saved/:id/map" to false')
+    expect(file(result, 'App.kt')).toContain('"/saved/:id" to true')
+    expect(file(result, 'App.kt')).toContain('"/saved/:id/map" to false')
     expect(file(result, 'Explore.kt')).not.toContain('"/saved"')
   })
 

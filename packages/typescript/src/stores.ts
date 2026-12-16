@@ -120,10 +120,14 @@ export class Stores {
   /** The helpers called by initial values and getters. */
   shared: SharedFunctions | undefined
   /** The routes of vue-router, which `router.push({ name, params })` opens by their names. */
+  routeLimits?: ir.RouteLimits
+  routerGuard?: { allowed: Kept; redirect: string; query?: string }
   routes: readonly {
     name?: string
     path: string
     hideTabBar?: boolean
+    modal?: ir.RouteModal
+    protected?: boolean
     parent?: string
     native?: boolean
   }[] = []
@@ -621,6 +625,9 @@ export class Stores {
 
   /** Whether a `.ts` file of the app declares a ref or a computed value at its top. */
   private holdsState(source: ts.SourceFile): boolean {
+    // A Vue virtual module includes compiler-generated template locals. Those
+    // are never module stores, even when a failed declaration is read again.
+    if (source.fileName.endsWith('.vue.ts')) return false
     if (source.isDeclarationFile || this.program.isSourceFileDefaultLibrary(source)) return false
     if (!/\.m?ts$/.test(source.fileName) || source.fileName.includes('/node_modules/')) return false
     if (this.definesStore(source)) return true

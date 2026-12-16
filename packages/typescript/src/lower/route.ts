@@ -141,3 +141,39 @@ export function routerAction(node: ts.CallExpression, context: Context): ir.Stat
     span: context.span(node),
   }
 }
+
+export function diagnosticCall(node: ts.Expression, method: string, context: Context): boolean {
+  if (
+    !context.stores?.routeLimits ||
+    !ts.isCallExpression(node) ||
+    node.arguments.length ||
+    !ts.isPropertyAccessExpression(node.expression) ||
+    node.expression.name.text !== method
+  )
+    return false
+  const base = node.expression.expression
+  return (
+    ts.isPropertyAccessExpression(base) &&
+    base.name.text === 'diagnostics' &&
+    context.stores.isRouter(base.expression)
+  )
+}
+
+/** Only scalar observations are exposed. A recording never becomes an unchecked object. */
+export function routeMetric(node: ts.Expression, context: Context): ir.Expression | undefined {
+  if (!context.stores?.routeLimits?.maxRecords || !ts.isPropertyAccessExpression(node)) return
+  const field = node.name.text
+  const base = node.expression
+  const count =
+    field === 'length' && ts.isPropertyAccessExpression(base) && base.name.text === 'records'
+  if (!count && field !== 'retainedBytes' && field !== 'droppedRecords') return
+  if (!diagnosticCall(count ? base.expression : base, 'recording', context)) return
+  context.natives!.ensure(ir.ROUTE_METRIC, context.span(node))
+  return {
+    kind: 'invoke',
+    native: true,
+    function: ir.ROUTE_METRIC,
+    arguments: [ir.text(count ? 'records' : field)],
+    type: { kind: 'double' },
+  }
+}

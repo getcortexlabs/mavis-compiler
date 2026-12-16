@@ -12,7 +12,7 @@ import {
   webResponse,
 } from './http.js'
 import { storeRead } from '../stores.js'
-import { routeLocation } from './route.js'
+import { routeLocation, routeMetric } from './route.js'
 import { lowerBuiltin, lowerSlice } from './builtin.js'
 import { declareLocal, refuse, type Context, type Signature } from './context.js'
 import { inlineFunction, soleResult } from './getter.js'
@@ -127,6 +127,7 @@ export function lowerExpression(
 function lowerUnnarrowed(node: ts.Expression, context: Context, expected?: ir.Type): ir.Expression {
   if (isNothing(node)) return lowerNothing(node, context, expected)
   const read =
+    routeMetric(node, context) ??
     jsonExpression(node, context) ??
     context.bindings.read(node) ??
     storeRead(node, context) ??
@@ -597,6 +598,28 @@ function lowerBinary(node: ts.BinaryExpression, context: Context): ir.Expression
   if (isErrorCheck(node, context))
     return { kind: 'literal', value: true, type: { kind: 'boolean' } }
   const token = node.operatorToken
+  if (
+    ts.isTypeOfExpression(node.left) &&
+    ts.isStringLiteralLike(node.right) &&
+    (token.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+      token.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken)
+  ) {
+    const subject = node.left.expression
+    const value = local(subject, context) ?? context.bindings.read(subject)
+    if (value?.type.kind === 'optional') {
+      const type = value.type.of
+      const primitive = ir.isNumeric(type) ? 'number' : type.kind
+      if (
+        (primitive === 'string' || primitive === 'boolean' || primitive === 'number') &&
+        primitive === node.right.text
+      ) {
+        const present: ir.Present = { kind: 'present', value, type: BOOLEAN }
+        return token.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
+          ? present
+          : { kind: 'not', operand: present, type: BOOLEAN }
+      }
+    }
+  }
   const combine = operators.get(token.kind)
   if (!combine) {
     const instead = strict.get(token.kind)

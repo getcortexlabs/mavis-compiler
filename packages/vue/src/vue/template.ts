@@ -481,6 +481,25 @@ export function lowerTemplate(
         return issue('RouterView takes a literal name, initial path and backToRootOnReselect')
       const frame = name?.kind === 'static' ? name.value : 'default'
       const start = initial?.kind === 'static' ? initial.value : '/'
+      if (read.guard && read.routes.some((r) => r.protected) && !context.stores.routerGuard) {
+        const guard = read.guard
+        const file = context.program?.getSourceFile(guard.file)
+        const ref = file?.statements
+          .flatMap((statement) => {
+            const imports =
+              ts.isImportDeclaration(statement) &&
+              !statement.importClause?.isTypeOnly &&
+              statement.importClause?.namedBindings
+            return imports && ts.isNamedImports(imports)
+              ? imports.elements.filter((s) => !s.isTypeOnly)
+              : []
+          })
+          .find((s) => s.name.text === guard.ref)
+        const allowed = ref && context.stores.of(ref.name)
+        if (!allowed || allowed.type.kind !== 'boolean')
+          return issue('router.beforeEach needs an imported boolean ref or computed value')
+        context.stores.routerGuard = { allowed, redirect: guard.redirect, query: guard.query }
+      }
       const frames = context.stores.routerViews
       if (!frame.trim() || frames.has(frame))
         return issue('Each RouterView needs a unique nonempty name')
@@ -818,6 +837,9 @@ export function lowerTemplate(
     if (node.tag === 'RouterView' || node.tag === 'router-view') return routed(node)
     if (nativeScript && (node.tag === 'RouterTabs' || node.tag === 'router-tabs')) {
       if (!router?.read || 'problem' in router.read) return routed(node)
+      // A page that failed lowering already has its own diagnostics. A partial
+      // tab tree would report one misleading missing child for every frame.
+      if (router.read.routes.some((route) => !imported.get(route.component))) return []
       if (!router.read.native) {
         context.diagnostics.push({
           code: 'unsupported-router',

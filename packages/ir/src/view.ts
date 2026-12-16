@@ -396,11 +396,19 @@ export interface Toggle {
 export interface Navigation {
   /** The first route can itself change on replace or clearHistory. */
   includesRoot?: true
+  /** First matching route decides where to start a new modal stack. */
+  routeModals?: { pattern: string; modal?: RouteModal }[]
   kind: 'navigation'
   root: ScreenView
   /** The screen shown for each value pushed onto the two-way path. */
   destination?: { path: ControlValue; item: string; screen: Destination }
   span: Span
+}
+
+export interface RouteModal {
+  sheet?: true
+  grabber?: boolean
+  large?: true
 }
 
 /** A navigation entry owns a screen, either inline or through an app component. */

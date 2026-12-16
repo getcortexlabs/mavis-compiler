@@ -82,6 +82,7 @@ export function buildVirtualModule(
   template: TemplateNode,
   outline: Outline,
   nativeScript = false,
+  guarded = false,
 ): VirtualModule {
   const text = new MappedText(file)
   const scriptEnd = script ? text.copy(script).end : 0
@@ -91,6 +92,8 @@ export function buildVirtualModule(
   const exposed = `{ ${names.map((name) => `${name}: typeof ${name}`).join('; ')} }`
   const unwrapped = vue ? `import('${vue}').ShallowUnwrapRef<${exposed}>` : exposed
   text.add(`\ndeclare const ${CONTEXT}: ${unwrapped}`)
+  // Make the guard's imported ref visible to the checker even if no page imports the router.
+  if (guarded) text.add("\nimport './router'\n")
   text.add(PRELUDE)
   if (nativeScript) {
     for (const [name, declared] of NAVIGATION)

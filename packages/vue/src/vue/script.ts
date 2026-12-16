@@ -282,6 +282,7 @@ export function lowerScript(
    */
   const declareRoute = (name: ts.Identifier) => {
     const read = new Map<string, ts.Node>()
+    const queries = new Set<string>()
     const fields = new Set<'path' | 'fullPath'>()
     const visit = (node: ts.Node): void => {
       const params = ts.isPropertyAccessExpression(node) ? node.expression : undefined
@@ -292,6 +293,14 @@ export function lowerScript(
         (node.name.text === 'path' || node.name.text === 'fullPath')
       )
         fields.add(node.name.text)
+      if (
+        params &&
+        ts.isPropertyAccessExpression(params) &&
+        params.name.text === 'query' &&
+        ts.isIdentifier(params.expression) &&
+        params.expression.text === name.text
+      )
+        queries.add((node as ts.PropertyAccessExpression).name.text)
       if (
         params &&
         ts.isPropertyAccessExpression(params) &&
@@ -309,6 +318,14 @@ export function lowerScript(
         name: field === 'path' ? 'mvRoutePath' : 'mvRouteFullPath',
         routeField: field,
         type: { kind: 'string' },
+        span: context.span(name),
+      })
+    }
+    for (const key of queries) {
+      declared.push({
+        name: 'mvRouteQuery_' + key,
+        routeQuery: key,
+        type: ir.optional({ kind: 'string' }),
         span: context.span(name),
       })
     }

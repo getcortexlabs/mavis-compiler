@@ -14,6 +14,7 @@ const router = useRouter()
           router.push('/saved/Porto/map', { frame: 'saved', withParents: true, clearHistory: true })
         "
       />
+      <Button text="My trip" @tap="router.push('/trips/Rio%20de%20Janeiro/plan?day=1#train')" />
       <Button text="Replace home" @tap="router.replace('/saved/Oslo')" />
     </StackLayout>
   </Page>

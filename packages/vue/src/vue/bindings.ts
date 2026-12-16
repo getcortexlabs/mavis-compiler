@@ -119,6 +119,19 @@ export class ComponentBindings implements Bindings {
     this.raising = name && this.declare(name)
   }
 
+  routeQuery(node: ts.Node): ir.PropReference | undefined {
+    if (
+      !ts.isPropertyAccessExpression(node) ||
+      !ts.isPropertyAccessExpression(node.expression) ||
+      node.expression.name.text !== 'query' ||
+      this.route === undefined ||
+      this.top(node.expression.expression) !== this.route
+    )
+      return
+    const prop = this.held.get('mvRouteQuery_' + node.name.text)
+    return prop?.kind === 'prop' ? prop : undefined
+  }
+
   read(node: ts.Node): Held | undefined {
     if (ts.isIdentifier(node)) {
       const declared = this.named(this.declared, node)
@@ -136,6 +149,8 @@ export class ComponentBindings implements Bindings {
       ['path', 'fullPath'].includes(node.name.text)
     )
       return this.held.get(node.name.text === 'path' ? 'mvRoutePath' : 'mvRouteFullPath')
+    const query = this.routeQuery(node)
+    if (query) return query
     const params = node.expression
     if (
       this.route !== undefined &&

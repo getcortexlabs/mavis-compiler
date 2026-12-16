@@ -19,6 +19,7 @@ export interface Emission {
 /** How the authoring framework spells what a component holds in TypeScript. */
 export interface Bindings {
   read(node: ts.Node): Held | undefined
+  routeQuery?(node: ts.Node): ir.PropReference | undefined
   /** The bound prop that assigning the node assigns, when it names one. */
   bound?(node: ts.Node): ir.PropReference | undefined
   function(node: ts.Node): Signature | undefined

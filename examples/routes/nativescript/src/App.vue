@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'nativescript-vue'
+import { ref, watch } from 'nativescript-vue'
+import { router } from './router'
 const tab = ref('explore')
+watch(tab, () => router.diagnostics?.checkpoint(), { flush: 'post' })
 </script>
 
 <template>

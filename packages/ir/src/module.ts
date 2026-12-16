@@ -5,7 +5,7 @@ import type { Statement } from './statement.js'
 import type { Type } from './type.js'
 import type { Handler, View } from './view.js'
 
-export const IR_VERSION = 25
+export const IR_VERSION = 26
 
 export interface Module {
   version: typeof IR_VERSION
@@ -24,11 +24,23 @@ export interface Module {
 /** What a module is made of, whatever version of the representation says it. */
 export type Parts = Omit<Module, 'version'>
 
+/** Independent bounds for navigation events and the optional checkpoint recording. */
+export interface RouteLimits {
+  maxEvents: number
+  maxRecords: number
+  maxBytes: number
+}
+
 /**
  * The refs and computed values of a `.ts` file, or the state of a React context, which every
  * component that reads them shares.
  */
 export interface Store {
+  routeDiagnostics?: RouteLimits & {
+    patterns: string[]
+    frames: { name: string; path: string; tab?: string }[]
+    selection?: StateReference
+  }
   name: string
   state: State[]
   computed: Computed[]
@@ -84,6 +96,7 @@ export interface Prop {
   /** Given by vue-router, from the param of the path that `useRoute().params` reads. */
   fromRoute?: true
   routeField?: 'path' | 'fullPath'
+  routeQuery?: string
   span: Span
 }
 
@@ -209,6 +222,11 @@ export function asksForPhotos(natives: readonly Native[] | undefined): boolean {
 export const ROUTE_MATCHES = 'routeMatches'
 export const ROUTE_PARAM = 'routeParam'
 export const ROUTE_PATH = 'routePath'
+export const ROUTE_CHECKPOINT = 'routeCheckpoint'
+export const ROUTE_METRIC = 'routeMetric'
+export const ROUTE_QUERY = 'routeQuery'
+export const ROUTE_PRUNE = 'routePrune'
+export const ROUTE_NAVIGATE = 'routeNavigate'
 export const ROUTE_STACK = 'routeStack'
 /** The store of the path of vue-router, which its `<RouterView>` shows the screens of. */
 export const ROUTER_STORE = 'RouterStore'

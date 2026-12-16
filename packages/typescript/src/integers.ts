@@ -19,7 +19,8 @@ export function narrowIntegers({ stores = [], ...parts }: ir.Parts): ir.Parts {
     ...(stores.length > 0 && {
       stores: narrowed.components
         .slice(count)
-        .map(({ name, state, computed, functions, span }) => ({
+        .map(({ name, state, computed, functions, span }, index) => ({
+          ...stores[index]!,
           ...(functions.length && { functions }),
           name,
           state,

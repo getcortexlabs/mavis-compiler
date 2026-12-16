@@ -616,6 +616,7 @@ export const compose: ir.Backend = {
     let forms = false
     let hasDestinations = false
     let presentations = false
+    let routedModals = false
     const media = new Set<'web' | 'video' | 'map'>()
     for (const c of module.components)
       ir.visitViews([c.view], {
@@ -653,6 +654,7 @@ export const compose: ir.Backend = {
               networkImages = true
           }
           if (n.kind === 'navigation' && n.destination) hasDestinations = true
+          if (n.kind === 'navigation' && n.routeModals) routedModals = true
           if (n.kind === 'picker' || (n.kind === 'screen' && n.presentations?.length))
             presentations = true
         },
@@ -675,6 +677,7 @@ export const compose: ir.Backend = {
     if (storage.http || storage.enabled || storage.json)
       for (const n of ['MvCodec', 'MvCodecs']) reserved.add(n)
     if (storage.enabled) for (const n of ['MvStore', 'MvPersist']) reserved.add(n)
+    if (routedModals) reserved.add('MvRouteHost')
     if (presentations) for (const n of ['MvPicker', 'MvSheet', 'MvAlert']) reserved.add(n)
     if (hasDestinations) reserved.add('MvNavigation')
     for (const d of [...module.components, ...module.models]) {
@@ -883,6 +886,28 @@ export const compose: ir.Backend = {
     )
     if (module.components.some((each) => each.links))
       own('designsystem', 'Links.kt', template('MavisLinks.kt'))
+    if (module.stores?.some((s) => s.routeDiagnostics))
+      own(
+        'model',
+        'RouteDiagnostics.kt',
+        template('MavisRouteDiagnostics.kt').replace(
+          'mavis.generated.platform.routeMatches',
+          base + '.platform.routeMatches',
+        ),
+      )
+    if (routedModals) {
+      const android = platform === 'mobile'
+      own(
+        'designsystem',
+        'RouteHost.kt',
+        template('MavisRouteHost.kt')
+          .replace('mavis.generated.platform.routeMatches', base + '.platform.routeMatches')
+          .replace(
+            'androidx.compose.material3.*',
+            android ? 'androidx.compose.material3.*' : 'androidx.compose.material.*',
+          ) + template(android ? 'MavisRouteDialogAndroid.kt' : 'MavisRouteDialogDesktop.kt'),
+      )
+    }
     if (hasDestinations) {
       const androidBack =
         platform === 'mobile'
@@ -1077,6 +1102,20 @@ function awaitableFunctions(c: ir.Component): Set<string> {
 /** A store is one object for the whole app, whose states Compose observes wherever they are read. */
 function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
   out.block(`object ${s.name} {`, () => {
+    const diagnostics = s.routeDiagnostics
+    if (diagnostics) {
+      const { patterns, maxEvents, maxRecords, maxBytes, frames, selection } = diagnostics
+      out.line(
+        `internal val diagnostics = MvRouteDiagnostics(listOf(${patterns.map((p) => quote(p)).join(', ')}), ${maxEvents}, ${maxRecords}, ${maxBytes})`,
+      )
+      out.block('internal fun capture(boundary: String) {', () => {
+        const stacks = frames.map(
+          (f) =>
+            `Triple(${quote(f.name)}, ${name(f.path)}, ${selection && f.tab ? (selection.store === s.name ? name(selection.name) : expr(selection, ctx)) + ' == ' + quote(f.tab) : 'true'})`,
+        )
+        out.line(`diagnostics.capture(boundary, listOf(${stacks.join(', ')}))`)
+      })
+    }
     for (const state of s.state) {
       const initial = expr(state.initial, { ...ctx, span: state.span })
       const seed = state.storageKey
@@ -1084,7 +1123,21 @@ function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
         : initial
       const field = name(state.name)
       const held = type(state.type, ctx)
-      if (!state.setting) out.line(`var ${field}: ${held} by mutableStateOf(${seed})`)
+      const frame = diagnostics?.frames.find((f) => f.path === state.name)
+      if (frame) {
+        const value = '__mv_' + state.name
+        out.line(`private var ${value}: ${held} by mutableStateOf(${seed})`)
+        out.line(`var ${field}: ${held}`)
+        out.indent(() => {
+          out.line(`get() = ${value}`)
+          out.block('set(next) {', () => {
+            out.line(`if (next == ${value}) return`)
+            out.line(`${value} = next`)
+            out.line(`diagnostics.event(${quote(frame.name)}, next.lastOrNull().orEmpty())`)
+            out.line('capture("navigation")')
+          })
+        })
+      } else if (!state.setting) out.line(`var ${field}: ${held} by mutableStateOf(${seed})`)
       else {
         const value = '__mv_' + state.name
         const target = expr(state.setting.target, ctx)
@@ -1102,6 +1155,7 @@ function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
         })
       }
     }
+    if (diagnostics) out.line('init { capture("initial") }')
     for (const fn of s.functions ?? []) {
       const params = fn.parameters.map((p) => `${name(p.name)}: ${type(p.type, ctx)}`)
       out.block(

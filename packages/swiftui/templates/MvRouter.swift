@@ -58,3 +58,44 @@ func routeStack(stack: [String], target: String, action: String, patterns: [Stri
     let base = action == "replace" ? Array(stack.dropLast()) : stack
     return base + chain
 }
+
+/// A scalar query read is absent for a bare key or repeated key (an array in vue-router-ns).
+func routeQuery(route: String, name: String) -> String? {
+    let beforeHash = route.prefix { $0 != "#" }
+    guard let start = beforeHash.firstIndex(of: "?") else { return nil }
+    func decode(_ value: Substring) -> String {
+        String(value).replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? String(value)
+    }
+    var found: String?
+    for part in beforeHash[beforeHash.index(after: start)...].split(separator: "&") {
+        let pair = part.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        if decode(pair[0]) != name { continue }
+        guard pair.count == 2, found == nil else { return nil }
+        found = decode(pair[1])
+    }
+    return found
+}
+
+func routeNavigate(stack: [String], target: String, action: String, patterns: [String], parents: [String],
+                   clearHistory: Bool, modals: [String], restricted: [String], allowed: Bool,
+                   redirect: String, query: String) -> [String] {
+    guard target.hasPrefix("/"), let pattern = patterns.first(where: { routeMatches(route: target, pattern: $0) }) else { return stack }
+    if !allowed && restricted.contains(pattern) {
+        let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+        guard let encoded = target.addingPercentEncoding(withAllowedCharacters: safe) else { return stack }
+        let next = redirect + (query.isEmpty ? "" : "?" + query + "=" + encoded.replacingOccurrences(of: "%20", with: "+"))
+        // A redirect cannot rebuild protected parents or discard the presenting page.
+        if modals.contains(redirect) { return stack.last == next ? stack : stack + [next] }
+        return routeStack(stack: stack, target: next, action: action, patterns: patterns, parents: [], clearHistory: false)
+    }
+    if modals.contains(pattern) { return stack.last == target ? stack : stack + [target] }
+    return routeStack(stack: stack, target: target, action: action, patterns: patterns, parents: parents, clearHistory: clearHistory)
+}
+
+func routePrune(stack: [String], patterns: [String], restricted: [String], initial: String) -> [String] {
+    let visible = stack.prefix { location in
+        guard let pattern = patterns.first(where: { routeMatches(route: location, pattern: $0) }) else { return false }
+        return !restricted.contains(pattern)
+    }
+    return visible.isEmpty ? [initial] : Array(visible)
+}

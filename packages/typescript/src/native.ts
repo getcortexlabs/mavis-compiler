@@ -31,6 +31,11 @@ const SETTLED = new Set([
   ir.ROUTE_PARAM,
   ir.ROUTE_PATH,
   ir.ROUTE_STACK,
+  ir.ROUTE_QUERY,
+  ir.ROUTE_METRIC,
+  ir.ROUTE_CHECKPOINT,
+  ir.ROUTE_NAVIGATE,
+  ir.ROUTE_PRUNE,
 ])
 
 /** What sells in an Android app: Google Play Billing. */
@@ -72,6 +77,40 @@ const BUILT_INS: Readonly<Record<string, Pick<ir.NativeFunction, 'parameters' | 
   [ir.ROUTE_PATH]: {
     parameters: [{ name: 'route', type: { kind: 'string' } }],
     result: { kind: 'string' },
+  },
+  [ir.ROUTE_CHECKPOINT]: { parameters: [], result: undefined },
+  [ir.ROUTE_METRIC]: {
+    parameters: [{ name: 'metric', type: { kind: 'string' } }],
+    result: { kind: 'double' },
+  },
+  [ir.ROUTE_QUERY]: {
+    parameters: ['route', 'name'].map((name) => ({ name, type: { kind: 'string' } })),
+    result: ir.optional({ kind: 'string' }),
+  },
+  [ir.ROUTE_PRUNE]: {
+    parameters: [
+      { name: 'stack', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'patterns', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'restricted', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'initial', type: { kind: 'string' } },
+    ],
+    result: { kind: 'array', element: { kind: 'string' } },
+  },
+  [ir.ROUTE_NAVIGATE]: {
+    parameters: [
+      { name: 'stack', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'target', type: { kind: 'string' } },
+      { name: 'action', type: { kind: 'string' } },
+      { name: 'patterns', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'parents', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'clearHistory', type: { kind: 'boolean' } },
+      { name: 'modals', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'restricted', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'allowed', type: { kind: 'boolean' } },
+      { name: 'redirect', type: { kind: 'string' } },
+      { name: 'query', type: { kind: 'string' } },
+    ],
+    result: { kind: 'array', element: { kind: 'string' } },
   },
   [ir.ROUTE_STACK]: {
     parameters: [

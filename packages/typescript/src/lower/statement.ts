@@ -1,7 +1,7 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
 import { guarded, parsedLocal } from './json.js'
-import { routerAction } from './route.js'
+import { routerAction, diagnosticCall } from './route.js'
 import { namedFunction, sharedCalled } from '../functions.js'
 import { isPromiseChain, nativeCalled } from '../native.js'
 import { recover } from '../refusal.js'
@@ -1139,8 +1139,12 @@ function lowerVariable(node: ts.VariableDeclaration, context: Context): ir.Let {
       `Say what the answer holds, as in const ${name.text}: Task[] = await response.json()`,
     )
   }
+  const query =
+    !node.type && node.parent.flags & ts.NodeFlags.Const
+      ? context.bindings.routeQuery?.(initializer)
+      : undefined
   const value = () => lowerExpression(initializer, context)
-  return declareVariable(name, value, initializer, node, context)
+  return declareVariable(name, value, initializer, node, context, query?.type)
 }
 
 function declareVariable(
@@ -1149,8 +1153,9 @@ function declareVariable(
   written: ts.Node,
   node: ts.Node,
   context: Context,
+  inferred?: ir.Type,
 ): ir.Let {
-  const type = lowerType(context.checker.getTypeAtLocation(name), name, context)
+  const type = inferred ?? lowerType(context.checker.getTypeAtLocation(name), name, context)
   const declared: ir.Let = {
     kind: 'let',
     name: name.text,
@@ -1258,6 +1263,11 @@ function lowerLog(node: ts.Expression, context: Context): ir.Log | undefined {
 
 function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
   if (ts.isParenthesizedExpression(node)) return lowerEffect(node.expression, context)
+  if (diagnosticCall(node, 'checkpoint', context)) {
+    const span = context.span(node)
+    context.natives!.ensure(ir.ROUTE_CHECKPOINT, span)
+    return { kind: 'call', native: true, function: ir.ROUTE_CHECKPOINT, arguments: [], span }
+  }
   const log = lowerLog(node, context)
   if (log) return log
   const timed =
