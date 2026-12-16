@@ -1,5 +1,6 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
+import { routerAction } from './route.js'
 import { namedFunction, sharedCalled } from '../functions.js'
 import { isPromiseChain, nativeCalled } from '../native.js'
 import { recover } from '../refusal.js'
@@ -1326,6 +1327,7 @@ function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
     const routed =
       ts.isPropertyAccessExpression(node.expression) &&
       context.stores?.isRouter(node.expression.expression) === true
+    if (routed && context.stores?.routes.some((r) => r.native)) return routerAction(node, context)
     const changed = routed ? undefined : lowerInPlace(node, context)
     if (changed) return changed
     const raised = context.bindings.emission(node)

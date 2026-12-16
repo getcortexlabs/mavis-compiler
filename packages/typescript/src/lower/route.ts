@@ -3,7 +3,7 @@ import ts from 'typescript'
 import { refuse, type Context } from './context.js'
 import { lowerExpression } from './expression.js'
 
-const STRING: ir.Type = { kind: 'string' }
+const STRING = { kind: 'string' } as const
 const PLACE =
   "A place of vue-router is { name: 'profile', params: { id } } or { path: '/about' }, for now"
 
@@ -64,7 +64,12 @@ export function routeLocation(
     const value = params.get(key)
     if (!value) throw fail(params_ ?? written, `The route ${named.text} takes the param ${key}`)
     params.delete(key)
-    parts.push(text(value, context))
+    const part = text(value, context)
+    parts.push(
+      route.native
+        ? { kind: 'rewrite', method: 'encodeURIComponent', of: part, type: STRING }
+        : part,
+    )
   })
   const [extra] = params.keys()
   if (extra !== undefined)
@@ -81,4 +86,58 @@ function text(node: ts.Expression, context: Context): ir.Expression {
   if (value.type.kind === 'string') return value
   if (['integer', 'double', 'boolean'].includes(value.type.kind)) return ir.interpolate([value])
   throw refuse(context, node, 'unsupported-route', 'A param of a path is a string or a number')
+}
+
+/** Actions are lowered at the call site so navigation options cannot be mistaken for a
+ * location, or dropped when a named location is already an object. */
+export function routerAction(node: ts.CallExpression, context: Context): ir.Statement {
+  const fail = (at: ts.Node, message: string) => refuse(context, at, 'unsupported-route', message)
+  const method = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : ''
+  if (method !== 'backToRoot' && method !== 'push' && method !== 'replace' && method !== 'back')
+    throw fail(node, `router.${method} is not supported yet`)
+  const opens = method === 'push' || method === 'replace'
+  const args = node.arguments
+  const destination = opens ? args[0] : undefined
+  const options = args[opens ? 1 : 0]
+  if ((opens && !destination) || args.length > (opens ? 2 : 1))
+    throw fail(node, `Check the arguments to router.${method}`)
+  const flags: { clearHistory?: boolean; withParents?: boolean } = {}
+  let frame: string | undefined
+  if (options) {
+    if (!ts.isObjectLiteralExpression(options))
+      throw fail(options, 'Write the navigation options in place')
+    for (const property of options.properties) {
+      if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name))
+        throw fail(property, 'Write the navigation options by name')
+      const key = property.name.text
+      const value = property.initializer
+      if (key === 'frame' && ts.isStringLiteralLike(value)) frame = value.text
+      else if (
+        opens &&
+        (key === 'clearHistory' || key === 'withParents') &&
+        (value.kind === ts.SyntaxKind.TrueKeyword || value.kind === ts.SyntaxKind.FalseKeyword)
+      )
+        flags[key] = value.kind === ts.SyntaxKind.TrueKeyword
+      else
+        throw fail(
+          property,
+          `Unsupported router.${method} option ${key}. Give a literal frame name or a supported boolean flag`,
+        )
+    }
+  }
+  const value =
+    destination &&
+    (ts.isObjectLiteralExpression(destination)
+      ? routeLocation(destination, context)
+      : lowerExpression(destination, context))
+  if (value && value.type.kind !== 'string') throw fail(node, 'Navigate to a path or a named route')
+  const signature = context.shared?.router(method, context.span(node), frame, flags)
+  if (!signature) throw fail(node, 'A router action needs a RouterView')
+  return {
+    kind: 'call',
+    function: signature.name,
+    shared: true,
+    arguments: value ? [value] : [],
+    span: context.span(node),
+  }
 }

@@ -897,11 +897,20 @@ export const compose: ir.Backend = {
       own(
         'designsystem',
         'Tabs.kt',
-        template('MavisTabs.kt').replace(
-          '/* tab bar */',
-          platform === 'mobile' ? 'BottomTabs' : 'TopTabs',
-        ),
+        template('MavisTabs.kt')
+          .replace('/* tab bar */', platform === 'mobile' ? 'BottomTabs' : 'TopTabs')
+          .replace(
+            '/* android icon */',
+            platform === 'mobile'
+              ? `if (tab.drawable != null) {
+        MvTabIcon(tab.drawable, if (tab.id == current) bar.selected else bar.normal)
+        return
+    }`
+              : '',
+          ),
       )
+    if (tabs && platform === 'mobile')
+      own('designsystem', 'TabIcon.kt', template('MavisTabIconAndroid.kt'))
     if (advancedFields) own('designsystem', 'Fields.kt', template('MavisFields.kt'))
     if (pictures) {
       own('designsystem', 'Picture.kt', template('MavisPicture.kt'))

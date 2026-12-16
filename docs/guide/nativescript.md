@@ -113,7 +113,37 @@ TabView {
 }
 ```
 
-The separate `RouterTabs` component from vue-router-ns requires routing and history for each tab and remains unsupported.
+## Navigation with vue-router-ns {#vue-router-ns}
+
+Each `RouterView` has its own history. Open Kyoto in Explore, switch to Saved and open Lisbon. Returning to Explore shows Kyoto again. Tap Explore once more to go back to its first page with `backToRootOnReselect`.
+
+```vue
+<template>
+  <RouterTabs>
+    <RouterTab name="explore" title="Explore">
+      <RouterView name="explore" initial="/" backToRootOnReselect />
+    </RouterTab>
+    <RouterTab name="saved" title="Saved" :badge="2">
+      <RouterView name="saved" initial="/saved" backToRootOnReselect />
+    </RouterTab>
+  </RouterTabs>
+</template>
+```
+
+Import `createRouter` from `vue-router-ns` in `router.ts` or `router/index.ts` beside the root component. Register it with `createApp(App).use(router).start()`. Declare a static array of routes with imported components or `() => import('./Place.vue')`. A child with `path: ':id'` under `/saved` matches `/saved/Lisbon`. Read `route.params.id`, `route.path` or `route.fullPath` from `useRoute()`, or use `props: true` and a string prop.
+
+- Use `useRouter()` or import the router. Call `router.push({ name: 'place', params: { id: 'Kyoto' } })`, `replace`, `back` or `backToRoot`. A `RouterLink` can wrap one element, as in `<RouterLink to="/saved/Lisbon"><Button text="Visit Lisbon" /></RouterLink>`.
+- Actions target the selected tab. A literal `frame` selects a named view. In the example, `router.push('/saved/Porto/map', { frame: 'saved', withParents: true, clearHistory: true })` replaces the Saved history with the list, Porto and its map. Back now shows Porto.
+- Use a string ref for `v-model:selected` or omit it to start on the first tab. Use `icon` for an SF Symbol, `androidIcon="sys://ic_menu_search"` for an Android drawable, and `badge` for a number or text. On Android, `:rail="600"` moves the bar to the side at 600 dp. Set `meta: { tabBarVisibility: 'hidden' }` on a route to hide the bar there and on its children. A child can override it with `'visible'`.
+
+The compiler supports static paths and required parameters. Guards, data loaders, modal routes, restoration, diagnostics, preloading and deep link configuration are unsupported. The compiler reports these options so a build cannot silently skip a login check.
+
+Build the example from the repository root after `npm run build`.
+
+```sh
+npm ci --ignore-scripts --prefix examples/routes/nativescript
+node packages/compiler/bin/mavis-compiler.js build examples/routes/nativescript/src/app.ts --target compose --platform desktop --app Routes --out out
+```
 
 ## App fonts and images {#app-assets}
 
@@ -191,4 +221,4 @@ export const current = ref(tabs.includes(restored) ? restored : 'home')
 
 ## What is not supported yet
 
-vue-router-ns, `$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, as `Dialogs`, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).
+`$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, as `Dialogs`, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).

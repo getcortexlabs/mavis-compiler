@@ -66,7 +66,13 @@ export class Stores {
   /** The functions of the `.ts` files, which the computed values of a store may call. */
   shared: SharedFunctions | undefined
   /** The routes of vue-router, which `router.push({ name, params })` opens by their names. */
-  routes: readonly { name?: string; path: string }[] = []
+  routes: readonly {
+    name?: string
+    path: string
+    hideTabBar?: boolean
+    parent?: string
+    native?: boolean
+  }[] = []
   private readonly files = new Map<ts.SourceFile, ir.Store | null>()
   private readonly kept = new Map<ts.Declaration, Kept>()
   private readonly options = new Map<Options, Parts>()
@@ -271,16 +277,31 @@ export class Stores {
   }
 
   /** The path of vue-router, a store of its own that the app shows the screens of. */
-  routing(span: ir.Span): ir.StateReference {
-    const type: ir.Type = { kind: 'array', element: { kind: 'string' } }
-    if (!this.adopted.some(({ name }) => name === ir.ROUTER_STORE))
-      this.adopted.push({
-        name: ir.ROUTER_STORE,
-        state: [{ name: 'path', type, initial: { kind: 'array', elements: [], type }, span }],
-        computed: [],
+  readonly routerViews = new Map<
+    string,
+    { name: string; path: ir.StateReference; reset: boolean; initial: string }
+  >()
+
+  routing(span: ir.Span, name = 'path', initial?: string): ir.StateReference {
+    const type: ir.ArrayType = { kind: 'array', element: { kind: 'string' } }
+    const store = this.routerStore(span)
+    if (!store.state.some((s) => s.name === name))
+      store.state.push({
+        name,
+        type,
+        initial: { kind: 'array', elements: initial ? [ir.text(initial)] : [], type },
         span,
       })
-    return { kind: 'state', name: 'path', store: ir.ROUTER_STORE, type }
+    return { kind: 'state', name, store: ir.ROUTER_STORE, type }
+  }
+
+  routerStore(span: ir.Span): ir.Store {
+    let store = this.adopted.find((s) => s.name === ir.ROUTER_STORE)
+    if (!store) {
+      store = { name: ir.ROUTER_STORE, state: [], computed: [], span }
+      this.adopted.push(store)
+    }
+    return store
   }
 
   /**
@@ -376,7 +397,7 @@ export class Stores {
 
   /** Whether a name holds the router, as `router` does after `const router = useRouter()`. */
   isRouter(node: ts.Node): boolean {
-    return this.routerCall(node) === 'useRouter'
+    return ['useRouter', 'createRouter'].includes(this.routerCall(node) ?? '')
   }
 
   /** `useRouter` or `useRoute` of vue-router, when a name holds what one gave. */
@@ -384,9 +405,22 @@ export class Stores {
     if (!ts.isIdentifier(node)) return undefined
     const declaration = scriptDeclaration(node, this.checker)
     const call = declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
-    return call && ts.isCallExpression(call) && call.arguments.length === 0
-      ? this.imported(call.expression, 'vue-router')
-      : undefined
+    if (!call || !ts.isCallExpression(call)) return
+    const ns = this.imported(call.expression, 'vue-router-ns')
+    if (
+      ns === 'createRouter' &&
+      call.arguments.length === 1 &&
+      /[\/]router(?:[\/]index)?\.ts$/.test(call.getSourceFile().fileName)
+    )
+      return ns
+    if (
+      ns === 'useRoute' &&
+      call.arguments.length === 1 &&
+      ts.isStringLiteralLike(call.arguments[0]!)
+    )
+      return ns
+    if (call.arguments.length) return
+    return ns ?? this.imported(call.expression, 'vue-router')
   }
 
   /** `storeToRefs(cart)`, as Pinia gives the refs of a store. */

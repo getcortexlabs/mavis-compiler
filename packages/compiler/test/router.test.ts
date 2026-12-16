@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -532,6 +533,198 @@ export default function Home() {
     expect(result.diagnostics.map(({ message }) => message)).toEqual([
       'A Navigation holds the Screen it starts with',
       'useIsFocused is not supported yet: a screen goes elsewhere with useNavigation, and reads its params with useRoute',
+    ])
+  })
+})
+
+describe('vue-router-ns', () => {
+  const sample = (name: string) =>
+    readFileSync(join(root, 'examples/routes/nativescript', name), 'utf8')
+  const sources: Record<string, string> = Object.fromEntries(
+    [
+      'package.json',
+      'nativescript.config.ts',
+      'src/app.ts',
+      'src/router.ts',
+      'src/App.vue',
+      'src/Explore.vue',
+      'src/Saved.vue',
+      'src/Place.vue',
+      'src/MapPage.vue',
+    ].map((name) => [name, sample(name)]),
+  )
+  // Exercise the same source as the installed example without requiring its npm install in Vitest.
+  const directory = (changes: Record<string, string> = {}) =>
+    project({
+      ...sources,
+      'node_modules/nativescript-vue/index.d.ts': "export * from 'vue'\n",
+      'node_modules/vue-router-ns/index.d.ts': `export function useRouter(): Router
+export function useRoute(): {params:Record<string,string>; path:string; fullPath:string}
+export function createRouter(options:unknown): Router
+interface Router {
+  push(value: unknown, options?:unknown): Promise<void>
+  replace(value:unknown): Promise<void>
+  back(): Promise<void>
+  backToRoot(options?:unknown): Promise<void>
+}`,
+      ...changes,
+    })
+  const entry = 'src/app.ts'
+  const changed = (file: string, before: string, after: string) => {
+    const source = sample(file)
+    expect(source).toContain(before)
+    return { [file]: source.replace(before, after) }
+  }
+
+  it('builds a distinct native stack per named frame and sends page actions to the selected one', () => {
+    const dir = directory()
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const swift = target === 'swiftui'
+      const ext = swift ? 'swift' : 'kt'
+      const app = file(result, 'App.' + ext)
+      const store = file(result, 'RouterStore.' + ext)
+      expect(store).toContain('"/saved"')
+      expect(store).toContain('selectedTab')
+      expect(app).toContain('path2')
+      expect(app).toContain('backToRoot')
+      expect(app).toContain('mvTabBadge(')
+      expect(app).toContain(swift ? 'magnifyingglass' : 'ic_menu_search')
+      expect(app).toContain(
+        swift ? 'NavigationStack(path: Binding(' : 'MvNavigation(RouterStore.path.drop(1)',
+      )
+      expect(app).toContain('routePath(')
+      expect(app).toContain('routeParam(')
+      expect(app).toContain('"/saved/:id/map"')
+      expect(file(result, 'Place.' + ext)).toContain('selectedTab = "explore"')
+      expect(file(result, 'Saved.' + ext)).toContain('routerPush("/saved/Lisbon")')
+      expect(file(result, 'Explore.' + ext)).toContain(
+        swift ? 'clearHistory: true' : '"/saved/:id"), true',
+      )
+    }
+  })
+  it.skipIf(!hasSwift)(
+    'type-checks the native tab host against the iOS SDK',
+    { timeout: 60000 },
+    () => {
+      const dir = directory()
+      const result = build(dir, entry, 'swiftui')
+      expect(result.diagnostics).toEqual([])
+      const paths = result.files
+        .filter((f) => f.path.endsWith('.swift') && f.path.includes('/Sources/'))
+        .map((f) => {
+          const path = join(dir, f.path)
+          mkdirSync(dirname(path), { recursive: true })
+          writeFileSync(path, f.contents)
+          return path
+        })
+      const checked = typecheck(paths)
+      expect(checked.status, checked.stderr).toBe(0)
+    },
+  )
+  it.skipIf(!hasSwift)(
+    'preserves escaped segments in parent paths and decodes params once',
+    { timeout: 30000 },
+    () => {
+      const dir = directory()
+      const result = build(dir, entry, 'swiftui')
+      expect(result.diagnostics).toEqual([])
+      const main = join(dir, 'main.swift')
+      writeFileSync(
+        main,
+        file(result, 'MvRouter.swift') +
+          `
+precondition(routeMatches(route: "/SAVED/Berlin", pattern: "/saved/:id"))
+let target = "/saved/A%2FB+C/map?x=1#top"
+let patterns = ["/saved", "/saved/:id", "/saved/:id/map"]
+let parents = ["", "/saved", "/saved/:id"]
+let stack = routeStack(stack: ["/saved"], target: target, action: "push", patterns: patterns, parents: parents, clearHistory: false)
+precondition(stack == ["/saved", "/saved/A%2FB+C", target])
+precondition(routeParam(route: target, pattern: patterns[2], name: "id") == "A/B+C")
+precondition(routeStack(stack: stack, target: target, action: "push", patterns: patterns, parents: [], clearHistory: false) == stack)
+precondition(routeStack(stack: stack, target: "/bad", action: "replace", patterns: patterns, parents: [], clearHistory: true) == stack)
+`,
+      )
+      const ran = spawnSync('xcrun', ['swift', main], { encoding: 'utf8' })
+      expect(ran.status, ran.stderr).toBe(0)
+    },
+  )
+  it('uses the actual initial path for a standalone view and accepts an aliased router factory', () => {
+    const dir = directory({
+      'src/App.vue': '<template><RouterView name="saved" initial="/saved/Paris" /></template>',
+      'src/router.ts': sample('src/router.ts')
+        .replace('{ createRouter }', '{ createRouter as make }')
+        .replace('createRouter({', 'make({'),
+      'src/Place.vue': `<script setup lang="ts">
+import { router } from './router'
+</script>
+<template><Page><Button text="Back" @tap="router.back()" /></Page></template>`,
+    })
+    const result = build(dir, entry, 'swiftui')
+    expect(result.diagnostics).toEqual([])
+    expect(file(result, 'RouterStore.swift')).toContain('["/saved/Paris"]')
+    expect(file(result, 'Place.swift')).toContain('routerBack()')
+  })
+  it('shares a store-backed selection and honors the tab order when the model is absent', () => {
+    const store = directory({
+      'src/current.ts':
+        "import { ref } from 'nativescript-vue'\nexport const selected = ref('saved')",
+      'src/App.vue': sample('src/App.vue').replace(
+        "const tab = ref('explore')",
+        "import { selected as tab } from './current'",
+      ),
+    })
+    const result = build(store, entry, 'swiftui')
+    expect(result.diagnostics).toEqual([])
+    expect(file(result, 'Place.swift')).toContain('CurrentStore.shared.selected')
+    const local = build(
+      directory(changed('src/App.vue', 'v-model:selected="tab"', '')),
+      entry,
+      'compose',
+    )
+    expect(local.diagnostics).toEqual([])
+    expect(file(local, 'RouterStore.kt')).toContain('"explore"')
+  })
+  it.each([
+    ['src/App.vue', 'initial="/saved"', 'initial="/unknown"', 'No route matches'],
+    ['src/App.vue', 'name="saved" initial', 'name="explore" initial', 'unique nonempty name'],
+    ['src/Place.vue', "frame: 'explore'", "frame: 'missing'", 'No RouterView is named missing'],
+    ['src/router.ts', "path: ':id'", "path: ':id?'", 'Unsupported route pattern'],
+    ['src/router.ts', 'routes: [', 'restore: true, routes: [', 'restore'],
+    ['src/router.ts', "path: '/saved'", "path: '/saved', modal: true", 'modal'],
+  ])('refuses %s with %s changed to %s', (name, before, after, message) => {
+    const result = build(directory(changed(name, before, after)), entry, 'swiftui')
+    expect(result.files).toEqual([])
+    expect(result.diagnostics.map((d) => d.message).join(' ')).toContain(message)
+  })
+  it('uses the prefix and inherited visibility of a group without adding a phantom page', () => {
+    const dir = directory({
+      'src/router.ts': sample('src/router.ts')
+        .replace("tabBarVisibility: 'hidden'", "tabBarVisibility: 'visible'")
+        .replace('component: Saved,', "meta: { tabBarVisibility: 'hidden' },"),
+      'src/App.vue': sample('src/App.vue').replace('initial="/saved"', 'initial="/SAVED/Berlin"'),
+    })
+    const result = build(dir, entry, 'compose')
+    expect(result.diagnostics).toEqual([])
+    expect(file(result, 'RouterStore.kt')).toContain('"/SAVED/Berlin"')
+    expect(file(result, 'App.kt')).toContain('"/saved/:id" to true, "/saved/:id/map" to false')
+    expect(file(result, 'Explore.kt')).not.toContain('"/saved"')
+  })
+
+  it.each([
+    'router.beforeEach(() => false)',
+    'const remove = router.beforeEach(() => false)',
+    'if (enabled) router.beforeEach(() => false)',
+  ])('never drops a router guard in %s', (guard) => {
+    const result = build(
+      directory({ 'src/router.ts': sample('src/router.ts') + '\n' + guard }),
+      entry,
+      'compose',
+    )
+    expect(result.files).toEqual([])
+    expect(result.diagnostics.map((d) => d.message)).toEqual([
+      expect.stringContaining('router.beforeEach'),
     ])
   })
 })

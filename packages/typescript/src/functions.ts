@@ -4,6 +4,7 @@ import ts from 'typescript'
 import { AuthoredFile } from './origin.js'
 import { recover } from './refusal.js'
 import { declaredSymbol } from './symbols.js'
+import { connectRoutes, type RouteAction, type RouteOperation } from './routing.js'
 import type { Stores } from './stores.js'
 import { declareLocal, refuse, type Context, type Signature } from './lower/context.js'
 import type { Models } from './lower/models.js'
@@ -16,6 +17,7 @@ const ROUTED: Record<string, string> = {
   push: 'routerPush',
   replace: 'routerReplace',
   back: 'routerBack',
+  backToRoot: 'routerBackToRoot',
 }
 
 /** A function of a `.ts` file, as it is read once for every component that calls it. */
@@ -104,51 +106,39 @@ export class SharedFunctions {
     return this.router(kind, this.context(node.getSourceFile()).span(node))
   }
 
-  /** What a router does to the path of the app: opens a screen, replaces it, or goes back. */
-  router(kind: 'push' | 'replace' | 'back', span: ir.Span): Signature | undefined {
-    const name = ROUTED[kind]
-    if (!name || !this.stores) return undefined
-    const known = this.adopted.get(name)
-    if (known) return known
-    const path = this.stores.routing(span)
+  private readonly operations = new Map<string, RouteOperation>()
+
+  router(
+    kind: RouteAction,
+    span: ir.Span,
+    frame?: string,
+    options: { clearHistory?: boolean; withParents?: boolean } = {},
+  ): Signature | undefined {
+    if (!this.stores) return undefined
+    const key = JSON.stringify([kind, frame, !!options.clearHistory, !!options.withParents])
+    const known = this.operations.get(key)
+    if (known) return known.declaration
+    const name =
+      ROUTED[kind]! +
+      (frame === undefined && !options.clearHistory && !options.withParents
+        ? ''
+        : 'To' + this.operations.size)
     const to: ir.Parameter = { name: 'to', type: { kind: 'string' } }
-    const list = path.type as ir.ArrayType
-    const pushed: ir.Statement = {
-      kind: 'assign',
-      target: path,
-      operator: '=',
-      value: {
-        kind: 'concat',
-        parts: [
-          path,
-          { kind: 'array', elements: [{ kind: 'local', name: 'to', type: to.type }], type: list },
-        ],
-        type: list,
-      },
-      span,
-    }
-    const popped: ir.Statement = {
-      kind: 'assign',
-      target: path,
-      operator: '=',
-      value: {
-        kind: 'slice',
-        of: path,
-        start: { kind: 'literal', value: 0, type: { kind: 'integer' } },
-        end: { kind: 'literal', value: -1, type: { kind: 'integer' } },
-        type: list,
-      },
-      span,
-    }
     const declaration: ir.FunctionDeclaration = {
       name,
-      parameters: kind === 'back' ? [] : [to],
+      parameters: kind === 'back' || kind === 'backToRoot' ? [] : [to],
       result: undefined,
-      body: kind === 'push' ? [pushed] : kind === 'back' ? [popped] : [popped, pushed],
+      body: [],
       span,
     }
+    this.operations.set(key, { kind, frame, declaration, ...options })
     this.adopted.set(name, declaration)
     return declaration
+  }
+
+  connectRoutes(components: Iterable<ir.Component>): void {
+    if (this.stores)
+      connectRoutes(this.stores, components, this.operations.values(), this.diagnostics)
   }
 
   /** A function that a React context gives, which every component that reads it gets a copy of. */

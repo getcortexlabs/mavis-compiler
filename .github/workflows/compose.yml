@@ -58,7 +58,9 @@ jobs:
           sdk: '3.10.8'
       - run: npm ci && npm run build
       - if: matrix.framework == 'NativeScript'
-        run: npm ci --ignore-scripts --prefix examples/expenses/nativescript
+        run: |
+          npm ci --ignore-scripts --prefix examples/expenses/nativescript
+          npm ci --ignore-scripts --prefix examples/routes/nativescript
       - name: Verify the workspace and all three frontends
         if: matrix.framework == 'Dart'
         run: |
@@ -115,7 +117,7 @@ jobs:
           GRADLE
           xvfb-run -a ./gradlew build
       - name: Build and exercise native component examples
-        if: matrix.reading != ''
+        if: matrix.reading != '' || matrix.framework == 'NativeScript'
         env:
           READING: ${{ matrix.reading }}
           LIBRARY: ${{ matrix.library }}
@@ -140,6 +142,10 @@ jobs:
           GRADLE
             xvfb-run -a ./gradlew test
           )
+          if [ "${{ matrix.framework }}" = "NativeScript" ]; then
+            build_example routes nativescript/src/app.ts Routes
+            exit 0
+          fi
           build_example reading-list "$READING" ReadingList
           build_example library "$LIBRARY" Library
           build_example catalog "$CATALOG" Catalog

@@ -113,7 +113,37 @@ TabView {
 }
 ```
 
-`RouterTabs` do vue-router-ns usa rotas e histórico por aba e continua sem suporte.
+## Navegação com vue-router-ns {#vue-router-ns}
+
+Cada `RouterView` tem seu próprio histórico. Abra Kyoto em Explore, mude para Saved e abra Lisboa. Ao voltar para Explore, você verá Kyoto de novo. Com `backToRootOnReselect`, um segundo toque em Explore volta à primeira página da aba.
+
+```vue
+<template>
+  <RouterTabs>
+    <RouterTab name="explore" title="Explore">
+      <RouterView name="explore" initial="/" backToRootOnReselect />
+    </RouterTab>
+    <RouterTab name="saved" title="Saved" :badge="2">
+      <RouterView name="saved" initial="/saved" backToRootOnReselect />
+    </RouterTab>
+  </RouterTabs>
+</template>
+```
+
+Importe `createRouter` de `vue-router-ns` em `router.ts` ou `router/index.ts` ao lado do componente raiz. Registre o roteador com `createApp(App).use(router).start()`. Declare um array estático de rotas com componentes importados ou `() => import('./Place.vue')`. Uma rota filha com `path: ':id'` dentro de `/saved` reconhece `/saved/Lisbon`. Leia `route.params.id`, `route.path` ou `route.fullPath` com `useRoute()`, ou use `props: true` e uma prop do tipo string.
+
+- Use `useRouter()` ou importe o roteador. Chame `router.push({ name: 'place', params: { id: 'Kyoto' } })`, `replace`, `back` ou `backToRoot`. O `RouterLink` pode envolver um elemento, como em `<RouterLink to="/saved/Lisbon"><Button text="Visitar Lisboa" /></RouterLink>`.
+- As ações usam a aba selecionada. Para escolher outra, passe o nome literal do `RouterView` em `frame`. No exemplo, `router.push('/saved/Porto/map', { frame: 'saved', withParents: true, clearHistory: true })` substitui o histórico de Saved pela lista, pela página de Porto e pelo mapa. Ao voltar, você verá a página de Porto.
+- Use um ref de texto em `v-model:selected` ou omita o atributo para começar na primeira aba. Use `icon` para um SF Symbol, `androidIcon="sys://ic_menu_search"` para um ícone do Android e `badge` para um número ou texto. No Android, `:rail="600"` move a barra para a lateral a partir de 600 dp. Use `meta: { tabBarVisibility: 'hidden' }` para esconder a barra nessa rota e nas filhas. Uma filha pode voltar a mostrá-la com `'visible'`.
+
+O compilador aceita caminhos estáticos e parâmetros obrigatórios. Guardas de navegação, carregadores de dados, rotas modais, restauração, diagnósticos do roteador, pré-carregamento e configuração de links externos ainda ficam de fora. O compilador acusa essas opções para evitar que uma verificação de login seja ignorada.
+
+Para compilar o exemplo, rode os comandos na raiz do repositório depois de `npm run build`.
+
+```sh
+npm ci --ignore-scripts --prefix examples/routes/nativescript
+node packages/compiler/bin/mavis-compiler.js build examples/routes/nativescript/src/app.ts --target compose --platform desktop --app Routes --out out
+```
 
 ## Fontes e imagens do app {#app-assets}
 
@@ -191,4 +221,4 @@ export const current = ref(tabs.includes(restored) ? restored : 'home')
 
 ## O que ainda não tem suporte {#what-is-not-supported-yet}
 
-O vue-router-ns, o `$showModal`, as opções do `$navigateTo` além de `props`, como `transition`, `clearHistory` e `frame`, os outros módulos do `@nativescript/core`, como `Dialogs`, `Utils`, `Http` e `Screen`, o `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, o `DatePicker` e o `TimePicker` do NativeScript, um `Progress` com valor, um `Span` com estilo próprio, `visibility`, regras com `>`, `+` ou `~`, chamadas às APIs do iOS e do Android e plugins são recusados. Um alerta é mostrado com um [`<Alert>`](/pt/guide/native-components) na `Page`. Uma view ou função que precisa das APIs de uma plataforma pode ser escrita em [Swift e Kotlin](/pt/guide/native-code).
+O `$showModal`, as opções do `$navigateTo` além de `props`, como `transition`, `clearHistory` e `frame`, os outros módulos do `@nativescript/core`, como `Dialogs`, `Utils`, `Http` e `Screen`, o `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, o `DatePicker` e o `TimePicker` do NativeScript, um `Progress` com valor, um `Span` com estilo próprio, `visibility`, regras com `>`, `+` ou `~`, chamadas às APIs do iOS e do Android e plugins são recusados. Um alerta é mostrado com um [`<Alert>`](/pt/guide/native-components) na `Page`. Uma view ou função que precisa das APIs de uma plataforma pode ser escrita em [Swift e Kotlin](/pt/guide/native-code).

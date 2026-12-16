@@ -277,6 +277,7 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   }
   for (const unit of units) draft(unit)
   const views = placeComponents(drafts, natives.all)
+  functions.connectRoutes(views.values())
   for (const each of drafts) {
     const component = views.get(each)
     if (!component) continue

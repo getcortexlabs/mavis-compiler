@@ -29,6 +29,8 @@ const SETTLED = new Set([
   ir.WINDOW_WIDTH,
   ir.ROUTE_MATCHES,
   ir.ROUTE_PARAM,
+  ir.ROUTE_PATH,
+  ir.ROUTE_STACK,
 ])
 
 /** What sells in an Android app: Google Play Billing. */
@@ -66,6 +68,21 @@ const BUILT_INS: Readonly<Record<string, Pick<ir.NativeFunction, 'parameters' | 
       { name: 'pattern', type: { kind: 'string' } },
     ],
     result: { kind: 'boolean' },
+  },
+  [ir.ROUTE_PATH]: {
+    parameters: [{ name: 'route', type: { kind: 'string' } }],
+    result: { kind: 'string' },
+  },
+  [ir.ROUTE_STACK]: {
+    parameters: [
+      { name: 'stack', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'target', type: { kind: 'string' } },
+      { name: 'action', type: { kind: 'string' } },
+      { name: 'patterns', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'parents', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'clearHistory', type: { kind: 'boolean' } },
+    ],
+    result: { kind: 'array', element: { kind: 'string' } },
   },
   [ir.ROUTE_PARAM]: {
     parameters: [

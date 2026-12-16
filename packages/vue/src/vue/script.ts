@@ -282,8 +282,16 @@ export function lowerScript(
    */
   const declareRoute = (name: ts.Identifier) => {
     const read = new Map<string, ts.Node>()
+    const fields = new Set<'path' | 'fullPath'>()
     const visit = (node: ts.Node): void => {
       const params = ts.isPropertyAccessExpression(node) ? node.expression : undefined
+      if (
+        ts.isPropertyAccessExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === name.text &&
+        (node.name.text === 'path' || node.name.text === 'fullPath')
+      )
+        fields.add(node.name.text)
       if (
         params &&
         ts.isPropertyAccessExpression(params) &&
@@ -296,6 +304,14 @@ export function lowerScript(
     }
     visit(name.getSourceFile())
     const declared: ir.Prop[] = []
+    for (const field of fields) {
+      declared.push({
+        name: field === 'path' ? 'mvRoutePath' : 'mvRouteFullPath',
+        routeField: field,
+        type: { kind: 'string' },
+        span: context.span(name),
+      })
+    }
     for (const [param, at] of read) {
       if (props.some((prop) => prop.name === param)) continue
       declared.push({
@@ -687,6 +703,7 @@ export function lowerScript(
             AXIOS_MODULE,
             'pinia',
             'vue-router',
+            'vue-router-ns',
             ...NATIVESCRIPT_CORE,
           ].includes(statement.moduleSpecifier.text))
       if (isKnown || importsTypes(statement, checker)) return
@@ -932,6 +949,7 @@ function importsNatives({ importClause }: ts.ImportDeclaration, context: Context
         context.shared?.composable(element.name) !== undefined ||
         context.stores?.of(element.name) !== undefined ||
         context.stores?.hook(element.name) !== undefined ||
+        context.stores?.isRouter(element.name) ||
         importsAxios(element.name, context.checker),
     )
   )

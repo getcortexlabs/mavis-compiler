@@ -17,14 +17,23 @@ export function readRoutes(componentPath: string): Routes {
       problem:
         'RouterView shows the routes of createRouter in router.ts or router/index.ts beside this component',
     }
+  const directory = dirname(file)
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
+  let nsFactory: string | undefined
   const components = new Map<string, string>()
   const constants = new Map<string, ts.Expression>()
   for (const statement of source.statements) {
     if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
+      if (statement.moduleSpecifier.text === 'vue-router-ns') {
+        const imports = statement.importClause?.namedBindings
+        if (imports && ts.isNamedImports(imports))
+          nsFactory ??= imports.elements.find(
+            (s) => (s.propertyName ?? s.name).text === 'createRouter',
+          )?.name.text
+      }
       const local = statement.importClause?.name
       if (local && statement.moduleSpecifier.text.endsWith('.vue'))
-        components.set(local.text, resolve(dirname(file), statement.moduleSpecifier.text))
+        components.set(local.text, resolve(directory, statement.moduleSpecifier.text))
     }
     if (ts.isVariableStatement(statement))
       for (const { name, initializer } of statement.declarationList.declarations)
@@ -35,7 +44,7 @@ export function readRoutes(componentPath: string): Routes {
     if (
       ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
-      node.expression.text === 'createRouter' &&
+      node.expression.text === (nsFactory ?? 'createRouter') &&
       node.arguments[0] &&
       ts.isObjectLiteralExpression(node.arguments[0])
     )
@@ -60,59 +69,186 @@ export function readRoutes(componentPath: string): Routes {
   if (!list || !ts.isArrayLiteralExpression(list))
     return { problem: `The routes of createRouter in ${basename(file)} are a list written there` }
   const routes: Route[] = []
-  for (const written of list.elements) {
-    if (!ts.isObjectLiteralExpression(written)) return { problem: SHAPE }
-    const route: Partial<Route> = { props: false }
-    for (const property of written.properties) {
-      if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name))
-        return { problem: SHAPE }
-      const value = property.initializer
-      switch (property.name.text) {
-        case 'path':
-          if (!ts.isStringLiteralLike(value) || !value.text.startsWith('/'))
-            return {
-              problem: "The path of a route is a text that starts with /, as '/profile/:id'",
-            }
-          route.path = value.text
-          break
-        case 'component': {
-          const lazy =
-            (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) &&
-            ts.isCallExpression(value.body) &&
-            value.body.expression.kind === ts.SyntaxKind.ImportKeyword &&
-            value.body.arguments[0] &&
-            ts.isStringLiteral(value.body.arguments[0])
-              ? resolve(dirname(file), value.body.arguments[0].text)
-              : undefined
-          const imported = ts.isIdentifier(value) ? components.get(value.text) : undefined
-          const shown = lazy ?? imported
-          if (!shown) return { problem: SHAPE }
-          route.file = shown
-          route.component = ts.isIdentifier(value) ? value.text : basename(shown, '.vue')
-          break
-        }
-        case 'props':
-          route.props = value.kind === ts.SyntaxKind.TrueKeyword
-          if (!route.props && value.kind !== ts.SyntaxKind.FalseKeyword)
-            return {
-              problem: 'The props of a route are true, which gives the component its params',
-            }
-          break
-        case 'name':
-          if (!ts.isStringLiteralLike(value))
-            return { problem: "The name of a route is a text, as 'profile'" }
-          route.name = value.text
-          break
-        case 'meta':
-          break
-        default:
-          return {
-            problem: `${property.name.text} is not supported in a route yet: it takes a path, a component, props, a name and meta`,
-          }
-      }
+  const problems = new Set<string>()
+  // A route guard, restoration or a modal must never disappear in the generated app.
+  if (nsFactory) {
+    for (const prop of options.properties) {
+      const key = prop.name?.getText(source)
+      if (key !== 'routes') problems.add(key ?? 'spread options')
     }
-    if (route.path === undefined || route.file === undefined) return { problem: SHAPE }
-    routes.push(route as Route)
+    // Registration can be an initializer (const remove = router.beforeEach(...)) or
+    // conditional. Inspect setup calls outside the static table, including nested ones.
+    const setup = (node: ts.Node): void => {
+      if (node === options) return
+      if (
+        ts.isCallExpression(node) &&
+        node.arguments[0] !== options &&
+        node.expression.kind !== ts.SyntaxKind.ImportKeyword
+      ) {
+        problems.add(node.expression.getText(source))
+        return
+      }
+      if (
+        ts.isExpressionStatement(node) &&
+        !ts.isCallExpression(node.expression) &&
+        !ts.isStringLiteral(node.expression)
+      )
+        problems.add('router setup')
+      ts.forEachChild(node, setup)
+    }
+    setup(source)
+  }
+  function append(
+    records: ts.ArrayLiteralExpression,
+    parent?: string,
+    inherited = false,
+    parentPage?: string,
+  ): { problem: string } | undefined {
+    for (const written of records.elements) {
+      let children: ts.ArrayLiteralExpression | undefined
+      if (!ts.isObjectLiteralExpression(written)) return { problem: SHAPE }
+      const route: Partial<Route> = {
+        props: false,
+        ...(nsFactory && { native: true, parent: parentPage, hideTabBar: inherited }),
+      }
+      for (const property of written.properties) {
+        if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name))
+          return { problem: SHAPE }
+        const value = property.initializer
+        switch (property.name.text) {
+          case 'path':
+            if (
+              !ts.isStringLiteralLike(value) ||
+              (parent === undefined && !value.text.startsWith('/'))
+            )
+              return {
+                problem: "The path of a route is a text that starts with /, as '/profile/:id'",
+              }
+            route.path =
+              parent === undefined || value.text.startsWith('/')
+                ? value.text
+                : value.text
+                  ? parent.replace(/\/$/, '') + '/' + value.text
+                  : parent
+            if (
+              nsFactory &&
+              route.path
+                .split('/')
+                .some((part) =>
+                  part.startsWith(':') ? !/^:[A-Za-z_]\w*$/.test(part) : /[:?#*()]/.test(part),
+                )
+            )
+              return {
+                problem: `Unsupported route pattern ${route.path}. Use literal segments and required :params`,
+              }
+            break
+          case 'component': {
+            const lazy =
+              (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) &&
+              ts.isCallExpression(value.body) &&
+              value.body.expression.kind === ts.SyntaxKind.ImportKeyword &&
+              value.body.arguments[0] &&
+              ts.isStringLiteral(value.body.arguments[0])
+                ? resolve(directory, value.body.arguments[0].text)
+                : undefined
+            const imported = ts.isIdentifier(value) ? components.get(value.text) : undefined
+            const shown = lazy ?? imported
+            if (!shown) return { problem: SHAPE }
+            route.file = shown
+            route.component = ts.isIdentifier(value) ? value.text : basename(shown, '.vue')
+            break
+          }
+          case 'props':
+            route.props = value.kind === ts.SyntaxKind.TrueKeyword
+            if (!route.props && value.kind !== ts.SyntaxKind.FalseKeyword)
+              return {
+                problem: 'The props of a route are true, which gives the component its params',
+              }
+            break
+          case 'name':
+            if (!ts.isStringLiteralLike(value))
+              return { problem: "The name of a route is a text, as 'profile'" }
+            route.name = value.text
+            break
+          case 'meta':
+            if (nsFactory) {
+              if (!ts.isObjectLiteralExpression(value)) problems.add('dynamic meta')
+              else
+                for (const field of value.properties) {
+                  if (!ts.isPropertyAssignment(field) || !ts.isIdentifier(field.name)) {
+                    problems.add('dynamic meta')
+                    continue
+                  }
+                  if (
+                    field.name.text === 'tabBarVisibility' &&
+                    ts.isStringLiteral(field.initializer) &&
+                    ['hidden', 'visible', 'inherit'].includes(field.initializer.text)
+                  )
+                    route.hideTabBar =
+                      field.initializer.text === 'inherit'
+                        ? inherited
+                        : field.initializer.text === 'hidden'
+                  else problems.add('meta.' + field.name.text)
+                }
+            }
+            break
+          case 'children':
+            if (!nsFactory || !ts.isArrayLiteralExpression(value))
+              return { problem: 'children requires a static array of vue-router-ns routes' }
+            children = value
+            break
+          case 'modal':
+            if (!nsFactory || value.kind !== ts.SyntaxKind.FalseKeyword) problems.add('modal')
+            break
+          default:
+            return {
+              problem: `${property.name.text} is not supported in a route yet: it takes a path, a component, props, a name and meta`,
+            }
+        }
+      }
+      if (route.path === undefined || (!route.file && !children?.elements.length))
+        return { problem: SHAPE }
+      if (children) {
+        // A group contributes a URL prefix and metadata, but no page to the back stack.
+        const problem = append(
+          children,
+          route.path,
+          route.hideTabBar,
+          route.file ? route.path : parentPage,
+        )
+        if (problem) return problem
+      }
+      if (!route.file) continue
+      if (nsFactory && parentPage === route.path) route.parent = undefined
+      // vue-router-ns matches children as pages. An empty child wins over its parent.
+      if (nsFactory && routes.some((r) => r.path.toLowerCase() === route.path!.toLowerCase())) {
+        if (children && !route.name) continue
+        return { problem: `Ambiguous route path ${route.path}` }
+      }
+      if (nsFactory && route.name && routes.some((r) => r.name === route.name))
+        return { problem: `Duplicate route name ${route.name}` }
+      routes.push(route as Route)
+    }
+  }
+  const problem = append(list)
+  if (problem) return problem
+  if (problems.size)
+    return {
+      problem: `Unsupported router features in ${basename(file)}: ${[...problems].join(', ')}`,
+    }
+  if (nsFactory) {
+    if (!routes.length) return { problem: 'The router needs at least one page' }
+    // Literal segments take precedence over a parameter in the same position.
+    routes.sort((left, right) => {
+      const a = left.path.split('/'),
+        b = right.path.split('/')
+      for (let i = 0; i < Math.min(a.length, b.length); i++) {
+        const d = Number(a[i]!.startsWith(':')) - Number(b[i]!.startsWith(':'))
+        if (d) return d
+      }
+      return a.length - b.length
+    })
+    return { routes, native: true }
   }
   if (!routes.some(({ path }) => path === '/'))
     return { problem: "The routes of the app start with the one of '/'" }

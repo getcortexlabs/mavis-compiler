@@ -69,13 +69,47 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         if (kind === 'screen') out.block('NavigationStack {', () => view(tab.content, out, site))
         else view(tab.content, out, site)
       }
-      if (node.indexed) {
-        const { initial, bar } = node.indexed
+      if (node.indexed || node.routed) {
+        const initial = node.indexed?.initial ?? 0
+        const bar = (node.indexed ?? node.routed!).bar
+        const ids = node.routed ? ', [' + node.items.map((t) => quoted(t.id)).join(', ') + ']' : ''
+        const extra: string[] = []
+        if (node.routed) {
+          extra.push(
+            'icons: [' +
+              node.items.map((t) => (t.systemIcon ? quoted(t.systemIcon) : 'nil')).join(', ') +
+              ']',
+          )
+          extra.push(
+            'badges: [' +
+              node.items
+                .map((t) => (t.badge ? `mvTabBadge(${expression(t.badge, site)})` : 'nil'))
+                .join(', ') +
+              ']',
+          )
+          const patterns = node.routed.visibility
+            .map(({ pattern, hidden }) => `(${quoted(pattern)}, ${hidden})`)
+            .join(', ')
+          if (patterns)
+            extra.push(
+              'hidden: [' +
+                node.items
+                  .map((t) => {
+                    const path = t.content.kind === 'navigation' && t.content.destination?.path
+                    return path
+                      ? `[${patterns}].first { routeMatches(route: ${expression(ir.controlRead(path), site)}.last ?? ${quoted(t.initial ?? '/')}, pattern: $0.0) }?.1 ?? false`
+                      : 'false'
+                  })
+                  .join(', ') +
+                ']',
+            )
+        }
         const args = [
           `titles: [${node.items.map((t) => expression(t.title, site)).join(', ')}]`,
           ...(node.selection
-            ? [`selection: mvTabIndex(${control(node.selection, site)})`]
+            ? [`selection: mvTabIndex(${control(node.selection, site)}${ids})`]
             : [`initial: ${initial}`]),
+          ...extra,
           ...(bar.selectedTabTextColor ? [`selected: ${color(bar.selectedTabTextColor)}`] : []),
           ...(bar.tabTextColor ? [`normal: ${color(bar.tabTextColor)}`] : []),
           ...(bar.tabBackgroundColor ? [`background: ${color(bar.tabBackgroundColor)}`] : []),
@@ -195,14 +229,23 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       const pathType = ir.controlRead(route.path).type
       if (pathType.kind !== 'array') throw new Error('Navigation paths must be arrays')
       const model = pathType.element.kind === 'object'
-      const path = control(route.path, site)
+      const stored = expression(ir.controlRead(route.path), site)
+      const path = node.includesRoot
+        ? `Binding(get: { Array(${stored}.dropFirst()) }, set: { ${stored} = Array(${stored}.prefix(1)) + $0 })`
+        : control(route.path, site)
       const type = typeName(pathType.element)
       const entryType = model ? `_MavisRoute<${type}>` : type
       const item = local(route.item, site)
       if (model) site.needs.add('routePath')
       out.block(`NavigationStack(path: ${model ? `${entryType}.path(${path})` : path}) {`, () => {
         // A stable, non-lazy host keeps the registration alive when the root content changes.
-        out.block('ZStack {', () => view(node.root, out, site))
+        out.block('ZStack {', () => {
+          if (!node.includesRoot) return view(node.root, out, site)
+          out.block(`if let ${item} = ${stored}.first {`, () => {
+            out.block('Group {', () => view(route.screen, out, binding(site, [route.item])))
+            out.line(`.id(${item})`)
+          })
+        })
         out.block(
           `.navigationDestination(for: ${entryType}.self) {${model ? '' : ` ${item} in`}`,
           () => {

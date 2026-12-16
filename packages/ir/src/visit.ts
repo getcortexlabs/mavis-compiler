@@ -537,6 +537,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         if (node.selection) binding(node.selection)
         for (const tab of node.items) {
           read(tab.title)
+          if (tab.badge) read(tab.badge)
           visitViews([tab.content], visitor)
         }
         break

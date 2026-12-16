@@ -5,7 +5,7 @@ import type { Statement } from './statement.js'
 import type { Type } from './type.js'
 import type { Handler, View } from './view.js'
 
-export const IR_VERSION = 23
+export const IR_VERSION = 24
 
 export interface Module {
   version: typeof IR_VERSION
@@ -81,6 +81,7 @@ export interface Prop {
   bound?: true
   /** Given by vue-router, from the param of the path that `useRoute().params` reads. */
   fromRoute?: true
+  routeField?: 'path' | 'fullPath'
   span: Span
 }
 
@@ -203,6 +204,8 @@ export function asksForPhotos(natives: readonly Native[] | undefined): boolean {
 /** Whether a module asks for a token of push notifications. */
 export const ROUTE_MATCHES = 'routeMatches'
 export const ROUTE_PARAM = 'routeParam'
+export const ROUTE_PATH = 'routePath'
+export const ROUTE_STACK = 'routeStack'
 /** The store of the path of vue-router, which its `<RouterView>` shows the screens of. */
 export const ROUTER_STORE = 'RouterStore'
 

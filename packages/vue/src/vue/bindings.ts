@@ -130,6 +130,12 @@ export class ComponentBindings implements Bindings {
       )
     }
     if (!ts.isPropertyAccessExpression(node)) return undefined
+    if (
+      this.route !== undefined &&
+      this.top(node.expression) === this.route &&
+      ['path', 'fullPath'].includes(node.name.text)
+    )
+      return this.held.get(node.name.text === 'path' ? 'mvRoutePath' : 'mvRouteFullPath')
     const params = node.expression
     if (
       this.route !== undefined &&

@@ -68,6 +68,8 @@ const FIELD = {
 
 const ELEMENTS: Readonly<Record<string, Translation>> = {
   Frame: { tag: 'Navigation' },
+  RouterTabs: { tag: 'Tabs' },
+  RouterTab: { tag: 'Tab', attributes: { name: 'id' } },
   TabView: { tag: 'Tabs' },
   TabViewItem: { tag: 'Tab' },
   Page: { tag: 'Screen', attributes: { actionBarHidden: 'toolbarHidden' } },
