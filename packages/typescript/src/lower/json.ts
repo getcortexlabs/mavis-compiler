@@ -197,7 +197,7 @@ export function jsonExpression(node: ts.Expression, context: Context): ir.Expres
     const value = source(node.expression, context)
     if (value) return read(value, 'typeOf', text)
     if (
-      context.jsonEntry &&
+      (context.jsonEntry || context.stores?.nativeScript) &&
       (ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression))
     ) {
       const { type } = lowerExpression(node.expression, context)
@@ -206,6 +206,10 @@ export function jsonExpression(node: ts.Expression, context: Context): ir.Expres
     }
   }
   if (ts.isCallExpression(node) && node.arguments.length === 1) {
+    if (context.stores?.nativeScript && builtinCall(node, 'JSON', 'stringify', context)) {
+      const held = lowerExpression(node.arguments[0]!, context)
+      if (held.type.kind === 'object') return read(held, 'encodeModel', text)
+    }
     const value = source(node.arguments[0]!, context)
     if (value) {
       if (builtinCall(node, 'Array', 'isArray', context)) return read(value, 'isArray', bool)

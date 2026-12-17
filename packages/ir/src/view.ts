@@ -43,6 +43,8 @@ export interface Access {
   hint?: Expression
   role?: AccessRole
   /** A boolean: while it holds, the view and all it holds are not read at all. */
+  navigationFocus?: true
+  selected?: Expression
   hidden?: Expression
   /** What it holds is read as one element, with one stop. */
   combined?: true
@@ -136,6 +138,8 @@ export interface Scroll {
   kind: 'scroll'
   indicators?: boolean
   pageScroll?: string
+  /** Offset in points where the foreground changes from light to dark. */
+  statusBoundary?: Expression
   axis: Axis
   content: View
   style: Style
@@ -251,6 +255,9 @@ export interface MapView {
 }
 
 export interface Picture {
+  transitionTag?: Expression
+  /** Destination of a shared image in a zoom link. */
+  zoomRoute?: Expression
   kind: 'picture'
   source:
     | { kind: 'asset'; path: string }
@@ -360,6 +367,15 @@ export interface Button {
 /** What it holds, read as one element: its label is what is read of it. */
 export interface Pressable extends Omit<Button, 'kind' | 'label'> {
   kind: 'pressable'
+  menu?: {
+    title: Expression
+    open: string
+    preview: Instance
+    width: number
+    height: number
+    action: Statement[]
+  }
+  preparation?: { route: Expression; start: Statement[]; threshold: number; delay: number }
   children: View[]
 }
 
@@ -424,6 +440,7 @@ export interface RouteModal {
   sheet?: true
   grabber?: boolean
   large?: true
+  medium?: true
 }
 
 /** A navigation entry owns a screen, either inline or through an app component. */
@@ -517,6 +534,7 @@ export type StandardAction =
  * the views it puts here are styled for.
  */
 export interface Instance {
+  identity?: Expression
   kind: 'instance'
   component: string
   props: Argument[]

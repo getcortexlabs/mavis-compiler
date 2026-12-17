@@ -13,6 +13,12 @@ export function scrollView(element: ElementReader): ir.Scroll | undefined {
   const indicators =
     element.writtenTag === 'ScrollView' ? element.boolean('scrollBarIndicatorVisible') : undefined
   const pageScroll = element.pageScroll
+  const boundary =
+    pageScroll && element.writtenTag === 'ScrollView'
+      ? element.attribute('mvStatusBoundary')
+      : undefined
+  if (boundary && boundary.type.kind !== 'double' && boundary.type.kind !== 'integer')
+    element.refuse('unsupported-layout', 'The status bar threshold must be numeric')
   if (pageScroll && axis !== 'vertical')
     element.refuse('unsupported-layout', 'Page scroll restoration needs a vertical ScrollView')
   const style = element.box()
@@ -38,6 +44,7 @@ export function scrollView(element: ElementReader): ir.Scroll | undefined {
       axis,
       ...(indicators !== undefined && { indicators }),
       ...(pageScroll && { pageScroll }),
+      ...(boundary && { statusBoundary: boundary }),
       content: held,
       style,
       span: element.span,

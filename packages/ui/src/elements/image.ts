@@ -23,6 +23,10 @@ export function image(element: ElementReader): ir.Image | undefined {
 
 export function picture(element: ElementReader): ir.Picture | undefined {
   const src = element.string('src')
+  const transitionTag =
+    element.writtenTag === 'Image' ? element.attribute('sharedTransitionTag') : undefined
+  if (transitionTag && transitionTag.type.kind !== 'string')
+    element.refuse('unsupported-image', 'sharedTransitionTag needs a string')
   const alt = element.string('alt', '')
   const fit = element.constant('fit', ['contain', 'cover']) ?? 'contain'
   const style = element.box()
@@ -59,6 +63,10 @@ export function picture(element: ElementReader): ir.Picture | undefined {
     const paths = new Set(assets.elements.map((v) => String((v as ir.Literal).value)))
     return {
       kind: 'picture',
+      ...(transitionTag && {
+        transitionTag,
+        ...(element.zoomRoute && { zoomRoute: element.zoomRoute }),
+      }),
       source: { kind: 'assets', choices: [...paths].map((path) => ({ path })), value: src },
       alt,
       fit,
@@ -68,5 +76,16 @@ export function picture(element: ElementReader): ir.Picture | undefined {
   }
   const source: ir.Picture['source'] =
     path !== undefined && !scheme ? { kind: 'asset', path } : { kind: 'uri', value: src }
-  return { kind: 'picture', source, alt, fit, style, span: element.span }
+  return {
+    kind: 'picture',
+    ...(transitionTag && {
+      transitionTag,
+      ...(element.zoomRoute && { zoomRoute: element.zoomRoute }),
+    }),
+    source,
+    alt,
+    fit,
+    style,
+    span: element.span,
+  }
 }

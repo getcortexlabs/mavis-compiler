@@ -132,6 +132,7 @@ export function expression(node: ir.Expression, site: Site): string {
     }
     case 'json': {
       const input = expression(node.of, site)
+      if (node.operation === 'encodeModel') return `(MvJSON.encode(${input}) ?? "")`
       if (node.operation === 'whole') return `MvJSON.isInteger(Double(${input}))`
       if (node.operation === 'finiteNumber') return `Double(${input}).isFinite`
       if (node.operation === 'parse') return `try MvJSON.parse(${input})`

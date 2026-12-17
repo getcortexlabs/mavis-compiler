@@ -129,6 +129,9 @@ internal class MvRouteIndices {
         entries[key] = index to now + ttl
     }
 
+    @Synchronized fun clear() = entries.clear()
+    @Synchronized fun remove(matches: (List<String>) -> Boolean) { entries.keys.removeAll(matches) }
+
     @Synchronized fun get(key: List<String>, now: Long = System.nanoTime() / 1_000_000): Int? =
         entries[key]?.takeIf { it.second > now }?.first
 }
@@ -156,4 +159,14 @@ fun <Row> routeFind(rows: List<Row>, pattern: String, id: String, matches: (Row)
     val index = preparedCatalogs.get(listOf(pattern, id))
     if (index != null && index in rows.indices && matches(rows[index])) return rows[index]
     return rows.firstOrNull(matches)
+}
+
+fun routeClearPreloads() {
+    preparedRoutes.clear()
+    preparedCatalogs.clear()
+}
+
+fun routeRelease(route: String) {
+    preparedRoutes.remove { it.firstOrNull() == routePath(route) }
+    preparedCatalogs.remove { it.size == 2 && routeMatches(route, it[0]) && it[1] in routeParts(route) }
 }

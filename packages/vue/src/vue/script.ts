@@ -152,7 +152,14 @@ export function lowerScript(
   ) => {
     let [literal] = call.arguments
     if (mapped) {
-      const source = getterResult(literal)
+      let source = getterResult(literal)
+      while (
+        source &&
+        ts.isCallExpression(source) &&
+        ts.isPropertyAccessExpression(source.expression) &&
+        source.expression.name.text === 'filter'
+      )
+        source = source.expression.expression
       if (
         !source ||
         !ts.isCallExpression(source) ||
@@ -172,7 +179,8 @@ export function lowerScript(
     const properties = checker.getPropertiesOfType(type)
     if (
       !properties.length ||
-      properties.some((property) => property.declarations?.[0]?.parent !== literal)
+      (!literal.properties.some(ts.isSpreadAssignment) &&
+        properties.some((property) => property.declarations?.[0]?.parent !== literal))
     )
       return
     const named = name.text.charAt(0).toUpperCase() + name.text.slice(1)
@@ -1022,6 +1030,7 @@ export function lowerScript(
     pending.model.fields = readFields(pending, context, context.diagnostics)
   }
 
+  const routeSeeds = new Set<string>()
   const initially: Context = {
     ...context,
     bindings: {
@@ -1038,6 +1047,8 @@ export function lowerScript(
         const held = bindings.read(node)
         if (!held) return undefined
         if ((held.kind === 'state' || held.kind === 'computed') && held.store) return held
+        if (held.kind === 'state' && routeSeeds.has(held.name)) return held
+        if (held.kind === 'prop' && props.find((p) => p.name === held.name)?.fromRoute) return held
         throw refuse(
           context,
           node,
@@ -1052,17 +1063,24 @@ export function lowerScript(
   const initial = ({
     call,
     type,
+    name,
   }: PendingValue): Pick<ir.State, 'initial' | 'storageKey' | 'secure'> => {
     const [value] = call.arguments
     if (!value) throw refuse(context, call, 'unsupported-state', 'A ref needs one initial value')
     const seed = storedInitial(value, context)
+    const initial = conform(
+      lowerExpression(seed.value, { ...initially, aliases: context.aliases }, type),
+      type,
+      seed.value,
+      context,
+    )
+    ir.visitExpression(initial, context.span(name), {
+      expression(e) {
+        if (e.kind === 'prop') routeSeeds.add(name.text)
+      },
+    })
     return {
-      initial: conform(
-        lowerExpression(seed.value, { ...initially, aliases: context.aliases }, type),
-        type,
-        seed.value,
-        context,
-      ),
+      initial,
       ...(seed.storageKey && { storageKey: seed.storageKey }),
       ...(seed.secure && { secure: seed.secure }),
     }
@@ -1071,6 +1089,54 @@ export function lowerScript(
   const derived = ({ call, type }: PendingValue): ir.Expression => {
     const result = call.arguments.length === 1 ? getterResult(call.arguments[0]) : undefined
     if (result) return conform(lowerExpression(result, context), type, result, context)
+    const fn = inlineFunction(call.arguments[0])
+    if (fn && !fn.parameters.length && ts.isBlock(fn.body)) {
+      const aliases = new Map(context.aliases)
+      const local = { ...context, aliases }
+      for (const statement of fn.body.statements) {
+        if (
+          ts.isReturnStatement(statement) &&
+          statement.expression &&
+          statement === fn.body.statements.at(-1)
+        )
+          return conform(
+            lowerExpression(statement.expression, local, type),
+            type,
+            statement.expression,
+            local,
+          )
+        if (
+          !ts.isVariableStatement(statement) ||
+          !(statement.declarationList.flags & ts.NodeFlags.Const)
+        )
+          break
+        for (const d of statement.declarationList.declarations) {
+          const symbol = ts.isIdentifier(d.name) && checker.getSymbolAtLocation(d.name)
+          if (!symbol || !d.initializer)
+            throw refuse(
+              context,
+              d,
+              'unsupported-computed',
+              'A computed local needs a name and a value',
+            )
+          let references = 0
+          const countReads = (node: ts.Node) => {
+            if (node === d) return
+            if (ts.isIdentifier(node) && checker.getSymbolAtLocation(node) === symbol) references++
+            else ts.forEachChild(node, countReads)
+          }
+          countReads(fn.body)
+          if (references !== 1)
+            throw refuse(
+              context,
+              d,
+              'unsupported-computed',
+              'Use each local in a computed expression exactly once',
+            )
+          aliases.set(symbol, lowerExpression(d.initializer, local))
+        }
+      }
+    }
     throw refuse(
       context,
       call,

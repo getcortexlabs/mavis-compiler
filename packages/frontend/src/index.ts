@@ -48,11 +48,17 @@ export interface Draft {
 export interface Source {
   /** NativeScript fields and stored text truncate on whole UTF-16 pairs. */
   nativeScript?: boolean
+  /** Statically resolved injection keys must be provided on every path to a consumer. */
+  focus?: string
+  provides?: ReadonlySet<string>
+  needs?: ReadonlySet<string>
+  modules?: ReadonlyMap<string, string>
   imports: { name: string; from: string; span: ir.Span }[]
   text: string
   sheet: Sheet
   /** The routes that the component shows, which `router.push({ name })` opens by their names. */
-  routes?: readonly { name?: string; path: string }[]
+  routes?: readonly { name?: string; path: string; modal?: ir.RouteModal }[]
+  presentations?: readonly { path: string; modal: ir.RouteModal }[]
   routeBudgets?: Stores['routeBudgets']
   routeLimits?: ir.RouteLimits
   draft(
@@ -108,6 +114,49 @@ function readApp(
   const all = [...units.values()]
   refuseHomonyms(all)
   refuseCircles(all, units, paths)
+  const parents = new Map<Unit, Unit[]>()
+  for (const unit of all)
+    for (const child of unit.imports.values()) {
+      const next = units.get(child)
+      if (next) parents.set(next, [...(parents.get(next) ?? []), unit])
+    }
+  for (const unit of all)
+    for (const key of unit.source?.needs ?? []) {
+      const provided = (node: Unit, seen: Set<Unit>): boolean => {
+        if (seen.has(node)) return false
+        const owners = parents.get(node)
+        return (
+          !!owners?.length &&
+          owners.every(
+            (owner) =>
+              owner.source?.provides?.has(key) || provided(owner, new Set([...seen, node])),
+          )
+        )
+      }
+      if (!provided(unit, new Set()))
+        unit.diagnostics.push({
+          code: 'unsupported-route',
+          message: 'Page actions need a provider on every path to this component',
+          span: unit.file.span(0, 0),
+        })
+    }
+  // Native hosts choose a single presentation per route. Reject conflicting
+  // options instead of silently using whichever caller we visited last.
+  const routes = all.flatMap((unit) => unit.source?.routes ?? [])
+  for (const unit of all)
+    for (const { path, modal } of unit.source?.presentations ?? []) {
+      const route = routes.find((r) => r.path === path)
+      if (
+        !route?.modal ||
+        (Object.keys(route.modal).length && JSON.stringify(route.modal) !== JSON.stringify(modal))
+      ) {
+        unit.diagnostics.push({
+          code: 'unsupported-route',
+          message: 'Use the same modal options for every presentation of ' + path,
+          span: unit.file.span(0, 0),
+        })
+      } else route.modal = modal
+    }
   return all
 }
 
@@ -219,7 +268,11 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
     path: adapter.modulePath(unit.path),
     text: unit.source && readable(unit) ? unit.source.text : adapter.unreadable,
   }))
-  const project = createProject(modules, { ...adapter.options, ...paths.options })
+  const generated = new Map(units.flatMap((u) => [...(u.source?.modules ?? [])]))
+  const project = createProject(
+    [...modules, ...Array.from(generated, ([path, text]) => ({ path, text }))],
+    { ...adapter.options, ...paths.options },
+  )
   const models = new Models(project.checker)
   const natives = new Natives(root, project.checker, models)
   project.natives = natives
@@ -284,6 +337,38 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   }
   for (const unit of units) draft(unit)
   const views = placeComponents(drafts, natives.all)
+  // Catalogs may first be referenced by a later sibling, such as the page
+  // owning a card preview. Resolve these images once the whole graph is typed.
+  for (const [draft, component] of views)
+    if (draft.unit.source?.nativeScript) {
+      ir.visitViews([component.view], {
+        view(v) {
+          if (v.kind !== 'picture' || v.source.kind !== 'uri') return
+          const value = v.source.value
+          const paths = stores.catalogImages(value)
+          if (paths?.length)
+            v.source = { kind: 'assets', value, choices: paths.map((path) => ({ path })) }
+        },
+      })
+    }
+  for (const draft of drafts) {
+    const focus = draft.unit.source?.focus
+    if (!focus) continue
+    const seen = new Set<Drafted>()
+    const mark = (current: Drafted) => {
+      const component = views.get(current)
+      if (!component || seen.has(current)) return
+      seen.add(current)
+      ir.visitViews([component.view], {
+        view(view) {
+          if ('access' in view && view.access?.identifier === focus)
+            view.access.navigationFocus = true
+        },
+      })
+      for (const child of current.shows) if (child) mark(child)
+    }
+    mark(draft)
+  }
   functions.connectRoutes(views.values())
   for (const each of drafts) {
     const component = views.get(each)
@@ -448,11 +533,31 @@ export function placeComponents<T extends LayoutDraft>(
   const place = (each: T) => {
     placed.add(each)
     const [first, ...others] = shown.get(each.declared.name) ?? []
+    const sized =
+      each.root.kind === 'element' &&
+      each.root.written &&
+      each.root.attributes.some((a) => a.name === 'width' && a.value.type.kind === 'optional')
     for (const other of others) {
-      if (first && !sameRoom(first.room, other.room))
+      if (
+        first &&
+        !sameRoom(first.room, other.room) &&
+        !(
+          sized &&
+          [first.room, other.room].every(
+            (r) => typeof r.width === 'string' && typeof r.height === 'string',
+          )
+        )
+      )
         other.diagnostics.push(elsewhere(each, first, other))
     }
-    const view = resolveView(each.root, placing(each, first?.room ?? SCREEN, true))
+    const view = resolveView(
+      each.root,
+      placing(
+        each,
+        sized && others.length ? { width: 'room', height: 'content' } : (first?.room ?? SCREEN),
+        true,
+      ),
+    )
     const component = view && { ...each.declared, view }
     if (component) views.set(each, component)
     const kind = component?.view.kind

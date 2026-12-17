@@ -146,8 +146,17 @@ export class ElementReader {
     return this.element.tag
   }
 
+  get menu() {
+    return this.element.menu
+  }
+  get preparation() {
+    return this.element.preparation
+  }
   get history() {
     return this.element.history
+  }
+  get zoomRoute() {
+    return this.element.zoomRoute
   }
   get pageScroll() {
     return this.element.pageScroll
@@ -208,6 +217,7 @@ export class ElementReader {
     const hint = this.described('accessibilityHint')
     const role = this.constant('accessibilityRole', ROLES)
     const hidden = this.condition('accessibilityHidden')
+    const selected = this.condition('accessibilitySelected')
     if (!view || !('style' in view)) return undefined
     const holds = view.kind === 'stack' || view.kind === 'layers'
     const identifier = this.element.written ? this.written('id') : undefined
@@ -240,6 +250,7 @@ export class ElementReader {
     }
     const access: ir.Access = {
       ...(identifier && { identifier }),
+      ...(selected && { selected }),
       ...(label && view.kind !== 'picture' && { label }),
       ...(hint && { hint }),
       ...(role && { role }),
@@ -368,9 +379,19 @@ export class ElementReader {
         bottom: side('Bottom'),
         leading: side('Left'),
       }
-      return Object.values(all).some((points) => points > 0) ? all : undefined
+      return Object.values(all).some((points) => points !== 0) ? all : undefined
     }
+    const measured: NonNullable<ir.Style['measured']> = {}
+    if (this.element.written)
+      for (const field of ['width', 'height', 'marginTop', 'paddingBottom'] as const) {
+        const attr = this.element.attributes.find((a) => a.name === field && this.unread.has(a))
+        if (attr && ir.isNumeric(ir.present(attr.value.type))) {
+          measured[field] = attr.value
+          this.unread.delete(attr)
+        }
+      }
     const style: ir.Style = {
+      measured: Object.keys(measured).length ? measured : undefined,
       maxWidth: declared.maxWidth,
       width: across.extent,
       height: down.extent,
@@ -379,7 +400,9 @@ export class ElementReader {
       padding: edges('padding'),
       margin: edges('margin'),
       background: declared.backgroundColor,
-      cornerRadius: declared.borderRadius || undefined,
+      corners: Array.isArray(declared.borderRadius) ? declared.borderRadius : undefined,
+      cornerRadius:
+        (typeof declared.borderRadius === 'number' && declared.borderRadius) || undefined,
       opacity: declared.opacity,
       scaleX: declared.scaleX,
       scaleY: declared.scaleY,
@@ -407,7 +430,14 @@ export class ElementReader {
     this.tookCases = true
     return this.cases.flatMap(({ condition, declared: changed, span }) => {
       for (const field of Object.keys(changed) as (keyof Declared)[]) {
-        if (CHANGES.has(field)) continue
+        if (
+          this.element.written &&
+          (field === 'width' || field === 'height') &&
+          typeof changed[field] === 'number' &&
+          typeof this.declared[field] === 'number'
+        )
+          continue
+        if (CHANGES.has(field) && !Array.isArray(changed[field])) continue
         const { css } = propertyOf(field)
         this.report({
           code: CODE,
@@ -428,6 +458,8 @@ export class ElementReader {
       }
       const style: ir.Changing = Object.fromEntries(
         Object.entries({
+          width: changed.width,
+          height: changed.height,
           background: changed.backgroundColor,
           color: changed.color,
           opacity: changed.opacity,

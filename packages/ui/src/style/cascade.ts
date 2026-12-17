@@ -285,7 +285,7 @@ export function cascade(
     }
     for (const name of names) {
       // NativeScript allows marker classes on pages, including selectors used only by a host theme.
-      if (element.written !== 'Page' && !sheet.rules.some((rule) => mentions(rule, name.value))) {
+      if (!element.written && !sheet.rules.some((rule) => mentions(rule, name.value))) {
         refuse(
           `There is no .${name.value} in the styles of this component, and the styles of other files are not read yet`,
           attribute,
@@ -376,6 +376,19 @@ export function cascade(
     if (!property) continue
     read.push(attribute)
     const values = choices(attribute.value)
+    if (
+      !values &&
+      element.written &&
+      ['width', 'height', 'marginTop', 'paddingBottom'].includes(attribute.name) &&
+      (attribute.value.type.kind === 'integer' ||
+        attribute.value.type.kind === 'double' ||
+        (attribute.name === 'width' &&
+          attribute.value.type.kind === 'optional' &&
+          attribute.value.type.of.kind === 'double'))
+    ) {
+      read.pop()
+      continue
+    }
     if (!values) {
       refuse(
         `${attribute.name} is one value or another that is written out, as in done ? 'gray' : '#336699'`,

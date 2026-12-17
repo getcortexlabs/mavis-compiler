@@ -1,6 +1,7 @@
 package mavis.generated
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.*
@@ -50,4 +51,12 @@ internal fun Modifier.mvMaxWidth(fraction: Float): Modifier = layout { measurabl
     val width = if (available.hasBoundedWidth) (available.maxWidth * fraction).roundToInt() else available.maxWidth
     val child = measurable.measure(available.copy(minWidth = minOf(width, available.minWidth), maxWidth = width))
     layout(child.width, child.height) { child.placeRelative(0, 0) }
+}
+
+@Composable
+internal fun Modifier.mvNavigationFocus(): Modifier {
+    val requester = remember { FocusRequester() }
+    val active = MvActive.current
+    LaunchedEffect(active) { if (active) requester.requestFocus() }
+    return focusRequester(requester).focusable()
 }

@@ -1330,7 +1330,24 @@ function lowerLog(node: ts.Expression, context: Context): ir.Log | undefined {
 }
 
 function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
+  if (ts.isVoidExpression(node) && ts.isCallExpression(node.expression))
+    return lowerEffect(node.expression, context)
   if (ts.isParenthesizedExpression(node)) return lowerEffect(node.expression, context)
+  if (
+    context.stores?.nativeScript &&
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === 'copyToClipboard' &&
+    context.stores.imported(node.expression.expression, '@nativescript/core') === 'Utils' &&
+    node.arguments.length === 1
+  ) {
+    const value = lowerExpression(node.arguments[0]!, context)
+    if (value.type.kind !== 'string')
+      throw refuse(context, node, 'unsupported-expression', 'Clipboard text must be a string')
+    const span = context.span(node)
+    context.natives!.ensure(ir.COPY_TO_CLIPBOARD, span)
+    return { kind: 'call', native: true, function: ir.COPY_TO_CLIPBOARD, arguments: [value], span }
+  }
   if (diagnosticCall(node, 'checkpoint', context)) {
     const span = context.span(node)
     context.natives!.ensure(ir.ROUTE_CHECKPOINT, span)

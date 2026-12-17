@@ -47,6 +47,10 @@ export function component(node: ir.Component, whole: Whole, pushed = false): str
   out.line()
   out.block(`struct ${viewName(node.name, site)}${generics(given)}: View {`, () => {
     if (visibility) out.line(`var ${visibility} = false`)
+    if (node.leaveGuard) {
+      out.line('@State private var mvPendingExit: (() -> Void)?')
+      out.line('@State private var mvConfirmExit = false')
+    }
     for (const prop of node.props) out.line(property(prop, at(site, prop.span)))
     for (const line of handlers(node, site)) out.line(line)
     for (const parameter of given) out.line(stored(parameter))
@@ -61,6 +65,45 @@ export function component(node: ir.Component, whole: Whole, pushed = false): str
     }
     for (const slot of slots) out.line(`@State private var ${slot} = MvRequest.Owner()`)
     if (startsTimers(node)) out.line('@State private var __mvTimers = MvTimerBag()')
+    const seeds = new Set<string>()
+    const seeded = node.state.filter((s) => {
+      let fromProp = false
+      ir.visitExpression(s.initial, s.span, {
+        expression(e) {
+          if (e.kind === 'prop' || (e.kind === 'state' && !e.store && seeds.has(e.name))) {
+            fromProp = true
+            seeds.add(s.name)
+          }
+        },
+      })
+      return fromProp
+    })
+    if (seeded.length) {
+      if (node.events.length || given.length || node.props.some((p) => p.bound || p.default))
+        refuse(site, 'unsupported-initializer', 'A route seed needs plain route parameters')
+      const params = node.props.map((p) => member(p.name, site) + ': ' + typeName(p.type))
+      if (visibility) params.unshift(visibility + ': Bool = false')
+      out.block(`init(${params.join(', ')}) {`, () => {
+        const helpers = new Set<string>()
+        for (const s of seeded)
+          ir.visitExpression(s.initial, s.span, {
+            expression(e) {
+              if (e.kind === 'invoke' && e.shared) helpers.add(e.function)
+            },
+          })
+        for (const fn of node.functions) if (helpers.has(fn.name)) declared(fn, out, site, true)
+        if (visibility) out.line(`self.${visibility} = ${visibility}`)
+        for (const p of node.props) {
+          const n = member(p.name, site)
+          out.line(`self.${n} = ${n}`)
+        }
+        for (const s of seeded) {
+          const n = member(s.name, site)
+          out.line(`let ${n}: ${typeName(s.type)} = ${expression(s.initial, site)}`)
+          out.line(`_${n} = State(initialValue: ${n})`)
+        }
+      })
+    }
     for (const state of node.state) {
       const declared = at(site, state.span)
       const name = member(state.name, declared)
@@ -68,7 +111,9 @@ export function component(node: ir.Component, whole: Whole, pushed = false): str
       const seed = state.storageKey
         ? `MavisStorage.read("${escaped(state.storageKey)}", ${state.secure ? 'secure: true, ' : ''}default: ${initial})`
         : initial
-      out.line(`@State private var ${name}: ${typeName(state.type)} = ${seed}`)
+      out.line(
+        `@State private var ${name}: ${typeName(state.type)}${seeded.includes(state) ? '' : ' = ' + seed}`,
+      )
     }
     if (node.state.length > 0) out.line()
     if (node.computed.some((c) => c.dependencies)) {
@@ -194,7 +239,12 @@ function handlers(node: ir.Component, site: Site): string[] {
 }
 
 /** A parameter has no label, so a call reads as it does in the source. */
-export function declared(node: ir.FunctionDeclaration, out: Writer, site: Site): void {
+export function declared(
+  node: ir.FunctionDeclaration,
+  out: Writer,
+  site: Site,
+  nested = false,
+): void {
   const parameters = node.parameters.map(
     (parameter) => `_ ${local(parameter.name, site)}: ${typeName(parameter.type)}`,
   )
@@ -205,7 +255,7 @@ export function declared(node: ir.FunctionDeclaration, out: Writer, site: Site):
   )
   const later = site.awaitable?.has(node.name)
   const effects = later ? ' async throws' : node.throws ? ' throws' : ''
-  const access = node.name === ir.BACKGROUND ? '' : 'private '
+  const access = nested || node.name === ir.BACKGROUND ? '' : 'private '
   const head = `${access}func ${member(node.name, site)}(${parameters.join(', ')})${effects}${result} {`
   out.block(head, () => {
     if (!node.async || later) return statements(node.body, out, inside)
@@ -241,6 +291,26 @@ function body(
     view(root, out, site, visibility && `${visibility} ? .visible : .hidden`)
   }
   const modifiers = () => {
+    if (node.leaveGuard) {
+      const g = node.leaveGuard
+      out.block('.onAppear {', () => {
+        out.block('RouterStore.shared.history.guardLeave(mvRouteEntry) { resume in', () => {
+          out.line(`guard ${member(g.dirty, site)} else { return false }`)
+          out.line('mvPendingExit = resume')
+          out.line('mvConfirmExit = true')
+          out.line('return true')
+        })
+      })
+      out.line('.onDisappear { RouterStore.shared.history.guardLeave(mvRouteEntry, check: nil) }')
+      out.line(`.alert("${escaped(g.title)}", isPresented: $mvConfirmExit) {`)
+      out.indent(() => {
+        out.line(`Button("${escaped(g.cancel)}", role: .cancel) { mvPendingExit = nil }`)
+        out.line(
+          `Button("${escaped(g.ok)}", role: .destructive) { mvPendingExit?(); mvPendingExit = nil }`,
+        )
+      })
+      out.line(`} message: { Text(verbatim: "${escaped(g.message)}") }`)
+    }
     if (slots.size)
       out.block('.onDisappear {', () => {
         for (const slot of slots) out.line(`${slot}.cancel()`)
@@ -262,18 +332,38 @@ function body(
       if (!draft) continue
       const args = `mvRouteEntry, "${escaped(draft.key)}", "${escaped(draft.field)}"`
       const field = member(state.name, site)
+      if (draft.restoreModel) {
+        out.block('.onChange(of: mvRouteEntry, initial: true) {', () => {
+          out.line(
+            `if let raw = RouterStore.shared.history.read(${args}, ${draft.limit}), let restored = try? JSONDecoder().decode(${typeName(state.type)}.self, from: Data(raw.utf8)) { ${member(draft.restoreModel!, site)}(restored) }`,
+          )
+        })
+        out.block(`.onChange(of: MvJSON.encode(${field})) { _, encoded in`, () => {
+          out.line(
+            `if let encoded { RouterStore.shared.history.write(${args}, encoded); RouterStore.shared.persist() }`,
+          )
+        })
+        continue
+      }
       const guard = draft.choices
         ? ', [' +
           draft.choices.map((c) => '"' + escaped(c) + '"').join(', ') +
           '].contains(__mvSaved)'
         : ''
       out.block('.onChange(of: mvRouteEntry, initial: true) {', () => {
-        out.line(
-          `if let __mvSaved = RouterStore.shared.history.read(${args}, ${draft.limit})${guard} { ${field} = __mvSaved }`,
-        )
+        if (draft.indexCount)
+          out.line(
+            `if let raw = RouterStore.shared.history.read(${args}, 10), let index = Int(raw), (0..<${draft.indexCount}).contains(index) { ${field} = Double(index) }`,
+          )
+        else
+          out.line(
+            `if let __mvSaved = RouterStore.shared.history.read(${args}, ${draft.limit})${guard} { ${field} = __mvSaved }`,
+          )
       })
       out.block(`.onChange(of: ${field}) { _, value in`, () => {
-        out.line(`RouterStore.shared.history.write(${args}, value)`)
+        out.line(
+          `RouterStore.shared.history.write(${args}, ${draft.indexCount ? 'String(Int(value))' : 'value'})`,
+        )
         out.line('RouterStore.shared.persist()')
       })
     }

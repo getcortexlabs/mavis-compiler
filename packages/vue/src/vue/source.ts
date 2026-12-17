@@ -7,11 +7,15 @@ import { readTemplate, type TemplateNode } from './template-tree.js'
 import type { Routes } from '@rafaelaugusto/mavis-compiler-frontend'
 import { readRoutes } from './router.js'
 import { buildVirtualModule, type VirtualModule } from './virtual.js'
+import { NativeSetup } from './native-setup.js'
+import { pageActions } from './page-actions.js'
+import { nativeAdapters } from './native-adapters.js'
 import { isNativeScript } from './nativescript.js'
 
 /** A component as it is read before any of it is typed. */
 export interface Source {
   file: AuthoredFile
+  setup?: NativeSetup
   path: string
   outline: Outline
   template: TemplateNode
@@ -29,7 +33,17 @@ export function readSource(
   diagnostics: ir.Diagnostic[],
   theme?: ir.ThemeVariables,
 ): Source | undefined {
-  const sfc = readSfc(file)
+  let sfc = readSfc(file)
+  const setup = sfc.script && isNativeScript(path) ? new NativeSetup(file, path, sfc) : undefined
+  if (setup) {
+    const actions = pageActions(setup)
+    nativeAdapters(setup, actions)
+    const adapted = setup.finish()
+    if (adapted !== file) {
+      file = adapted
+      sfc = readSfc(file)
+    }
+  }
   const outline = readOutline(file, sfc.script, diagnostics)
   const template = readTemplate(sfc.template, file, diagnostics)
   const sheet = readSheet(sfc.styles, file, diagnostics, theme)
@@ -49,6 +63,7 @@ export function readSource(
   )
   return {
     file,
+    setup,
     path,
     outline,
     template,

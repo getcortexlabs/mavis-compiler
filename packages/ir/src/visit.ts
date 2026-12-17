@@ -532,6 +532,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
   for (const node of nodes) {
     visitor.view?.(node)
     const read = (value: Expression) => visitExpression(value, node.span, visitor)
+    if ('style' in node) for (const size of Object.values(node.style.measured ?? {})) read(size)
     if ('style' in node) for (const { condition } of node.style.when ?? []) read(condition)
     if ('style' in node) for (const value of accessed(node.access)) read(value)
     const binding = (value: ControlValue, span = node.span) => {
@@ -574,6 +575,8 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         if (node.title) read(node.title)
         break
       case 'picture':
+        if (node.transitionTag) read(node.transitionTag)
+        if (node.zoomRoute) read(node.zoomRoute)
         read(node.alt)
         if (node.source.kind !== 'asset') read(node.source.value)
         break
@@ -610,6 +613,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         }
         break
       case 'scroll':
+        if (node.statusBoundary) read(node.statusBoundary)
         visitViews([node.content], visitor)
         break
       case 'navigation':
@@ -667,7 +671,18 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         break
       case 'button':
       case 'pressable':
-        if (node.kind === 'pressable') visitViews(node.children, visitor)
+        if (node.kind === 'pressable') {
+          visitViews(node.children, visitor)
+          if (node.menu) {
+            read(node.menu.title)
+            visitViews([node.menu.preview], visitor)
+            visitStatements(node.menu.action, visitor)
+          }
+          if (node.preparation) {
+            read(node.preparation.route)
+            visitStatements(node.preparation.start, visitor)
+          }
+        }
         if (node.disabled) read(node.disabled)
         if (node.kind === 'button') read(node.label)
         visitStatements(node.action, visitor)
@@ -685,6 +700,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         binding(node.on)
         break
       case 'instance':
+        if (node.identity) read(node.identity)
         for (const { value } of node.props) read(value)
         for (const { place } of node.bound ?? []) read(place)
         for (const { body } of node.handlers) visitStatements(body, visitor)
@@ -711,7 +727,9 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
 /** The values that what is read of a view is worked out from. */
 export function accessed(access: Access | undefined): Expression[] {
   if (!access) return []
-  return [access.label, access.hint, access.hidden].filter((value) => value !== undefined)
+  return [access.label, access.hint, access.hidden, access.selected].filter(
+    (value) => value !== undefined,
+  )
 }
 
 /** A store as a component that shows nothing, for what reads the parts of a component. */

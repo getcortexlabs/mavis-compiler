@@ -9,6 +9,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
@@ -122,9 +126,17 @@ internal fun MvFixedText(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun MvInput(value: String, onValueChange: (String) -> Unit, hint: String, modifier: Modifier, style: TextStyle, multiline: Boolean = false, minLines: Int = if (multiline) 3 else 1, maxLines: Int = if (multiline) Int.MAX_VALUE else 1, hintColor: Color = Color.Unspecified) {
+internal fun MvInput(value: String, onValueChange: (String) -> Unit, hint: String, modifier: Modifier, style: TextStyle, multiline: Boolean = false, minLines: Int = if (multiline) 3 else 1, maxLines: Int = if (multiline) Int.MAX_VALUE else 1, hintColor: Color = Color.Unspecified, dismissOnDone: Boolean = false) {
+    val focus = LocalFocusManager.current
     BasicTextField(
-        value = value, onValueChange = onValueChange, singleLine = !multiline, minLines = minLines, maxLines = maxLines, textStyle = style,
+        keyboardOptions = if (dismissOnDone) KeyboardOptions(imeAction = ImeAction.Done) else KeyboardOptions.Default,
+        keyboardActions = if (dismissOnDone) KeyboardActions(onDone = { focus.clearFocus() }) else KeyboardActions.Default,
+        value = value, onValueChange = { next ->
+            // Multiline IMEs and physical keyboards can send a newline instead of an action.
+            val at = if (dismissOnDone && next.length == value.length + 1) next.commonPrefixWith(value).length else -1
+            if (at >= 0 && next[at] == '\n' && next.removeRange(at, at + 1) == value) focus.clearFocus()
+            else onValueChange(next)
+        }, singleLine = !multiline, minLines = minLines, maxLines = maxLines, textStyle = style,
         cursorBrush = SolidColor(MvAccent),
         modifier = modifier.heightIn(min = 44.dp).semantics { if (hint.isNotEmpty()) contentDescription = hint },
         decorationBox = { field ->

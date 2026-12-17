@@ -10,6 +10,21 @@ internal class MvSavedStacks(private val patterns: List<String>, private val mod
         fun key(frame: String, index: Int, path: String) = "${frame.encodeToByteArray().size}:$frame:$index:$path"
     }
     private val pages = mutableMapOf<String, JsonObject>()
+    private val guards = mutableMapOf<String, (() -> Unit) -> Boolean>()
+
+    fun guardLeave(entry: String, check: ((() -> Unit) -> Boolean)?) {
+        if (check == null) guards.remove(entry) else guards[entry] = check
+    }
+
+    fun blocked(frame: String, old: List<String>, next: List<String>, resume: () -> Unit): Boolean {
+        for (index in old.indices.reversed()) {
+            if (old[index] == next.getOrNull(index)) continue
+            val entry = key(frame, index, old[index])
+            val check = guards[entry] ?: continue
+            if (check { guards.remove(entry); resume() }) return true
+        }
+        return false
+    }
 
     fun read(entry: String, key: String, field: String, limit: Int): String? {
         val draft = pages[entry]?.get(key) as? JsonObject ?: return null

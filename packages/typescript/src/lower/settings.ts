@@ -167,6 +167,12 @@ export function settingsUpdates(node: ts.Expression, context: Context): ir.State
   if (!ts.isCallExpression(node)) return undefined
   const method = settingsMethod(node, context.checker)
   if (!method) {
+    if (
+      coreModule(node, context) === 'Utils.copyToClipboard' &&
+      node.arguments.length === 1 &&
+      context.stores?.nativeScript
+    )
+      return
     lowerSetting(node, context)
     return undefined
   }

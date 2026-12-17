@@ -14,14 +14,20 @@ export function button(element: ElementReader): ir.Button {
 }
 
 export function pressable(element: ElementReader): ir.Pressable {
-  const children = element.children({ width: 'room', height: 'content' })
+  const style = element.box()
+  const children = element.children({
+    width: 'room',
+    height: element.writtenTag && style.height === 'fill' ? 'room' : 'content',
+  })
   if (!children.length) element.refuse('unsupported-layout', 'A Pressable needs content')
   return {
     kind: 'pressable',
+    ...(element.menu && { menu: element.menu }),
+    ...(element.preparation && { preparation: element.preparation }),
     children,
     ...element.disabled(),
     action: element.event('click') ?? [],
-    style: element.box(),
+    style,
     span: element.span,
   }
 }

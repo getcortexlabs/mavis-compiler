@@ -30,8 +30,9 @@ export function textField(element: ElementReader): ir.TextInput | undefined {
     element.refuse('unsupported-value', 'minLines cannot exceed maxLines')
   const secure = single && element.boolean('secure')
   const keyboard = single && element.constant('keyboard', ['text', 'email', 'number', 'decimal'])
-  const submitLabel =
-    single && element.constant('submitLabel', ['done', 'go', 'next', 'search', 'send'])
+  const submitLabel = single
+    ? element.constant('submitLabel', ['done', 'go', 'next', 'search', 'send'])
+    : element.writtenTag === 'TextView' && element.constant('submitLabel', ['done'])
   const submit = single && element.event('submit')
   const error = single ? element.attribute('error') : undefined
   if (error && error.type.kind !== 'string')

@@ -91,12 +91,15 @@ const ELEMENTS: Readonly<Record<string, Translation>> = {
   Label: { tag: 'Text' },
   Button: { tag: 'Button', events: { tap: 'click' } },
   TextField: { tag: 'Input', attributes: FIELD, events: { returnPress: 'submit' } },
-  TextView: { tag: 'TextArea', attributes: { hint: 'placeholder' } },
+  TextView: { tag: 'TextArea', attributes: FIELD, events: { returnPress: 'submit' } },
   Switch: { tag: 'Toggle' },
   Slider: { tag: 'Slider', attributes: { minValue: 'min', maxValue: 'max' } },
   Image: {
     tag: 'Image',
-    attributes: { stretch: { name: 'fit', values: { aspectFit: 'contain', aspectFill: 'cover' } } },
+    attributes: {
+      accessibilityLabel: 'alt',
+      stretch: { name: 'fit', values: { aspectFit: 'contain', aspectFill: 'cover' } },
+    },
   },
   WebView: { tag: 'WebView' },
   ListView: { tag: 'List' },
@@ -151,6 +154,33 @@ function element(
   if (node.tag === 'ActivityIndicator') return activityIndicator(node, diagnostics)
   if (node.tag === 'NavigationButton' && node.events.length === 0 && !node.attributes.length)
     return []
+  if (
+    node.tag === 'TextView' &&
+    !node.model &&
+    node.attributes.some(
+      (a) =>
+        a.name === 'editable' && a.value.kind === 'literal' && String(a.value.value) === 'false',
+    )
+  ) {
+    const text = node.attributes.filter((a) => a.name === 'text')
+    if (text.length === 1)
+      return all([
+        {
+          ...node,
+          tag: 'ScrollView',
+          attributes: node.attributes.filter((a) => !['editable', 'text'].includes(a.name)),
+          children: [
+            {
+              ...node,
+              tag: 'Label',
+              events: [],
+              children: [],
+              attributes: [...text, { name: 'textWrap', value: ir.text('true'), span: node.span }],
+            },
+          ],
+        },
+      ])
+  }
   const translation = ELEMENTS[node.tag]
   if (!translation) return [{ ...node, children: all(node.children) }]
   let attributes: Attribute[] = []
@@ -159,6 +189,38 @@ function element(
   )
   for (const attribute of node.attributes) {
     if (both && attribute.name === 'android.systemIcon') continue
+    const { name, value } = attribute
+    if (
+      value.kind === 'literal' &&
+      String(value.value) === 'false' &&
+      (name === 'iosOverflowSafeArea' ||
+        (name === 'isUserInteractionEnabled' && node.tag === 'Label' && !node.events.length))
+    )
+      continue
+    if (
+      name === 'accessibilityState' &&
+      value.kind === 'conditional' &&
+      value.then.kind === 'literal' &&
+      value.then.value === 'selected' &&
+      value.else.kind === 'nothing'
+    ) {
+      attributes.push({ ...attribute, name: 'accessibilitySelected', value: value.condition })
+      continue
+    }
+    if (
+      node.tag === 'Slider' &&
+      ['minValue', 'maxValue'].includes(name) &&
+      value.kind === 'literal' &&
+      typeof value.value === 'string' &&
+      /^-?\d+(\.\d+)?$/.test(value.value)
+    ) {
+      attributes.push({
+        ...attribute,
+        name: name === 'minValue' ? 'min' : 'max',
+        value: { kind: 'literal', value: Number(value.value), type: { kind: 'double' } },
+      })
+      continue
+    }
     const read = translated(attribute, translation, diagnostics)
     if (read) attributes.push(read)
   }
@@ -196,6 +258,38 @@ function element(
           model: undefined,
           children,
           span: child.span,
+        },
+      ]
+    }
+  }
+  if (
+    node.tag === 'Label' &&
+    children.length === 1 &&
+    children[0]?.kind === 'element' &&
+    children[0].tag === 'FormattedString'
+  ) {
+    const runs = children[0].children
+    if (
+      runs.some(
+        (run) => run.kind === 'element' && run.attributes.some((a) => a.name === 'fontWeight'),
+      ) &&
+      runs.every(
+        (run) =>
+          run.kind === 'element' &&
+          run.tag === 'Span' &&
+          run.attributes.every((a) => ['text', 'fontWeight'].includes(a.name)),
+      )
+    ) {
+      return [
+        {
+          ...node,
+          tag: 'Stack',
+          written: 'Label',
+          attributes: [
+            ...attributes,
+            { name: 'axis', value: ir.text('horizontal'), span: node.span },
+          ],
+          children: runs.map((run) => ({ ...run, tag: 'Text', written: 'Span' })),
         },
       ]
     }
@@ -285,6 +379,8 @@ function pressed(shown: Element, tap: Event): Element {
   return {
     kind: 'element',
     tag: 'Pressable',
+    menu: shown.menu,
+    preparation: shown.preparation,
     written: shown.written,
     attributes: shown.attributes.filter(({ name }) => cell.has(name)),
     events: [{ ...tap, name: 'click' }],

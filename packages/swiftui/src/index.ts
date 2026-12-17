@@ -110,9 +110,12 @@ export const swiftui: Backend = {
       'MvFont',
       'MvIndexedTabs',
       'MvRouteHost',
+      'MvRoutePreparation',
     ])
       if (sources.some((source) => new RegExp(`\\b${control}\\(`).test(source.contents)))
         native.add(control)
+    if (native.has('MvRouteHost') || sources.some((s) => s.contents.includes('MvZoomSource(')))
+      native.add('MvZoom')
     if (sources.some((source) => /\bmvDoubles\(/.test(source.contents))) native.add('MvSlider')
     if (sources.some((source) => /\bColor\(light: /.test(source.contents))) native.add('MvColor')
     if (asksForPhotos(module.natives)) native.add('MvPhotos')
@@ -142,6 +145,7 @@ export const swiftui: Backend = {
       visitViews([c.view], {
         view(node) {
           if (
+            ('access' in node && node.access?.navigationFocus) ||
             node.kind === 'pressable' ||
             ('style' in node && node.style.maxWidth !== undefined) ||
             (node.kind === 'input' && (node.focused || node.focus || node.blur))

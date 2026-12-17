@@ -433,6 +433,75 @@ function next() { selected.value = 0 }
 }
 
 describe('NativeScript-Vue', () => {
+  it('requires page actions to have an ancestor provider', () => {
+    const dir = project({
+      'src/state.ts': `import {ref} from 'nativescript-vue'
+export const marks=ref<string[]>([])
+export function toggle(id:string){marks.value.push(id)}`,
+      'src/actions.ts': `import {computed,provide,inject} from 'nativescript-vue'
+import {usePageActions} from 'vue-router-ns'
+import {marks,toggle} from './state'
+const key=Symbol('mark')
+const books=[{id:'a'}]
+export function register(){
+  const menu=usePageActions(books.map(book=>({
+    id:book.id,title:()=>marks.value.includes(book.id)?'Clear':'Mark',
+    image:()=>(marks.value.includes(book.id)?'minus':'plus'),run:()=>toggle(book.id)
+  })))
+  provide(key,menu)
+}
+export function useMark(id:()=>string){
+  const menu=inject(key)
+  if(!menu)throw new Error('Missing menu')
+  const marked=computed(()=>marks.value.includes(id()))
+  const entry=computed(()=>menu.get(id())!)
+  return {menu,entry,marked}
+}`,
+      'src/App.vue': `<script setup lang="ts">
+import {useMark} from './actions'
+const props=defineProps<{id:string}>()
+const {menu,entry,marked}=useMark(()=>props.id)
+</script><template><Page><Button :text="entry.title" @tap="menu.dispatch(id)" /></Page></template>`,
+    })
+    expect(messages(build(dir, 'src/App.vue', 'compose')).join(' ')).toContain(
+      'Page actions need a provider',
+    )
+  })
+
+  it('renders measured sizes, inline emphasis and selected state and copies plain text', () => {
+    const dir = project({
+      'node_modules/@nativescript/core/index.d.ts':
+        'export const Utils:{copyToClipboard(value:string):void}; export const Screen:{mainScreen:{widthDIPs:number}}',
+      'src/App.vue': `<script setup lang="ts">
+import {computed,ref} from 'nativescript-vue'
+import {Screen,Utils} from '@nativescript/core'
+const chosen=ref(true)
+const note=ref('')
+const size=computed(()=>Math.round(Screen.mainScreen.widthDIPs*0.5))
+function copy(){ Utils.copyToClipboard('Sample') }
+</script>
+<template>
+  <Page><StackLayout>
+    <Label :height="size+12" marginTop="-4"><FormattedString><Span text="One" fontWeight="700" /><Span text=" place" /></FormattedString></Label>
+    <TextView v-model="note" returnKeyType="done" @returnPress="$event.object.dismissSoftInput()" />
+    <Button text="Copy" :accessibilityState="chosen ? 'selected' : undefined" @tap="copy" />
+  </StackLayout></Page>
+</template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, 'src/App.vue', target)
+      expect(result.diagnostics).toEqual([])
+      const swift = target === 'swiftui'
+      const view = file(result, swift ? 'App.swift' : 'App.kt')
+      expect(view).toContain('copyToClipboard(')
+      expect(view).toContain(
+        swift ? 'MvDoneEditor(text:' : 'multiline = true, dismissOnDone = true',
+      )
+      expect(view).toContain(swift ? '.isSelected' : 'this.selected =')
+      expect(view).toContain(swift ? '.bold' : 'FontWeight(700)')
+    }
+  })
+
   it('uses numeric tab selection, inherited page styles and proportional grids on both targets', () => {
     const dir = project(tabbed)
     const swift = build(dir, 'src/App.vue', 'swiftui')
@@ -512,6 +581,26 @@ const tab = ref(1.5)
     const result = build(dir, 'src/nested/App.vue', 'swiftui')
     expect(messages(result)).toEqual([])
     expect(result.files.some((f) => f.path.endsWith('.jpg'))).toBe(true)
+  })
+
+  it('describes titled catalog pictures without overwriting explicit accessibility labels', () => {
+    const dir = project({
+      'src/photos.ts': `export interface Photo { id:string; title:string; image:string }
+export const photos:Photo[]=[{id:'1',title:'Wild meadow',image:'https://example.org/field.jpg'}]`,
+      'src/App.vue': `<script setup lang="ts">
+import {photos} from './photos'
+</script><template><Page><StackLayout><StackLayout v-for="p in photos" :key="p.id">
+<Image :src="p.image" height="80"/>
+<Image :src="p.image" height="80" accessibilityLabel="Flowers"/>
+</StackLayout></StackLayout></Page></template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, 'src/App.vue', target)
+      expect(result.diagnostics).toEqual([])
+      const view = file(result, target === 'swiftui' ? 'App.swift' : 'App.kt')
+      expect(view).toContain('p.title')
+      expect(view).toContain('"Flowers"')
+    }
   })
 
   it('packages the distinct local images of a catalog field accessed through a lookup', () => {
@@ -753,7 +842,7 @@ ${body}
       ])
       expect(
         page(
-          '<Label><FormattedString><Span text="Hi" fontWeight="bold" /></FormattedString></Label>',
+          '<Label><FormattedString><Span text="Hi" letterSpacing="2" /></FormattedString></Label>',
         ),
       ).toEqual(['A Span takes its text, for now: give the Label the style of its text'])
     },

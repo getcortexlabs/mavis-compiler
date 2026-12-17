@@ -45,3 +45,10 @@ struct MvMaxWidth: ViewModifier {
 
     func body(content: Content) -> some View { Cap(fraction: fraction) { content }.clipped() }
 }
+
+struct MvNavigationFocus: ViewModifier {
+    @AccessibilityFocusState private var focused: Bool
+    func body(content: Content) -> some View {
+        content.accessibilityFocused($focused).onAppear { focused = true }
+    }
+}

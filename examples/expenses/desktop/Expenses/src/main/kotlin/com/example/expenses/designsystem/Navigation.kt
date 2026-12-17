@@ -18,6 +18,7 @@ internal fun <ID : Any> MvNavigation(
     path: List<ID>,
     onChange: (List<ID>) -> Unit,
     modifier: Modifier,
+    shared: ((ID) -> Boolean)? = null,
     root: @Composable () -> Unit,
     destination: @Composable (ID, () -> Unit) -> Unit,
 ) {
@@ -28,8 +29,10 @@ internal fun <ID : Any> MvNavigation(
     // The screens drawn: the path, and while it slides out, the screen that was left.
     var shown by remember { mutableStateOf(path) }
     val slide = remember { Animatable(0f) }
+    var zoom by remember { mutableStateOf(false) }
     LaunchedEffect(path) {
         val before = shown
+        zoom = (if (path.size > before.size) path else before).lastOrNull()?.let { shared?.invoke(it) } == true
         if (path.size < before.size && before.take(path.size) == path) {
             slide.animateTo(1f, tween(300))
             shown = path
@@ -64,11 +67,17 @@ internal fun <ID : Any> MvNavigation(
         // The screen on top comes in from the trailing edge and pushes the one under it out.
         val progress = slide.value
         val visible = entries.last().measure(constraints)
-        val under = if (progress > 0f && entries.size > 1) entries[entries.size - 2].measure(constraints) else null
+        val under = if ((progress > 0f || (zoom && shown.size > path.size)) && entries.size > 1) entries[entries.size - 2].measure(constraints) else null
         layout(visible.width, visible.height) {
             val offset = (progress * visible.width).toInt()
-            under?.placeRelative(offset - visible.width, 0)
-            visible.placeRelative(offset, 0)
+            if (zoom && under != null) {
+                // Keep both coordinate systems fixed while the shared image flies in the overlay.
+                under.placeRelative(0, 0)
+                visible.placeRelativeWithLayer(0, 0) { alpha = 1f - progress }
+            } else {
+                under?.placeRelative(offset - visible.width, 0)
+                visible.placeRelative(offset, 0)
+            }
         }
     }
 }

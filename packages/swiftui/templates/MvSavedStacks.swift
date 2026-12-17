@@ -38,6 +38,22 @@ final class MvSavedStacks {
     }
     private var pages: [String: [String: Draft]] = [:]
 
+    // Intercept only the removal of a live entry. A sheet above it keeps its owner.
+    typealias Leave = (@escaping () -> Void) -> Bool
+    private var guards: [String: Leave] = [:]
+    func guardLeave(_ entry: String, check: Leave?) { guards[entry] = check }
+
+    func blocked(_ frame: String, _ old: [String], _ next: [String], resume: @escaping () -> Void) -> Bool {
+        for index in old.indices.reversed() where !next.indices.contains(index) || next[index] != old[index] {
+            let entry = Self.key(frame, index, old[index])
+            if let check = guards[entry], check({ [weak self] in
+                self?.guards[entry] = nil
+                resume()
+            }) { return true }
+        }
+        return false
+    }
+
     static func key(_ frame: String, _ index: Int, _ path: String) -> String {
         "\(frame.utf8.count):\(frame):\(index):\(path)"
     }

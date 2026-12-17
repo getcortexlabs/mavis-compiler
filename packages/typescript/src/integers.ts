@@ -55,6 +55,16 @@ function narrowParts({ models, components }: ir.Parts): ir.Parts {
       },
       expression(n) {
         if (n.kind === 'fetch' || n.kind === 'jsonEntries') external(n.type)
+        if (
+          n.kind === 'member' &&
+          n.optional &&
+          n.of.type.kind === 'optional' &&
+          n.of.type.of.kind === 'object'
+        ) {
+          const model = n.of.type.of.name
+          const scope = component.models.some((m) => m.name === model) ? component.name : MODULE
+          integers.delete(within(scope, fieldOf(model, n.name)))
+        }
       },
       view(node) {
         if (node.kind !== 'screen') return
@@ -560,17 +570,23 @@ class Narrowing {
     if (!('style' in viewed)) return viewed
     const { access } = viewed
     const when = viewed.style.when?.map((c) => ({ ...c, condition: this.retype(c.condition) }))
-    if (!when && !access) return viewed
+    const measured =
+      viewed.style.measured &&
+      Object.fromEntries(Object.entries(viewed.style.measured).map(([k, v]) => [k, this.widen(v)]))
+    if (!when && !access && !measured) return viewed
     const retyped = (value: ir.Expression | undefined) => value && this.retype(value)
     return {
       ...viewed,
-      ...(when && { style: { ...viewed.style, when } }),
+      ...((when || measured) && {
+        style: { ...viewed.style, ...(when && { when }), ...(measured && { measured }) },
+      }),
       ...(access && {
         access: {
           ...access,
           ...(access.label && { label: retyped(access.label) }),
           ...(access.hint && { hint: retyped(access.hint) }),
           ...(access.hidden && { hidden: retyped(access.hidden) }),
+          ...(access.selected && { selected: retyped(access.selected) }),
         },
       }),
     } as ir.View
@@ -587,7 +603,11 @@ class Narrowing {
       case 'layers':
         return { ...node, children: this.views(node.children) }
       case 'scroll':
-        return { ...node, content: this.view(node.content) }
+        return {
+          ...node,
+          content: this.view(node.content),
+          ...(node.statusBoundary && { statusBoundary: this.widen(node.statusBoundary) }),
+        }
       case 'tabs':
         return {
           ...node,
@@ -638,6 +658,8 @@ class Narrowing {
         return {
           ...node,
           alt: this.retype(node.alt),
+          ...(node.transitionTag && { transitionTag: this.retype(node.transitionTag) }),
+          ...(node.zoomRoute && { zoomRoute: this.retype(node.zoomRoute) }),
           source:
             node.source.kind !== 'asset'
               ? { ...node.source, value: this.retype(node.source.value) }
@@ -652,6 +674,21 @@ class Narrowing {
       case 'pressable':
         return {
           ...node,
+          ...(node.menu && {
+            menu: {
+              ...node.menu,
+              preview: this.instance(node.menu.preview),
+              title: this.retype(node.menu.title),
+              action: this.statements(node.menu.action),
+            },
+          }),
+          ...(node.preparation && {
+            preparation: {
+              ...node.preparation,
+              route: this.retype(node.preparation.route),
+              start: this.statements(node.preparation.start),
+            },
+          }),
           children: this.views(node.children),
           ...(node.disabled && { disabled: this.retype(node.disabled) }),
           action: this.statements(node.action),

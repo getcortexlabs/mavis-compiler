@@ -10,6 +10,9 @@ import type { Expression } from './expression.js'
 export interface Style {
   /** A fraction of the available width. */
   maxWidth?: number
+  /** Explicit sizes and vertical insets calculated at render time, in points. */
+  measured?: Partial<Record<'width' | 'height' | 'marginTop' | 'paddingBottom', Expression>>
+  corners?: [number, number, number, number]
   width?: Extent
   height?: Extent
   /** Where it stands along an axis that it does not fill. Absent where the room is its own size. */
@@ -65,6 +68,8 @@ export type Changing = Pick<Style, StyleField>
 export type StyleField = (typeof CHANGING)[number]
 
 export const CHANGING = [
+  'width',
+  'height',
   'background',
   'color',
   'opacity',

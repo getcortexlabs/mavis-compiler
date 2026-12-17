@@ -567,8 +567,9 @@ describe('vue-router-ns', () => {
       ...sources,
       'node_modules/nativescript-vue/index.d.ts': "export * from 'vue'\n",
       'node_modules/@nativescript/core/index.d.ts':
-        'export const Dialogs:{alert(options:unknown):Promise<void>}; export interface View {}; export interface ScrollView {scrollableHeight:number;verticalOffset:number;scrollToVerticalOffset(y:number,animated:boolean):void};export interface EventData {object:unknown;eventName:string};export const ApplicationSettings: {getString(key:string,fallback:string):string;setString(key:string,value:string):void;remove(key:string):void}',
-      'node_modules/vue-router-ns/index.d.ts': `export type SavedStacks = {version:2, savedAt:number, stacks:Record<string,string[]>}
+        'export const Screen:{mainScreen:{widthDIPs:number}}; export const Dialogs:{alert(options:unknown):Promise<void>}; export interface View {}; export interface ScrollView {scrollableHeight:number;verticalOffset:number;scrollToVerticalOffset(y:number,animated:boolean):void};export interface EventData {object:unknown;eventName:string};export const ApplicationSettings: {getString(key:string,fallback:string):string;setString(key:string,value:string):void;remove(key:string):void}',
+      'node_modules/vue-router-ns/index.d.ts': `export const RouterLink: unknown
+export type SavedStacks = {version:2, savedAt:number, stacks:Record<string,string[]>}
 type Entry={to:{path:string;params:Record<string,string>}}
 type Loader<T>={load:(context:Entry)=>Promise<T>}
 export function defineRouteLoader<T>(lookup:(context:Entry)=>Promise<T>, options?:{preload:{scope:()=>object, authorize:(context:Entry)=>boolean}}): Loader<T>
@@ -601,6 +602,151 @@ interface Router {
     expect(source).toContain(before)
     return { [file]: source.replace(before, after) }
   }
+
+  it('carries the page scroll threshold through integer narrowing and into both native hosts', () => {
+    const dir = directory({
+      'src/Place.vue': sample('src/Place.vue')
+        .replace(
+          '</script>',
+          `import {Screen} from '@nativescript/core'
+const upper=ref(0)
+const lower=ref(0)
+const photo=ref(Math.round(Screen.mainScreen.widthDIPs*0.8))
+const style=ref('light')
+function measure({object}: EventData){
+  const page=object as Page
+  const insets=page.ios?.view.safeAreaInsets
+  upper.value=insets?.top??0
+  lower.value=insets?.bottom??0
+  const width=page.getActualSize().width
+  if(width>0) photo.value=Math.round(width*0.8)
+}
+function track({object}:EventData){
+  position.moved({object,eventName:'scroll'})
+  style.value=(object as ScrollView).verticalOffset<photo.value-18-upper.value?'light':'dark'
+}
+</script>`,
+        )
+        .replace(
+          '<Page class=',
+          '<Page :statusBarStyle="style" @loaded="measure" @layoutChanged="measure" class=',
+        )
+        .replace('@scroll="position.moved"', '@scroll="track"'),
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const swift = target === 'swiftui'
+      const place = file(result, swift ? 'Place.swift' : 'Place.kt')
+      expect(place).toContain(swift ? 'statusBoundary: Double(' : 'statusBoundary = ')
+      expect(place).toContain(swift ? 'Double(upper)' : '18.0')
+      expect(file(result, swift ? 'MvPageScroll.swift' : 'StatusBar.kt')).toContain(
+        swift ? 'MvScrollStatus' : 'isAppearanceLightStatusBars',
+      )
+    }
+  })
+
+  it('pairs a zoom image with its destination without requiring a menu or preload', () => {
+    const dir = directory({
+      'src/Explore.vue': `<script setup lang="ts">
+import { RouterLink } from 'vue-router-ns'
+</script><template><Page><StackLayout>
+<RouterLink to="/saved/Kyoto" zoom><GridLayout height="130">
+<Image src="https://example.org/photo.jpg" alt="Temple" sharedTransitionTag="temple"/>
+</GridLayout></RouterLink>
+</StackLayout></Page></template>`,
+      ...changed(
+        'src/Place.vue',
+        '<Label :text="route.path" />',
+        '<Image src="https://example.org/photo.jpg" alt="Temple" sharedTransitionTag="temple" />',
+      ),
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const swift = target === 'swiftui'
+      const origin = file(result, swift ? 'Explore.swift' : 'Explore.kt')
+      expect(origin).toContain(
+        swift
+          ? 'MvZoomSource(route: "/saved/Kyoto", tag: "temple")'
+          : 'mvSharedImage("temple", "/saved/Kyoto")',
+      )
+      expect(file(result, swift ? 'MvZoom.swift' : 'Zoom.kt')).toContain(
+        swift ? 'navigationTransition(.zoom(' : 'sharedElementWithCallerManagedVisibility(',
+      )
+      if (!swift) expect(file(result, 'Place.kt')).toContain('mvSharedImage("temple", null)')
+    }
+  })
+
+  it('resets omitted modal props and handles typed replies with different local names', () => {
+    const dir = directory({
+      'src/Explore.vue': `<script setup lang="ts">
+import {ref} from 'nativescript-vue'
+import {useRouter} from 'vue-router-ns'
+const router=useRouter()
+const label=ref('pick')
+async function choose(){
+  const answer=await router.pushForResult<string>('/notes',{props:{name:label.value}})
+  if(typeof answer==='string')label.value=answer
+}
+</script><template><Page><Button :text="label" @tap="choose" /></Page></template>`,
+      'src/Notes.vue': `<script setup lang="ts">
+import {ref} from 'nativescript-vue'
+import {useRouter} from 'vue-router-ns'
+const props=withDefaults(defineProps<{name?:string;active?:boolean}>(),{name:'',active:false})
+const localName=ref(props.name)
+const enabled=ref(props.active)
+const router=useRouter()
+</script><template><Page><Button :isEnabled="enabled" :text="localName" @tap="router.back({result:localName})" /></Page></template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const caller = file(result, target === 'swiftui' ? 'Explore.swift' : 'Explore.kt')
+      expect(caller).toContain('mvNotesIn_active = false')
+      expect(caller).toContain('routeWaitString(')
+    }
+  })
+
+  it('keeps modal inputs out of URLs, including props shadowed by local refs', () => {
+    const dir = directory({
+      'src/Explore.vue': `<script setup lang="ts">
+import { ref } from 'nativescript-vue'
+import { useRouter } from 'vue-router-ns'
+const router=useRouter()
+const seats=ref(1)
+async function choose(){
+  const answer=await router.pushForResult<number>('/notes',{
+    props:{count:seats.value,maximum:6},
+    modal:{ios:{detents:['medium','large'],grabber:true},android:{sheet:{state:'expanded',skipCollapsed:true}}}
+  })
+  if(typeof answer==='number') seats.value=answer
+}
+</script>
+<template><Page><Button :text="String(seats)" @tap="choose" /></Page></template>`,
+      'src/Notes.vue': `<script setup lang="ts">
+import { computed, ref } from 'nativescript-vue'
+import { useRouter } from 'vue-router-ns'
+const props=withDefaults(defineProps<{count?:number;maximum?:number}>(),{count:1,maximum:4})
+const maximum=computed(()=>Math.max(1,props.maximum))
+const count=ref(Math.min(maximum.value,props.count))
+const router=useRouter()
+</script>
+<template><Page><Button :text="String(count)" @tap="router.back({result:count})" /></Page></template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const swift = target === 'swiftui'
+      const ext = swift ? '.swift' : '.kt'
+      const caller = file(result, 'Explore' + ext)
+      expect(caller).toContain('mvNotesIn_count =')
+      expect(caller).toContain('routeWaitDouble(')
+      expect(caller).not.toContain('/notes?')
+      expect(file(result, 'Notes' + ext)).toContain('mvNotesIn_maximum')
+      expect(file(result, 'App' + ext)).toContain(swift ? 'medium: true' : '"/notes" to "sheet"')
+    }
+  })
 
   it('avoids a name collision between a route component and a shared model', () => {
     const dir = directory({

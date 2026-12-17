@@ -20,9 +20,16 @@ internal fun MvRouteHost(stack: List<String>, update: (List<String>) -> Unit, mo
     val active = MvActive.current
     CompositionLocalProvider(MvActive provides (active && boundary == stack.size)) {
         val steps = visible.drop(1).mapIndexed { index, route -> (offset + index + 1) to route }
-        MvNavigation(steps, { next -> update(visible.take(1) + next.map { it.second }) }, modifier, root = {
-            key(visible.first()) { page(visible.first(), null, offset) }
-        }) { step, back -> page(step.second, back, step.first) }
+        MvZoomHost(enabled = /* zoom */ false) { links ->
+            MvNavigation(steps, { next -> update(visible.take(1) + next.map { it.second }) }, modifier,
+                shared = links?.let { it::matches }, root = {
+                    key(visible.first()) {
+                        MvZoomPage(offset, visible.first()) { page(visible.first(), null, offset) }
+                    }
+                }) { step, back ->
+                MvZoomPage(step.first, step.second) { page(step.second, back, step.first) }
+            }
+        }
     }
     if (active && boundary < stack.size) {
         val modal = stack.drop(boundary)

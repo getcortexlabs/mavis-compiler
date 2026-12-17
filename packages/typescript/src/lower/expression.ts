@@ -126,6 +126,23 @@ export function lowerExpression(
 }
 
 function lowerUnnarrowed(node: ts.Expression, context: Context, expected?: ir.Type): ir.Expression {
+  if (
+    context.stores?.nativeScript &&
+    ts.isPropertyAccessExpression(node) &&
+    node.name.text === 'widthDIPs' &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === 'mainScreen' &&
+    context.stores.imported(node.expression.expression, '@nativescript/core') === 'Screen'
+  ) {
+    context.natives!.ensure(ir.WINDOW_WIDTH, context.span(node))
+    return {
+      kind: 'invoke',
+      native: true,
+      function: ir.WINDOW_WIDTH,
+      arguments: [],
+      type: { kind: 'double' },
+    }
+  }
   if (isNothing(node)) return lowerNothing(node, context, expected)
   const read =
     routeMetric(node, context) ??

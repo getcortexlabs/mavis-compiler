@@ -18,7 +18,7 @@ export interface Declared extends ir.TabBar {
   paddingLeft?: number
   backgroundColor?: ir.Background
   fontFamily?: ir.FontFamily
-  borderRadius?: number
+  borderRadius?: number | [number, number, number, number]
   opacity?: number
   scaleX?: number
   scaleY?: number
@@ -110,6 +110,12 @@ type Side = 'Top' | 'Right' | 'Bottom' | 'Left'
 
 const SIDES: Side[] = ['Top', 'Right', 'Bottom', 'Left']
 
+function topMargin(value: string) {
+  if (!value.startsWith('-')) return length(value)
+  const points = length(value.slice(1))
+  return points === undefined ? undefined : -points
+}
+
 /** A side and the three others, as CSS fills in the ones that are left out. */
 function sides(of: 'margin' | 'padding'): Property[] {
   const all: Property = {
@@ -127,7 +133,14 @@ function sides(of: 'margin' | 'padding'): Property[] {
   }
   return [
     all,
-    ...SIDES.map((side) => property(`${of}-${side.toLowerCase()}`, `${of}${side}`, LENGTH, length)),
+    ...SIDES.map((side) =>
+      property(
+        `${of}-${side.toLowerCase()}`,
+        `${of}${side}`,
+        LENGTH,
+        of === 'margin' && side === 'Top' ? topMargin : length,
+      ),
+    ),
   ]
 }
 
@@ -321,7 +334,19 @@ export const PROPERTIES: Property[] = [
       '0, for now: Mavis Compiler draws no elevation under a view, and box-shadow casts a shadow',
     read: (value) => (value === '0' ? {} : undefined),
   },
-  property('border-radius', 'borderRadius', LENGTH, length),
+  property('border-radius', 'borderRadius', LENGTH, (value) => {
+    const parts = value.split(/\s+/).map(length)
+    const [a, b = a, c = a, d = b] = parts
+    if (
+      parts.length > 4 ||
+      a === undefined ||
+      b === undefined ||
+      c === undefined ||
+      d === undefined
+    )
+      return
+    return parts.length === 1 ? a : [a, b, c, d]
+  }),
   ...(['X', 'Y'] as const).map((axis) =>
     property(
       `scale-${axis.toLowerCase()}`,

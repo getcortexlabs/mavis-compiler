@@ -1,5 +1,24 @@
 import SwiftUI
 
+/// An explicit Done action ends editing. Keep pasted multiline text intact.
+struct MvDoneEditor: View {
+    @Binding var text: String
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        TextEditor(text: Binding(get: { text }, set: { next in
+            let prefix = next.commonPrefix(with: text)
+            if next.dropFirst(prefix.count) == "\n" + text.dropFirst(prefix.count) {
+                editing = false
+            } else {
+                text = next
+            }
+        }))
+        .focused($editing)
+        .submitLabel(.done)
+    }
+}
+
 struct MvTextArea<Field: View>: View {
     let value: String
     let hint: String

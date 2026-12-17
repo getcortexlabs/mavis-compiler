@@ -139,6 +139,18 @@ final class MvRouteIndices: @unchecked Sendable {
         entries.append(Entry(key: key, index: index, expires: now + Double(ttl) / 1000))
     }
 
+    func remove(_ matches: ([String]) -> Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll { matches($0.key) }
+    }
+
+    func clear() {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll()
+    }
+
     func get(_ key: [String], now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Int? {
         lock.lock()
         defer { lock.unlock() }
@@ -170,4 +182,17 @@ func routeFind<Row>(rows: [Row], pattern: String, id: String, matches: (Row) -> 
         return rows[index]
     }
     return rows.first(where: matches)
+}
+
+func routeClearPreloads() {
+    preparedRoutes.clear()
+    preparedCatalogs.clear()
+}
+
+func routeRelease(route: String) {
+    preparedRoutes.remove { $0.first == routePath(route: route) }
+    preparedCatalogs.remove { key in
+        key.count == 2 && routeMatches(route: route, pattern: key[0]) &&
+            routeParts(route).contains(Substring(key[1]))
+    }
 }
