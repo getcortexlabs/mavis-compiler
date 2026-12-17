@@ -5,14 +5,23 @@ import { useMotion } from '../motion'
 
 const props = defineProps<{ value: string }>()
 
-/** What it shows when it is mounted. From then on the digits are Jolt's to roll, and not Vue's. */
+/** Vue renders the initial value. Subsequent updates share the same text surface. */
 const first = props.value
 const figure = ref<HTMLElement>()
 const motion = useMotion()
 
 watch(
   () => props.value,
-  (value) => rollTo(motion(), figure.value!, value),
+  (value) => {
+    const target = figure.value!
+    // The detail page hides the totals while a payment can still change them.
+    if (!target.getClientRects().length) {
+      motion().release(target)
+      target.textContent = value
+      return
+    }
+    rollTo(motion(), target, value)
+  },
 )
 </script>
 
