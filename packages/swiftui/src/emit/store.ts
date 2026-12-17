@@ -1,5 +1,5 @@
 import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import { Writer } from '@rafaelaugusto/mavis-compiler-ir'
+import { holdsObjects, Writer } from '@rafaelaugusto/mavis-compiler-ir'
 import { at, start, type Whole } from '../site.js'
 import { escaped, identifier, typeName } from '../swift.js'
 import { declared } from './component.js'
@@ -90,7 +90,13 @@ export function store(node: ir.Store, whole: Whole): string {
             out.line('capture("navigation")')
           }),
         )
-      else if (!state.setting) out.line(property)
+      // Enqueue scalar settings before returning from the setter. Observation
+      // callbacks run on the next main loop, possibly after termination flushes.
+      else if (state.storageKey && !holdsObjects(state.type) && !state.setting) {
+        out.block(property + ' {', () =>
+          out.line(`didSet { MavisStorage.save(${field}, key: ${quote(state.storageKey!)}) }`),
+        )
+      } else if (!state.setting) out.line(property)
       else {
         const target = expression(state.setting.target, site)
         out.block(property + ' {', () =>
@@ -110,7 +116,7 @@ export function store(node: ir.Store, whole: Whole): string {
     if (stored.length) {
       out.line()
       out.block('private init() {', () => {
-        for (const state of stored)
+        for (const state of stored.filter((s) => holdsObjects(s.type) || s.setting))
           out.line(
             `MavisStorage.track("${escaped(state.storageKey!)}") { [unowned self] in self.${identifier(state.name)} }`,
           )

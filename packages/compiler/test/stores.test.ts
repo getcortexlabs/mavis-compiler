@@ -617,3 +617,106 @@ function empty() {
     expect(typecheck(paths).stderr).toBe('')
   })
 })
+
+describe('bounded conversations in a shared store', () => {
+  const source = `import { ref } from 'vue'
+export interface Plan { label: string }
+export const dates = [{ label: 'Friday' }, { label: 'Sunday' }] as const
+export const plans = ref<Record<string, Plan>>({})
+export const chats = ref<Record<string, string[]>>({})
+export function reserve(id:string, proposed: Plan) {
+  if(!dates.some((choice)=> choice.label === proposed.label)) throw new Error('Invalid date')
+  plans.value = {...plans.value, [id]: proposed}
+}
+export function plan(id: string): Plan {
+  return plans.value[id] ?? { label: dates[0].label }
+}
+export function send(id: string, message: string) {
+  const text = message.trim()
+  if (!text) return
+  chats.value = Object.fromEntries([
+    ...Object.entries(chats.value).filter(([key]) => key !== id),
+    [id, [...(chats.value[id] ?? []), text].slice(-30)],
+  ].slice(-12))
+}`
+  const view = `<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { plan, reserve, send, chats } from './chat'
+const name = ref<string | null>(null)
+const title = computed(() => plan('first').label)
+const size = computed(() => Object.keys(chats.value).length)
+function add() {
+  try {
+    reserve('first',plan('first'))
+    send('first', name.value || 'Guest')
+  } catch (e) {
+    name.value = (e as Error).message
+  }
+}
+</script>
+<template><Column>
+  <Text :text="title" />
+  <Text v-if="size" :text="size" />
+  <Button @click="add">Add</Button>
+</Column></template>`
+  const example = (code = source) => project({ 'chat.ts': code, 'Room.vue': view })
+  it('retains the latest pairs, accepts a known index and keys the computed by record revision', () => {
+    const dir = example()
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, 'Room.vue', target)
+      expect(result.diagnostics).toEqual([])
+      const output = result.files.map((f) => f.contents).join('\n')
+      expect(output).toContain(
+        target === 'swiftui' ? '.plans.revision' : '.takeIf { it.isNotEmpty() }',
+      )
+      expect(output).toContain(target === 'swiftui' ? 'try reserve("first",' : 'reserve("first",')
+      expect(output).toContain(
+        target === 'swiftui' ? '_ proposed: Plan) throws' : 'throw Exception("Invalid date")',
+      )
+      expect(output).toContain(target === 'swiftui' ? '.refreshing(id,' : '.mvRefresh(id,')
+      expect(output).toContain(target === 'swiftui' ? 'keeping: 12)' : ', 12)')
+      if (target === 'swiftui' && hasSwift) {
+        const paths = result.files
+          .filter((f) => f.path.endsWith('.swift') && f.path.includes('/Sources/'))
+          .map((f) => {
+            const path = join(dir, f.path)
+            mkdirSync(dirname(path), { recursive: true })
+            writeFileSync(path, f.contents)
+            return path
+          })
+        const checked = typecheck(paths)
+        expect(checked.status, checked.stderr).toBe(0)
+      }
+    }
+  }, 60000)
+  it.each(["reserve('first', plan('first'))", 'reserve'])(
+    'requires a catch when an event calls %s directly',
+    (action) => {
+      const dir = project({
+        'chat.ts': source,
+        'Room.vue': view.replace('@click="add"', `@click="${action}"`),
+      })
+      const result = build(dir, 'Room.vue', 'swiftui')
+      expect(result.files).toEqual([])
+      expect(result.diagnostics.map((d) => d.message)).toContain(
+        'Call this throwing action inside a try with a catch',
+      )
+    },
+  )
+  it.each([
+    ['key !== id', "key !== 'other'"],
+    ['key !== id', 'key === id'],
+    ['([key]) => key !== id', '([key]) => { console.log(key); return key !== id }'],
+    ['.slice(-12)', '.slice(12)'],
+    ['dates[0]', 'dates[2]'],
+  ])('refuses an unchecked record or position when %s becomes %s', (before, after) => {
+    const result = build(example(source.replace(before, after)), 'Room.vue', 'swiftui')
+    expect(result.files).toEqual([])
+    expect(
+      result.diagnostics.some(
+        (d) =>
+          d.code === (before === 'dates[0]' ? 'unsupported-position' : 'unsupported-expression'),
+      ),
+    ).toBe(true)
+  })
+})

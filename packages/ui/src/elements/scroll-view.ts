@@ -10,6 +10,11 @@ const ROOMS: Record<ir.Axis, Room> = {
 /** A scroll viewport needs a bounded extent along its scroll axis. */
 export function scrollView(element: ElementReader): ir.Scroll | undefined {
   const axis = element.constant('axis', ['vertical', 'horizontal']) ?? 'vertical'
+  const indicators =
+    element.writtenTag === 'ScrollView' ? element.boolean('scrollBarIndicatorVisible') : undefined
+  const pageScroll = element.pageScroll
+  if (pageScroll && axis !== 'vertical')
+    element.refuse('unsupported-layout', 'Page scroll restoration needs a vertical ScrollView')
   const style = element.box()
   const extent = axis === 'vertical' ? 'height' : 'width'
   const [content, ...others] = element.nodes()
@@ -27,5 +32,15 @@ export function scrollView(element: ElementReader): ir.Scroll | undefined {
     })
   }
   const held = content && element.place(content, ROOMS[axis])
-  return held && { kind: 'scroll', axis, content: held, style, span: element.span }
+  return (
+    held && {
+      kind: 'scroll',
+      axis,
+      ...(indicators !== undefined && { indicators }),
+      ...(pageScroll && { pageScroll }),
+      content: held,
+      style,
+      span: element.span,
+    }
+  )
 }

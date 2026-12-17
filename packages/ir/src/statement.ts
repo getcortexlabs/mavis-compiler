@@ -235,6 +235,8 @@ export interface Call {
    * function, which may fail.
    */
   awaited?: true
+  /** A synchronous action whose caller must handle an error. */
+  throws?: true
   arguments: Expression[]
   span: Span
 }

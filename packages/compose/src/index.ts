@@ -633,6 +633,7 @@ export const compose: ir.Backend = {
     let hasDestinations = false
     let presentations = false
     let routedModals = false
+    let trackedScroll = false
     const media = new Set<'web' | 'video' | 'map'>()
     for (const c of module.components)
       ir.visitViews([c.view], {
@@ -653,6 +654,7 @@ export const compose: ir.Backend = {
           if (n.kind === 'list' && (n.initialAnchor || n.followEnd || n.scrollTo))
             anchoredLists = true
           if (n.kind === 'tabs') tabs = true
+          if (n.kind === 'scroll' && (n.pageScroll || n.indicators)) trackedScroll = true
           if (
             n.kind === 'datePicker' ||
             n.kind === 'slider' ||
@@ -902,6 +904,7 @@ export const compose: ir.Backend = {
     )
     if (module.components.some((each) => each.links))
       own('designsystem', 'Links.kt', template('MavisLinks.kt'))
+    if (trackedScroll) own('designsystem', 'Scroll.kt', template('MavisScroll.kt'))
     if (module.stores?.some((s) => s.routeResults))
       own('model', 'RouteResults.kt', template('MavisRouteResults.kt'))
     if (module.stores?.some((s) => s.routeRestore))
@@ -1040,6 +1043,9 @@ export const compose: ir.Backend = {
           .replace('/* json */', data ? DATE_CODEC : '') +
           template(platform === 'mobile' ? 'MavisDatesAndroid.kt' : 'MavisDatesDesktop.kt'),
       )
+    if (helpers.delete('limitedText'))
+      own('util', 'LimitedText.kt', template('MavisLimitedText.kt'))
+    if (helpers.delete('refresh')) own('util', 'Refresh.kt', template('MavisRefresh.kt'))
     if (helpers.delete('collections'))
       own('util', 'Collections.kt', template('MavisCollections.kt'))
     if (helpers.delete('lists')) own('util', 'Lists.kt', template('MavisLists.kt'))

@@ -151,6 +151,8 @@ export const swiftui: Backend = {
           if (node.kind === 'stack' && node.weights) native.add('MvWeightedStack')
           if ('style' in node && node.style.fontFamily) native.add('MvBundledFont')
           if (node.kind === 'picture') native.add('MvPicture')
+          if (node.kind === 'scroll' && node.pageScroll) native.add('MvPageScroll')
+          if (node.kind === 'input' && node.maxLength) native.add('MvLimitedText')
           if (node.kind === 'datePicker' && !node.time) native.add('MvCivilDatePicker')
           if (node.kind === 'input' && node.multiline && !node.minLines && !node.maxLines)
             native.add('MvTextArea')

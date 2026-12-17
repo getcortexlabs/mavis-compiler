@@ -1,7 +1,3 @@
-9:7 unsupported-condition: A condition has to be a boolean for now, and this is a number
 11:25 unsupported-operator: The operator == is not supported: use ===
-19:17 unsupported-condition: A condition has to be a boolean for now, and this is a number
 20:22 unsupported-operands: The operator < is not supported between a string and a string
 22:21 unsupported-operands: Both results of ?: need the same type, and these are a string and a number
-23:21 unsupported-operands: The operator || is not supported between a string and a string
-24:21 unsupported-operands: The operator ! is not supported on a string

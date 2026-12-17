@@ -6,7 +6,10 @@ import type { Stores } from '../stores.js'
 import type { Natives } from '../native.js'
 import type { Models } from './models.js'
 
-export type Signature = Pick<ir.FunctionDeclaration, 'name' | 'parameters' | 'result' | 'async'>
+export type Signature = Pick<
+  ir.FunctionDeclaration,
+  'name' | 'parameters' | 'result' | 'async' | 'throws'
+>
 
 export type Held = ir.StateReference | ir.ComputedReference | ir.PropReference
 
@@ -60,6 +63,8 @@ export interface Context {
   async?: boolean | undefined
   /** Whether what is lowered is in the body of a `try` with a `catch`, which takes what fails. */
   catching?: boolean | undefined
+  /** The enclosing shared action propagates synchronous errors. */
+  throws?: boolean | undefined
   span(node: ts.Node): ir.Span
 }
 

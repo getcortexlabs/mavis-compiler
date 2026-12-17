@@ -32,11 +32,14 @@ function unwraps(views: ir.View[]): boolean {
   })
   return found
 }
-function control(value: ir.ControlValue, ctx: Context): string {
-  if (value.kind !== 'binding') return `${expr(value, ctx)}, { ${assigned(value, 'it', ctx)} }`
+function control(value: ir.ControlValue, ctx: Context, limit?: number): string {
+  if (limit) ctx.helpers.add('limitedText')
+  const edit = (action: string) => (limit ? `mvLimitedText(${limit}, ${action})` : action)
+  if (value.kind !== 'binding')
+    return `${expr(value, ctx)}, ${edit(`{ ${assigned(value, 'it', ctx)} }`)}`
   const body = new ir.Writer()
   body.indent(() => statements(value.body, body, ctx, 'mvEdit'))
-  return `${expr(value.value, ctx)}, mvEdit@{ ${name(value.parameter)} ->\n${body.toString()}}`
+  return `${expr(value.value, ctx)}, ${edit(`mvEdit@{ ${name(value.parameter)} ->\n${body.toString()}}`)}`
 }
 const horizontal = { start: 'Start', center: 'CenterHorizontally', end: 'End' }
 const vertical = { start: 'Top', center: 'CenterVertically', end: 'Bottom' }
@@ -806,6 +809,16 @@ export function view(
     case 'scroll': {
       const body = () => {
         if (node.kind === 'scroll') {
+          if (node.pageScroll || node.indicators) {
+            const restore = node.pageScroll
+              ? `, entry = mvRouteEntry, read = { RouterStore.history.readOffset(mvRouteEntry, ${quote(node.pageScroll)}) }, write = { RouterStore.history.writeOffset(mvRouteEntry, ${quote(node.pageScroll)}, it) }, persist = { RouterStore.persist() }`
+              : ''
+            out.block(
+              `MvScroll(${m}, vertical = ${node.axis === 'vertical'}, indicators = ${!!node.indicators}${restore}) {`,
+              () => view(node.content, out, ctx, 'box'),
+            )
+            return
+          }
           const scroll = node.axis === 'vertical' ? 'verticalScroll' : 'horizontalScroll'
           out.block(`Box(${m}.${scroll}(rememberScrollState())) {`, () =>
             view(node.content, out, ctx, 'box'),
@@ -887,7 +900,7 @@ export function view(
         const ime = node.submitLabel ?? 'done'
         const submit = node.submit ? 'mvSubmit@{' : 'null)'
         out.line(
-          `MvFormInput(${control(node.text, ctx)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}, ${!!node.secure}, androidx.compose.ui.text.input.KeyboardType.${node.secure && keyboard === 'Text' ? 'Password' : node.secure && keyboard === 'Number' ? 'NumberPassword' : keyboard}, androidx.compose.ui.text.input.ImeAction.${ime[0]!.toUpperCase() + ime.slice(1)}, ${node.error ? read(node.error) : '""'}, ${node.hintColor ? color(node.hintColor) : 'Color.Unspecified'}, ${submit}`,
+          `MvFormInput(${control(node.text, ctx, node.maxLength)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}, ${!!node.secure}, androidx.compose.ui.text.input.KeyboardType.${node.secure && keyboard === 'Text' ? 'Password' : node.secure && keyboard === 'Number' ? 'NumberPassword' : keyboard}, androidx.compose.ui.text.input.ImeAction.${ime[0]!.toUpperCase() + ime.slice(1)}, ${node.error ? read(node.error) : '""'}, ${node.hintColor ? color(node.hintColor) : 'Color.Unspecified'}, ${submit}`,
         )
         if (node.submit) {
           out.indent(() => statements(node.submit!, out, ctx, 'mvSubmit'))
@@ -896,7 +909,7 @@ export function view(
         break
       }
       out.line(
-        `MvInput(${control(node.text, ctx)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}${node.multiline ? ', multiline = true' : ''}${node.minLines || node.maxLines ? `, minLines = ${node.minLines ?? 1}, maxLines = ${node.maxLines ?? 'Int.MAX_VALUE'}` : ''}${node.hintColor ? `, hintColor = ${color(node.hintColor)}` : ''})`,
+        `MvInput(${control(node.text, ctx, node.maxLength)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}${node.multiline ? ', multiline = true' : ''}${node.minLines || node.maxLines ? `, minLines = ${node.minLines ?? 1}, maxLines = ${node.maxLines ?? 'Int.MAX_VALUE'}` : ''}${node.hintColor ? `, hintColor = ${color(node.hintColor)}` : ''})`,
       )
       break
     }

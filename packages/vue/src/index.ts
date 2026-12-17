@@ -30,6 +30,7 @@ export const vueFrontend = componentFrontend({
         )
       : source.sheet
     return {
+      nativeScript,
       text: source.module.text,
       imports: [
         ...source.outline.components,

@@ -18,7 +18,21 @@ internal class MvSavedStacks(private val patterns: List<String>, private val mod
         return text.takeIf { it.isString }?.content?.take(limit)
     }
 
-    fun write(entry: String, key: String, field: String, value: String) {
+    fun readOffset(entry: String, key: String): Double? {
+        val draft = pages[entry]?.get(key) as? JsonObject ?: return null
+        if (draft["version"] != JsonPrimitive(1)) return null
+        val raw = (draft["value"] as? JsonObject)?.get("offset") as? JsonPrimitive ?: return null
+        return raw.takeUnless { it.isString }?.doubleOrNull?.takeIf { it.isFinite() && it >= 0 }
+    }
+
+    fun writeOffset(entry: String, key: String, offset: Double) {
+        if (offset.isFinite() && offset >= 0) store(entry, key, "offset", JsonPrimitive(offset))
+    }
+
+    fun write(entry: String, key: String, field: String, value: String) =
+        store(entry, key, field, JsonPrimitive(value))
+
+    private fun store(entry: String, key: String, field: String, value: JsonPrimitive) {
         val data = buildJsonObject {
             pages[entry]?.forEach { (name, previous) -> put(name, previous) }
             putJsonObject(key) {

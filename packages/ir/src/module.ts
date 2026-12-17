@@ -5,7 +5,7 @@ import type { Statement } from './statement.js'
 import type { Type } from './type.js'
 import type { Handler, View } from './view.js'
 
-export const IR_VERSION = 27
+export const IR_VERSION = 28
 
 export interface Module {
   version: typeof IR_VERSION
@@ -195,6 +195,8 @@ export interface FunctionDeclaration {
    * goes on at once; awaited, it gives back its result, or fails.
    */
   async?: true
+  /** A synchronous shared action that propagates an error to its caller. */
+  throws?: true
   parameters: Parameter[]
   /** The type of what it gives back, when it gives anything. */
   result: Type | undefined

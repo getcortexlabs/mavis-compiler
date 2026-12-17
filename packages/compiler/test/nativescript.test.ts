@@ -798,6 +798,8 @@ ${body}
 
 enum MavisStorage {
   static func read<T>(_ key:String, default initial:T) -> T { initial }
+  static var writes = [String]()
+  static func save<T>(_ value:T, key:String) { writes.append(key) }
   static func track<T>(_ key:String, _ value:()->T) {}
 }
 
@@ -819,6 +821,10 @@ enum MavisStorage {
     precondition(data.count == nil && settings.saved == "[]" && settings.tab == "away")
     data.threads = MvMap([("z",["one"]),("a",["two"])])
     precondition(settings.threads == #"{"z":["one"],"a":["two"]}"#)
+    precondition(MavisStorage.writes.last == "threads")
+    let updated = data.threads.refreshing("z", ["again"], keeping: 2)
+    precondition(updated.keys == ["a","z"] && updated["z"] == ["again"])
+    precondition(updated.refreshing("b",["new"],keeping:2).keys == ["z","b"])
     let raw = try MvJSON.parse(#"{"z":1,"11":2,"3":3,"a":{"key":true}}"#)
     precondition(raw.keys == ["3","11","z","a"])
     precondition((try? MvJSON.parse("[")) == nil)
@@ -898,6 +904,27 @@ import { saved } from './saved'
     const result = build(dir, 'src/App.vue', 'compose')
     expect(messages(result).join(' ')).toContain(reason)
     expect(result.files).toEqual([])
+  })
+
+  it('uses a bounded prefix for NativeScript text read from settings', () => {
+    const dir = project({
+      ...settings,
+      'src/session.ts':
+        settings['src/session.ts']! +
+        "\nexport const display = ref(ApplicationSettings.getString('username', '').slice(0, 40))\n",
+      'src/App.vue': settings['src/App.vue']!.replace(
+        "getString('user.name', '')",
+        "getString('user.name', '').slice(0, 40)",
+      ),
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, 'src/App.vue', target)
+      expect(messages(result)).toEqual([])
+      expect(file(result, target === 'swiftui' ? 'App.swift' : 'App.kt')).toContain('.mvPrefix(40)')
+      expect(
+        file(result, target === 'swiftui' ? 'SessionStore.swift' : 'SessionStore.kt'),
+      ).toContain('.mvPrefix(40)')
+    }
   })
 
   it('keeps on the device what ApplicationSettings keeps', { timeout: 60_000 }, () => {

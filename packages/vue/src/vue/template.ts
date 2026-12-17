@@ -893,6 +893,36 @@ export function lowerTemplate(
     return shown ? [instance(node, shown)] : []
   }
 
+  const pageScrolls = (context.bindings as ComponentBindings).pageScrolls
+  const scrollBinding = (node: TemplateElement) => {
+    if (!pageScrolls.size || node.tag !== 'ScrollView') return
+    const hooks = node.props.filter(
+      (prop): prop is WrittenProp =>
+        prop.kind === 'event' &&
+        ['loaded', 'layoutChanged', 'scroll'].includes(camelize(prop.name)),
+    )
+    if (hooks.length !== 3 || new Set(hooks.map((p) => camelize(p.name))).size !== 3) return
+    for (const [name, saved] of pageScrolls) {
+      if (saved.bound || repeated.includes(name)) continue
+      const matches = hooks.every((prop) => {
+        const block = scope.handler(embedded(prop.written, prop.span))
+        const statement = block?.statements[0]
+        if (!statement || block!.statements.length !== 1 || !ts.isExpressionStatement(statement))
+          return false
+        const ref = statement.expression
+        return (
+          ts.isPropertyAccessExpression(ref) &&
+          ts.isIdentifier(ref.expression) &&
+          ref.expression.text === name &&
+          ref.name.text === (prop.name === 'scroll' ? saved.scroll : saved.layout)
+        )
+      })
+      if (matches) {
+        saved.bound = true
+        return { key: saved.key, hooks }
+      }
+    }
+  }
   const element = (node: TemplateElement): Element => {
     const attributes: Attribute[] = []
     const events: Event[] = []
@@ -921,8 +951,10 @@ export function lowerTemplate(
         attributes.push({ name: 'text', value: ir.interpolate(parts), span: node.span })
       })
     }
+    const savedScroll = scrollBinding(node)
     let model: Model | undefined
     for (const prop of node.props) {
+      if (prop.kind === 'event' && savedScroll?.hooks.includes(prop)) continue
       const { span } = prop
       const name = camelize(prop.name)
       recover(context.diagnostics, () => {
@@ -981,6 +1013,7 @@ export function lowerTemplate(
     return {
       kind: 'element',
       tag: node.tag,
+      ...(savedScroll && { pageScroll: savedScroll.key }),
       attributes,
       events,
       model,
@@ -1090,7 +1123,16 @@ export function lowerTemplate(
         }) ?? [],
     )
 
-  return nodes([template])[0]
+  const root = nodes([template])[0]
+  for (const saved of pageScrolls.values())
+    if (!saved.bound)
+      context.diagnostics.push({
+        code: 'unsupported-route',
+        message:
+          'Connect loaded, layoutChanged and scroll from one page scroll helper to a vertical ScrollView',
+        span: saved.span,
+      })
+  return root
 }
 
 const INTEGER: ir.Type = { kind: 'integer' }

@@ -65,9 +65,10 @@ O TypeScript estreita um valor depois que o código o checa, por exemplo com `if
 
 Uma prop ou um campo escrito com `?` e omitido guarda `nil` ou `null`. Uma função cujo resultado pode faltar devolve `nil` ou `null` quando chega ao fim.
 
+Para um texto opcional, `name || "Visitante"` cobre tanto um valor ausente quanto um texto vazio. Use `name ?? "Visitante"` para manter o texto vazio. Teste `count != null` quando zero for um valor válido.
+
 ## O que é recusado {#what-is-refused}
 
-- Uma string ou um número que pode faltar não é aceito como condição: o JavaScript também trata `''` e `0` como falso. Compare com `null`.
 - `===` e `!==` são recusados para um valor que pode ser `null` e `undefined`, porque eles distinguem os dois. Use `== null` ou `!= null`, que aceitam os dois.
 - Um valor que pode faltar não é mostrado como texto. Dê a ele um valor padrão com `??`.
 - `?.length`, uma prop de callback com `?` e números que podem faltar como inteiros ainda não têm suporte. Os números que podem faltar continuam `Double`.

@@ -58,7 +58,7 @@ export function mayFail(body: Statement[]): boolean {
       case 'log':
         return reads(node.message)
       case 'call':
-        return Boolean(node.awaited && !node.native) || reads(...node.arguments)
+        return Boolean(node.throws || (node.awaited && !node.native)) || reads(...node.arguments)
       case 'emit':
         return reads(...node.arguments)
       case 'try':

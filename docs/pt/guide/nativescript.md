@@ -75,6 +75,8 @@ O `app.ts` é compilado como o NativeScript o inicia: a partir do componente pas
 
 `isEnabled` desativa um elemento enquanto for falso. Os atributos de estilo, como `margin`, `padding`, `horizontalAlignment`, `fontSize`, `color` e `textWrap`, as regras do `app.css` e as classes do `<style>` do componente, incluindo regras para um elemento, como `Label { font-size: 15 }`, e para um elemento dentro de outro, como `.card Image`, são lidos como em [layout e estilo](/pt/guide/layout-and-style). Uma mensagem sobre um elemento usa o nome com que ele foi escrito, como `maxLines is not supported on Label yet`.
 
+Em `TextField` e `TextView`, `maxLength="500"` limita a edição a 500 unidades UTF-16. Use um inteiro positivo literal. O limite não divide um par substituto, então um emoji que ocuparia as duas últimas posições só entra se ambas estiverem livres. Em condições como `v-if="draft.length"`, zero, `NaN`, texto vazio e valores ausentes contam como falsos. Para exibir um texto padrão quando o nome estiver vazio, use `name || "Visitante"`.
+
 ## Abas {#tabs}
 
 Use `TabView` na raiz ou como conteúdo de uma `Page`. Cada `TabViewItem` tem um título e um único filho, como um layout, uma `Page` ou um `Frame`. O índice começa em zero. Use `selectedIndex="1"` para abrir na segunda aba. Com `v-model:selectedIndex`, tocar numa aba atualiza o número e atribuir um número muda a aba visível.
@@ -178,6 +180,26 @@ O [exemplo Routes](https://github.com/rafaelaugustos/mavis-compiler/tree/main/ex
 O adaptador de `restore` em `history.ts` salva o histórico na versão 2 com `ApplicationSettings`. Ele usa uma chave e valida a versão, a data e os caminhos em texto. Cada frame recupera a própria pilha. O app descarta históricos vencidos, modais e páginas que exigem uma sessão ausente. A seleção da aba continua sob controle do app. Evite incluir segredos nas URLs e nos rascunhos.
 
 Em `Place.vue`, digite uma nota de viagem e reinicie o app. A nota pertence àquela página naquela aba. Remover a página da pilha descarta a nota. O formato aceito de `usePageState` salva um ref de texto por chave e confere o tipo ao restaurá-lo. Você pode limitar o texto com `.slice(0, limite)` usando um número literal. Também é possível validar uma seleção com `destinations.some((row) => row.id === value.selection)` em um catálogo estático. Cada página pode guardar até 8 KiB. Rascunhos com objetos, migrações e funções de restauração arbitrárias ficam de fora.
+
+Role até **Explore London**, mude de aba e volte. A mesma posição também volta ao reabrir o app. O exemplo usa o adaptador de `scroll.ts`. O compilador reconhece a estrutura dessa função e associa os três eventos da mesma instância a um único `ScrollView` vertical. Cada entrada na pilha guarda a própria posição em unidades independentes da densidade. A restauração espera que o conteúdo tenha altura suficiente. Ao remover a página da pilha, a posição é descartada.
+
+```vue
+<script setup lang="ts">
+import { useTravelScroll } from './scroll'
+const position = useTravelScroll()
+</script>
+
+<template>
+  <ScrollView
+    scrollBarIndicatorVisible="false"
+    @loaded="position.measure"
+    @layoutChanged="position.measure"
+    @scroll="position.moved"
+  >
+    <StackLayout>…</StackLayout>
+  </ScrollView>
+</template>
+```
 
 ```ts
 const confirmed = await router.pushForResult<boolean>('/notes')
@@ -298,6 +320,21 @@ watch(saved, (ids) => ApplicationSettings.setString('saved', JSON.stringify(ids)
 Guarde o resultado de `JSON.parse` em uma `const` local dentro de um `try` com `catch`. Confira o tipo de cada campo com `typeof`, `Number.isFinite` ou `Number.isInteger` antes de usá-lo. Para uma lista de textos, confirme que o valor é um array e filtre primeiro pelo tipo. Com `Object.fromEntries(Object.entries(value).filter(...)) as Record<string, T>`, cada entrada é decodificada separadamente. O store descarta as entradas que falham na decodificação ou no filtro. Um `.slice(-n)` depois do filtro mantém as últimas `n` entradas aceitas.
 
 O `watch` recebe um ref declarado no mesmo módulo e uma função com uma única chamada de gravação. Passe o parâmetro da função diretamente para `setBoolean`, `setNumber` ou `setString`, ou use `JSON.stringify` com `setString`. O código gerado atualiza o valor na atribuição. Você pode especificar `{ flush: 'sync' }`. Observação profunda, funções de gravação arbitrárias, conversões de tipo genéricas e leituras de JSON sem validação continuam sem suporte.
+
+Para atualizar um registro com limite de tamanho, retire a chave anterior, acrescente o novo par e mantenha os últimos itens. A comparação e o novo par precisam usar o mesmo identificador. Os limites são inteiros positivos literais. Este exemplo mantém até 12 conversas com até 30 mensagens cada.
+
+```ts
+const messages = ref<Record<string, string[]>>({})
+
+function send(id: string, text: string) {
+  messages.value = Object.fromEntries(
+    [
+      ...Object.entries(messages.value).filter(([key]) => key !== id),
+      [id, [...(messages.value[id] ?? []), text].slice(-30)],
+    ].slice(-12),
+  )
+}
+```
 
 ## O que ainda não tem suporte {#what-is-not-supported-yet}
 

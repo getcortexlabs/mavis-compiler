@@ -284,7 +284,8 @@ export function cascade(
       continue
     }
     for (const name of names) {
-      if (!sheet.rules.some((rule) => mentions(rule, name.value))) {
+      // NativeScript allows marker classes on pages, including selectors used only by a host theme.
+      if (element.written !== 'Page' && !sheet.rules.some((rule) => mentions(rule, name.value))) {
         refuse(
           `There is no .${name.value} in the styles of this component, and the styles of other files are not read yet`,
           attribute,

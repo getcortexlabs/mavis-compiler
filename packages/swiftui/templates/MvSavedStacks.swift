@@ -10,9 +10,27 @@ final class MvSavedStacks {
         self.maxAge = maxAge
     }
 
+    private enum Scalar: Codable {
+        case text(String)
+        case number(Double)
+
+        init(from decoder: Decoder) throws {
+            let data = try decoder.singleValueContainer()
+            if let text = try? data.decode(String.self) { self = .text(text) }
+            else { self = .number(try data.decode(Double.self)) }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var data = encoder.singleValueContainer()
+            switch self {
+            case .text(let text): try data.encode(text)
+            case .number(let offset): try data.encode(offset)
+            }
+        }
+    }
     private struct Draft: Codable {
         let version: Int
-        let value: [String: String]
+        let value: [String: Scalar]
     }
     private struct Page: Codable {
         let key: String
@@ -25,11 +43,26 @@ final class MvSavedStacks {
     }
 
     func read(_ entry: String, _ key: String, _ field: String, _ limit: Int) -> String? {
-        guard let draft = pages[entry]?[key], draft.version == 1, let text = draft.value[field] else { return nil }
+        guard let draft = pages[entry]?[key], draft.version == 1, case .text(let text) = draft.value[field] else { return nil }
         return String(decoding: text.utf16.prefix(limit), as: UTF16.self)
     }
 
+    func readOffset(_ entry: String, _ key: String) -> Double? {
+        guard let draft = pages[entry]?[key], draft.version == 1, case .number(let offset) = draft.value["offset"],
+              offset.isFinite, offset >= 0 else { return nil }
+        return offset
+    }
+
+    func writeOffset(_ entry: String, _ key: String, _ offset: Double) {
+        guard offset.isFinite, offset >= 0 else { return }
+        store(entry, key, "offset", .number(offset))
+    }
+
     func write(_ entry: String, _ key: String, _ field: String, _ value: String) {
+        store(entry, key, field, .text(value))
+    }
+
+    private func store(_ entry: String, _ key: String, _ field: String, _ value: Scalar) {
         pages[entry, default: [:]][key] = Draft(version: 1, value: [field: value])
         if let data = try? JSONEncoder().encode(pages[entry]), data.count > 8192 { pages[entry] = nil }
     }

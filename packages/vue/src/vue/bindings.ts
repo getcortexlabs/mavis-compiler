@@ -11,6 +11,10 @@ type Names = ReadonlyMap<ts.Symbol, string>
  * props is in reach, `name` where the script destructured it, and `name` in the template.
  */
 export class ComponentBindings implements Bindings {
+  readonly pageScrolls = new Map<
+    string,
+    { key: string; layout: string; scroll: string; span: ir.Span; bound: boolean }
+  >()
   private readonly held = new Map<string, Held>()
   private readonly functions = new Map<string, Signature>()
   private readonly events = new Map<string, ir.Event>()
