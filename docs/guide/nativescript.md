@@ -171,7 +171,25 @@ Use `modal: true` on a leaf route for a separate native presentation. The exampl
 
 A component can use `watch(tab, () => router.diagnostics?.checkpoint(), { flush: 'post' })` after a tab change. With recording enabled, **Trip notes → Capture navigation** reads `router.diagnostics?.recording()?.records.length`. The other supported readings are `retainedBytes` and `droppedRecords`. The native buffers keep route patterns, frame names and selection flags. Resolved parameters, query values and page data stay out. A record too large for the byte limit becomes a gap. The oldest records leave first when either limit is reached.
 
-Other guards, modal results, full diagnostic exports, data loaders, restoration, preloading and deep link configuration remain unsupported. The compiler reports unsupported setup at build time.
+### Links, saved pages and replies
+
+The [Routes example](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/routes/nativescript/src) registers one custom scheme in `router.ts`. Open `mavisroutes://saved/Lisbon/map` to select Saved and build the parent chain. Back shows Lisbon. Opening `mavisroutes://trips/Rio/plan` while signed out shows the login sheet. The compiler accepts a fixed frame or a list of first path segments with a fallback frame. Unknown routes and malformed links leave the current page in place.
+
+The `restore` adapter in `history.ts` saves a version 2 snapshot through `ApplicationSettings`. It uses one key and checks the version, timestamp and string paths. Each frame restores its own stack. Expired snapshots, modal sheets and pages that require a missing session stay closed. The tab selection still comes from the app. Avoid putting secrets in route URLs or saved drafts.
+
+In `Place.vue`, enter a travel note and restart the app. The note belongs to that entry in that tab. Popping the page discards its note. The supported `usePageState` form saves one string ref per key and restores it after a string check, optionally with a literal `.slice(0, limit)`. A selection can also check membership with `destinations.some((row) => row.id === value.selection)` against a static catalog. Page data is limited to 8 KiB. Object drafts, migrations and arbitrary restore callbacks are unsupported.
+
+```ts
+const confirmed = await router.pushForResult<boolean>('/notes')
+```
+
+The destination can call `router.back({ result: true })`. A dismissal without a reply gives the caller no value. Results can be a boolean, string or number. Result objects and per-call modal or props options are unsupported.
+
+### Local route data
+
+The example declares `meta: { loaders: placeData }`. The loader imports a static catalog and finds the first row whose string key equals the path parameter. Destructure `data` and `status` from `useRouteData(placeData)`. The native lookup finishes synchronously with status `success`, including when the row is missing and the data is null.
+
+The binary includes all screens and catalog rows. Explicit `router.preload(to)` and `router.preloadData(to, placeData)` calls prepare indices on the calling thread, one operation at a time. Each cache honors its own `maxEntries` and `ttl` in milliseconds. A positive `concurrency` limit allows this single operation. Speculative data lookup requires a public route, a stable scope and an explicit path prefix check, as in `place-data.ts`. Network loaders, reloads, cancellable preparation handles, other guards and full diagnostic exports remain unsupported.
 
 Build the example from the repository root after `npm run build`.
 

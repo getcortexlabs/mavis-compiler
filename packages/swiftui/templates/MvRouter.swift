@@ -33,7 +33,7 @@ func routeStack(stack: [String], target: String, action: String, patterns: [Stri
     if action == "backToRoot" { return Array(stack.prefix(1)) }
     if action == "back" { return stack.count > 1 ? Array(stack.dropLast()) : stack }
     guard target.hasPrefix("/"),
-          let index = patterns.firstIndex(where: { routeMatches(route: target, pattern: $0) })
+          let index = routePosition(target, patterns)
     else { return stack }
     if !clearHistory && stack.last == target { return stack }
 
@@ -79,7 +79,8 @@ func routeQuery(route: String, name: String) -> String? {
 func routeNavigate(stack: [String], target: String, action: String, patterns: [String], parents: [String],
                    clearHistory: Bool, modals: [String], restricted: [String], allowed: Bool,
                    redirect: String, query: String) -> [String] {
-    guard target.hasPrefix("/"), let pattern = patterns.first(where: { routeMatches(route: target, pattern: $0) }) else { return stack }
+    guard target.hasPrefix("/"), let position = routePosition(target, patterns) else { return stack }
+    let pattern = patterns[position]
     if !allowed && restricted.contains(pattern) {
         let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
         guard let encoded = target.addingPercentEncoding(withAllowedCharacters: safe) else { return stack }
@@ -98,4 +99,75 @@ func routePrune(stack: [String], patterns: [String], restricted: [String], initi
         return !restricted.contains(pattern)
     }
     return visible.isEmpty ? [initial] : Array(visible)
+}
+
+/// Validate escapes before parsing. Keep the original encoding of params, query and hash.
+func routeLink(url: String, scheme: String, patterns: [String]) -> String {
+    let text = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard text.lowercased().hasPrefix(scheme + ":"),
+          !text.contains(where: { $0.isWhitespace || $0 == "\\" || $0.asciiValue.map { $0 < 32 || $0 == 127 } == true }),
+          text.removingPercentEncoding != nil else { return "" }
+    let rest = text.dropFirst(scheme.count + 1)
+    let path = rest.prefix { $0 != "?" && $0 != "#" }
+    if path.hasPrefix("//") && path.dropFirst(2).prefix(while: { $0 != "/" }).contains("@") { return "" }
+    let route = "/" + path.split(separator: "/").joined(separator: "/") + String(rest.dropFirst(path.count))
+    return patterns.contains { routeMatches(route: route, pattern: $0) } ? route : ""
+}
+
+func routeFrame(route: String, frames: [String], fallback: String) -> String {
+    guard let first = routeParts(route).first, frames.contains(String(first)) else { return fallback }
+    return String(first)
+}
+
+/// Native pages and catalogs ship in the binary. Explicit preparation on the
+/// calling thread warms only indices. The two bounded caches never retain rows.
+final class MvRouteIndices: @unchecked Sendable {
+    private struct Entry {
+        let key: [String]
+        let index: Int
+        let expires: TimeInterval
+    }
+    private let lock = NSLock()
+    private var entries: [Entry] = []
+
+    func put(_ key: [String], _ index: Int, capacity: Int, ttl: Int, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard capacity > 0 && ttl > 0 else { return }
+        entries.removeAll { $0.key == key || $0.expires <= now }
+        if entries.count >= capacity { entries.removeFirst(entries.count - capacity + 1) }
+        entries.append(Entry(key: key, index: index, expires: now + Double(ttl) / 1000))
+    }
+
+    func get(_ key: [String], now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Int? {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.first { $0.expires > now && $0.key == key }?.index
+    }
+}
+private let preparedRoutes = MvRouteIndices()
+private let preparedCatalogs = MvRouteIndices()
+
+func routePreload(route: String, patterns: [String], capacity: Double, ttl: Double) {
+    guard route.hasPrefix("/"), let index = patterns.firstIndex(where: { routeMatches(route: route, pattern: $0) }) else { return }
+    preparedRoutes.put([routePath(route: route)] + patterns, index, capacity: Int(capacity), ttl: Int(ttl))
+}
+
+private func routePosition(_ route: String, _ patterns: [String]) -> Int? {
+    preparedRoutes.get([routePath(route: route)] + patterns) ?? patterns.firstIndex { routeMatches(route: route, pattern: $0) }
+}
+
+func routePreloadData(route: String, pattern: String, param: String, prefix: String, keys: [String], capacity: Double, ttl: Double) {
+    guard routePath(route: route).hasPrefix(prefix), routeMatches(route: route, pattern: pattern) else { return }
+    let id = routeParam(route: route, pattern: pattern, name: param)
+    if let index = keys.firstIndex(of: id) {
+        preparedCatalogs.put([pattern, id], index, capacity: Int(capacity), ttl: Int(ttl))
+    }
+}
+
+func routeFind<Row>(rows: [Row], pattern: String, id: String, matches: (Row) -> Bool) -> Row? {
+    if let index = preparedCatalogs.get([pattern, id]), rows.indices.contains(index), matches(rows[index]) {
+        return rows[index]
+    }
+    return rows.first(where: matches)
 }

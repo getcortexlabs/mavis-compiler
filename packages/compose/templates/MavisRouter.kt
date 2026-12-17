@@ -29,7 +29,7 @@ fun routeStack(stack: List<String>, target: String, action: String, patterns: Li
     if (action == "backToRoot") return stack.take(1)
     if (action == "back") return if (stack.size > 1) stack.dropLast(1) else stack
     if (!target.startsWith('/') || (!clearHistory && stack.lastOrNull() == target)) return stack
-    val index = patterns.indexOfFirst { routeMatches(target, it) }
+    val index = routePosition(target, patterns)
     if (index < 0) return stack
 
     val chain = mutableListOf(target)
@@ -68,7 +68,7 @@ fun routeNavigate(stack: List<String>, target: String, action: String, patterns:
                   parents: List<String>, clearHistory: Boolean, modals: List<String>,
                   restricted: List<String>, allowed: Boolean, redirect: String, query: String): List<String> {
     if (!target.startsWith('/')) return stack
-    val pattern = patterns.firstOrNull { routeMatches(target, it) } ?: return stack
+    val pattern = patterns.getOrNull(routePosition(target, patterns)) ?: return stack
     if (!allowed && pattern in restricted) {
         val encoded = java.net.URLEncoder.encode(target, "UTF-8").replace("%21", "!").replace("%27", "'")
             .replace("%28", "(").replace("%29", ")").replace("%7E", "~")
@@ -86,3 +86,74 @@ fun routePrune(stack: List<String>, patterns: List<String>, restricted: List<Str
         val pattern = patterns.firstOrNull { routeMatches(location, it) }
         pattern != null && pattern !in restricted
     }.ifEmpty { listOf(initial) }
+
+/** Validate escapes strictly without decoding a slash inside a path parameter. */
+fun routeLink(url: String, scheme: String, patterns: List<String>): String {
+    val text = url.trim()
+    if (!text.startsWith(scheme + ":", ignoreCase = true) ||
+        text.any { it.isWhitespace() || it == '\\' || it.code < 32 || it.code == 127 }) return ""
+    if ('%' in text) {
+        val bytes = java.io.ByteArrayOutputStream()
+        var i = 0
+        while (i < text.length) {
+            if (text[i++] != '%') {
+                bytes.write(0)
+                continue
+            }
+            if (i + 2 > text.length) return ""
+            val high = text[i++].digitToIntOrNull(16) ?: return ""
+            val low = text[i++].digitToIntOrNull(16) ?: return ""
+            bytes.write(high * 16 + low)
+        }
+        if (runCatching { bytes.toByteArray().decodeToString(throwOnInvalidSequence = true) }.isFailure) return ""
+    }
+    val rest = text.substring(scheme.length + 1)
+    val path = routePath(rest)
+    if (path.startsWith("//") && '@' in path.drop(2).substringBefore('/')) return ""
+    val route = "/" + routeParts(path).joinToString("/") + rest.drop(path.length)
+    return if (patterns.any { routeMatches(route, it) }) route else ""
+}
+
+fun routeFrame(route: String, frames: List<String>, fallback: String): String =
+    routeParts(route).firstOrNull()?.takeIf { it in frames } ?: fallback
+
+/** Preparation is synchronous. Cache indices only, never catalog objects. */
+internal class MvRouteIndices {
+    private val entries = linkedMapOf<List<String>, Pair<Int, Long>>()
+
+    @Synchronized fun put(key: List<String>, index: Int, capacity: Long, ttl: Long, now: Long = System.nanoTime() / 1_000_000) {
+        if (capacity <= 0 || ttl <= 0) return
+        entries.remove(key)
+        entries.values.removeAll { it.second <= now }
+        while (entries.size >= capacity) entries.remove(entries.keys.first())
+        entries[key] = index to now + ttl
+    }
+
+    @Synchronized fun get(key: List<String>, now: Long = System.nanoTime() / 1_000_000): Int? =
+        entries[key]?.takeIf { it.second > now }?.first
+}
+
+private val preparedRoutes = MvRouteIndices()
+private val preparedCatalogs = MvRouteIndices()
+
+fun routePreload(route: String, patterns: List<String>, capacity: Double, ttl: Double) {
+    if (!route.startsWith('/')) return
+    val index = patterns.indexOfFirst { routeMatches(route, it) }
+    if (index >= 0) preparedRoutes.put(listOf(routePath(route)) + patterns, index, capacity.toLong(), ttl.toLong())
+}
+
+private fun routePosition(route: String, patterns: List<String>): Int =
+    preparedRoutes.get(listOf(routePath(route)) + patterns) ?: patterns.indexOfFirst { routeMatches(route, it) }
+
+fun routePreloadData(route: String, pattern: String, param: String, prefix: String, keys: List<String>, capacity: Double, ttl: Double) {
+    if (!routePath(route).startsWith(prefix) || !routeMatches(route, pattern)) return
+    val id = routeParam(route, pattern, param)
+    val index = keys.indexOf(id)
+    if (index >= 0) preparedCatalogs.put(listOf(pattern, id), index, capacity.toLong(), ttl.toLong())
+}
+
+fun <Row> routeFind(rows: List<Row>, pattern: String, id: String, matches: (Row) -> Boolean): Row? {
+    val index = preparedCatalogs.get(listOf(pattern, id))
+    if (index != null && index in rows.indices && matches(rows[index])) return rows[index]
+    return rows.firstOrNull(matches)
+}

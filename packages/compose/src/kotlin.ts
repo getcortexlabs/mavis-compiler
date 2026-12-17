@@ -342,6 +342,8 @@ export function expr(e: ir.Expression, ctx: Context): string {
         ? `(__mvIndex, ${name(e.item)}) -> val ${name(e.index!)} = __mvIndex.toLong(); `
         : `${name(e.item)} -> `
       const lambda = `{ ${params}${read(e.body)} }`
+      if (e.routePattern && e.body.kind === 'comparison')
+        return `routeFind(${read(e.of)}, ${quote(e.routePattern)}, ${read(e.body.right)}, ${lambda})`
       const last = e.method === 'findLast'
       const found = indexed
         ? `${read(e.of)}.withIndex()${last ? '.reversed()' : ''}.firstOrNull ${lambda}?.value`

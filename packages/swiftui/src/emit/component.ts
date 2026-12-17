@@ -256,6 +256,26 @@ function body(
           out.line(`MavisStorage.save(value, key: ${key})`),
         )
     }
+    for (const state of node.state) {
+      const draft = state.pageState
+      if (!draft) continue
+      const args = `mvRouteEntry, "${escaped(draft.key)}", "${escaped(draft.field)}"`
+      const field = member(state.name, site)
+      const guard = draft.choices
+        ? ', [' +
+          draft.choices.map((c) => '"' + escaped(c) + '"').join(', ') +
+          '].contains(__mvSaved)'
+        : ''
+      out.block('.onChange(of: mvRouteEntry, initial: true) {', () => {
+        out.line(
+          `if let __mvSaved = RouterStore.shared.history.read(${args}, ${draft.limit})${guard} { ${field} = __mvSaved }`,
+        )
+      })
+      out.block(`.onChange(of: ${field}) { _, value in`, () => {
+        out.line(`RouterStore.shared.history.write(${args}, value)`)
+        out.line('RouterStore.shared.persist()')
+      })
+    }
     for (const watched of node.watchers) watcher(watched, out, site)
     for (const ran of node.effects) effect(ran, node, out, site)
     if (node.links) {

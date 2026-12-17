@@ -1333,6 +1333,15 @@ function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
     )
   }
   if (ts.isAwaitExpression(node)) {
+    const call = node.expression
+    if (
+      ts.isCallExpression(call) &&
+      ts.isPropertyAccessExpression(call.expression) &&
+      call.expression.name.text === 'back' &&
+      context.stores?.isRouter(call.expression.expression) &&
+      context.stores.routes.some((r) => r.native)
+    )
+      return routerAction(call, context)
     const calls = parallelCalls(node, context)
     if (calls) return lowerTogether(calls, undefined, node, context)
     return awaitedEffect(awaitedCall(node, context), node, context)

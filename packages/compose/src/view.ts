@@ -645,12 +645,17 @@ export function view(
               `${quote(pattern)} to ${modal ? quote(modal.sheet ? 'sheet' : 'dialog') : 'null'}`,
           )
           out.block(
-            `MvRouteHost(${stored}, { ${stored} = it }, ${base}, listOf(${routes.join(', ')})) { ${name(route.item)}, __mvRouteBack ->`,
-            () =>
+            `MvRouteHost(${stored}, { ${stored} = it }, ${base}, listOf(${routes.join(', ')})) { ${name(route.item)}, __mvRouteBack, ${node.routeFrame ? '__mvDepth' : '_'} ->`,
+            () => {
+              if (node.routeFrame)
+                out.line(
+                  `val mvPageKey = MvSavedStacks.key(${quote(node.routeFrame)}, __mvDepth, ${name(route.item)})`,
+                )
               view(route.screen, out, ctx, undefined, 'Modifier', {
                 name: '__mvRouteBack',
                 optional: true,
-              }),
+              })
+            },
           )
           break
         }

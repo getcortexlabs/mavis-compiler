@@ -120,9 +120,15 @@ export class Stores {
   /** The helpers called by initial values and getters. */
   shared: SharedFunctions | undefined
   /** The routes of vue-router, which `router.push({ name, params })` opens by their names. */
+  pageState?: ir.Span
+  routeRestore?: { target: ir.StateReference; maxAge: number }
+  routeLinks?: ir.RouteLinks
+  routeBudgets?: { preload?: ir.PreloadBudget; preloadData?: ir.PreloadBudget }
   routeLimits?: ir.RouteLimits
   routerGuard?: { allowed: Kept; redirect: string; query?: string }
   routes: readonly {
+    file?: string
+    loader?: ir.RouteCatalog
     name?: string
     path: string
     hideTabBar?: boolean
@@ -591,7 +597,62 @@ export class Stores {
   }
 
   /** `defineStore` and `storeToRefs` from `pinia`, or what else a module gives. */
-  private imported(callee: ts.Expression, module: string): string | undefined {
+  routeLoader(node: ts.Node) {
+    const d = scriptDeclaration(node, this.checker)
+    if (!d || !ts.isVariableDeclaration(d) || !ts.isIdentifier(d.name)) return
+    const name = d.name.text
+    return this.routes.find(
+      (r) => r.loader?.file === d.getSourceFile().fileName && r.loader?.name === name,
+    )
+  }
+
+  /** The allowed keys of a literal catalog used to validate a restored selection. */
+  catalogChoices(node: ts.Identifier, field: string): string[] | undefined {
+    const declared = scriptDeclaration(node, this.checker)
+    if (!declared || !ts.isVariableDeclaration(declared)) return
+    const held = this.constant(declared)
+    const initial =
+      held &&
+      this.data.get(declared.getSourceFile())?.state.find((s) => s.name === held.name)?.initial
+    if (initial?.kind !== 'array' || !initial.elements.length) return
+    const choices: string[] = []
+    for (const row of initial.elements) {
+      const value = row.kind === 'object' && row.fields.find((f) => f.name === field)?.value
+      if (!value || value.kind !== 'literal' || typeof value.value !== 'string') return
+      choices.push(value.value)
+    }
+    return choices
+  }
+
+  catalog(loader: ir.RouteCatalog) {
+    const file = this.program.getSourceFile(loader.data)
+    if (!file) return
+    for (const s of file.statements) {
+      if (
+        !ts.isVariableStatement(s) ||
+        !s.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+      )
+        continue
+      const decl = s.declarationList.declarations.find(
+        (d) => ts.isIdentifier(d.name) && d.name.text === loader.items,
+      )
+      const of = decl && this.constant(decl)
+      if (!of || of.type.kind !== 'array' || of.type.element.kind !== 'object') continue
+      const element = of.type.element
+      const field = this.models.named(element.name)?.fields.find((f) => f.name === loader.field)
+      if (field?.type.kind !== 'string') return
+      const item = 'mvEntry'
+      const key: ir.Member = {
+        kind: 'member',
+        name: field.name,
+        of: { kind: 'local', name: item, type: element },
+        type: field.type,
+      }
+      return { of, element, item, key }
+    }
+  }
+
+  imported(callee: ts.Expression, module: string): string | undefined {
     const specifier = this.checker.getSymbolAtLocation(callee)?.declarations?.[0]
     if (!specifier || !ts.isImportSpecifier(specifier)) return undefined
     const from = specifier.parent.parent.parent.moduleSpecifier

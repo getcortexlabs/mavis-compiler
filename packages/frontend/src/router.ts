@@ -11,6 +11,7 @@ export interface Route {
   component: string
   file: string
   /** Whether the parameters of its path are given to the component as props. */
+  loader?: ir.RouteCatalog
   props: boolean
   hideTabBar?: boolean
   parent?: string
@@ -27,7 +28,16 @@ export interface RouteGuard {
   query?: string
 }
 export type Routes = (
-  { routes: Route[]; native?: true; guard?: RouteGuard } | { problem: string }
+  | {
+      routes: Route[]
+      native?: true
+      guard?: RouteGuard
+      restore?: { key: string; maxAge: number }
+      links?: ir.RouteLinks
+      preload?: ir.PreloadBudget
+      preloadData?: ir.PreloadBudget
+    }
+  | { problem: string }
 ) & { limits?: ir.RouteLimits }
 
 /**
@@ -57,6 +67,13 @@ export function routerNavigation(
       .map((part) => part.slice(1))
     const props: ir.Argument[] = []
     for (const prop of shown.props) {
+      if (prop.routeEntry) {
+        props.push({
+          name: prop.name,
+          value: { kind: 'local', name: 'mvPageKey', type: prop.type },
+        })
+        continue
+      }
       if (prop.routeQuery) {
         natives.ensure(ir.ROUTE_QUERY, span)
         props.push({

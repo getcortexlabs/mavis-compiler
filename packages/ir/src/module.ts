@@ -5,7 +5,7 @@ import type { Statement } from './statement.js'
 import type { Type } from './type.js'
 import type { Handler, View } from './view.js'
 
-export const IR_VERSION = 26
+export const IR_VERSION = 27
 
 export interface Module {
   version: typeof IR_VERSION
@@ -36,6 +36,16 @@ export interface RouteLimits {
  * component that reads them shares.
  */
 export interface Store {
+  routeResults?: { name: string; path: string }[]
+  routeRestore?: {
+    target: StateReference
+    maxAge: number
+    frames: { name: string; path: string; initial: string }[]
+    patterns: string[]
+    restricted: string[]
+    modals: string[]
+    allowed?: Expression
+  }
   routeDiagnostics?: RouteLimits & {
     patterns: string[]
     frames: { name: string; path: string; tab?: string }[]
@@ -49,7 +59,28 @@ export interface Store {
   span: Span
 }
 
+export interface RouteCatalog {
+  file: string
+  name: string
+  data: string
+  items: string
+  field: string
+  param: string
+  prefix?: string
+}
+export interface RouteLinks {
+  scheme: string
+  frames: string[]
+  fallback?: string
+}
+export interface PreloadBudget {
+  concurrency: number
+  maxEntries: number
+  ttl: number
+}
+
 export interface Component {
+  routeScheme?: string
   name: string
   props: Prop[]
   events: Event[]
@@ -95,6 +126,7 @@ export interface Prop {
   bound?: true
   /** Given by vue-router, from the param of the path that `useRoute().params` reads. */
   fromRoute?: true
+  routeEntry?: true
   routeField?: 'path' | 'fullPath'
   routeQuery?: string
   span: Span
@@ -133,6 +165,7 @@ export interface Field {
 }
 
 export interface State {
+  pageState?: { key: string; field: string; limit: number; choices?: string[] }
   /** Stable app-scoped key used to restore and persist this state. */
   storageKey?: string
   /** A module-level watch that writes the new ref value to ApplicationSettings. */
@@ -224,6 +257,14 @@ export const ROUTE_PARAM = 'routeParam'
 export const ROUTE_PATH = 'routePath'
 export const ROUTE_CHECKPOINT = 'routeCheckpoint'
 export const ROUTE_METRIC = 'routeMetric'
+export type RouteResult = 'boolean' | 'double' | 'string'
+export const routeWait = (kind: RouteResult) => 'routeWait' + kind[0]!.toUpperCase() + kind.slice(1)
+export const routeReply = (kind: RouteResult) =>
+  'routeReply' + kind[0]!.toUpperCase() + kind.slice(1)
+export const ROUTE_PRELOAD = 'routePreload'
+export const ROUTE_PRELOAD_DATA = 'routePreloadData'
+export const ROUTE_LINK = 'routeLink'
+export const ROUTE_FRAME = 'routeFrame'
 export const ROUTE_QUERY = 'routeQuery'
 export const ROUTE_PRUNE = 'routePrune'
 export const ROUTE_NAVIGATE = 'routeNavigate'

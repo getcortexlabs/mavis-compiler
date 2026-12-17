@@ -1417,6 +1417,34 @@ export function awaitedCall(
   let call: ts.Expression = ts.isAwaitExpression(node) ? node.expression : node
   while (ts.isParenthesizedExpression(call)) call = call.expression
   if (ts.isCallExpression(call)) {
+    if (
+      ts.isPropertyAccessExpression(call.expression) &&
+      call.expression.name.text === 'pushForResult' &&
+      context.stores?.isRouter(call.expression.expression) &&
+      context.stores.routes.some((r) => r.native)
+    ) {
+      const arg = call.typeArguments?.[0]
+      const resultKind =
+        arg?.kind === ts.SyntaxKind.BooleanKeyword
+          ? 'boolean'
+          : arg?.kind === ts.SyntaxKind.NumberKeyword
+            ? 'double'
+            : arg?.kind === ts.SyntaxKind.StringKeyword ||
+                (!arg && ts.isExpressionStatement(node.parent))
+              ? 'string'
+              : undefined
+      if (!context.async || call.arguments.length !== 1 || !resultKind)
+        throw refuse(
+          context,
+          call,
+          'unsupported-route',
+          'Await pushForResult with a single destination and a string, number or boolean result type',
+        )
+      const span = context.span(call)
+      context.natives!.ensure(ir.routeWait(resultKind), span)
+      const called = context.shared!.router('push', span, undefined, { resultKind })!
+      return { kind: 'function', called, shared: true, call }
+    }
     const fetching =
       lowerFetch(call, context) ??
       lowerAxios(call, context) ??

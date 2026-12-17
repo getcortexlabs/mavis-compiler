@@ -101,6 +101,8 @@ export function readOutline(
    * What the script destructures from a composable, `const { count } = useCounter()`, or from the
    * refs of a Pinia store, `const { total } = storeToRefs(cart)`.
    */
+  const loaderCalls = new Set<string>()
+  const dataRefs = new Set<string>()
   const given = ({ name, initializer }: ts.VariableDeclaration) => {
     const isComposable =
       initializer &&
@@ -108,7 +110,18 @@ export function readOutline(
       ts.isIdentifier(initializer.expression) &&
       (/^use[A-Z0-9]/.test(initializer.expression.text) ||
         initializer.expression.text === 'storeToRefs')
-    if (isComposable && ts.isObjectBindingPattern(name))
+    const loader =
+      initializer &&
+      ts.isCallExpression(initializer) &&
+      ts.isIdentifier(initializer.expression) &&
+      loaderCalls.has(initializer.expression.text)
+    if (loader && ts.isIdentifier(name)) dataRefs.add(name.text)
+    if (
+      (isComposable ||
+        loader ||
+        (initializer && ts.isIdentifier(initializer) && dataRefs.has(initializer.text))) &&
+      ts.isObjectBindingPattern(name)
+    )
       for (const element of name.elements) if (!element.dotDotDotToken) add(element.name)
   }
 
@@ -146,6 +159,17 @@ export function readOutline(
   const importing = (statement: ts.ImportDeclaration) => {
     const { moduleSpecifier: from, importClause: clause } = statement
     if (isVueModule(from)) outline.vue ??= from.text
+    if (
+      ts.isStringLiteral(from) &&
+      from.text === 'vue-router-ns' &&
+      clause?.namedBindings &&
+      ts.isNamedImports(clause.namedBindings)
+    )
+      for (const specifier of clause.namedBindings.elements)
+        if ((specifier.propertyName ?? specifier.name).text === 'useRouteData') {
+          loaderCalls.add(specifier.name.text)
+          outline.vue ??= 'nativescript-vue'
+        }
     if (!clause || clause.isTypeOnly) return
     add(clause.name)
     if (clause.name && ts.isStringLiteral(from) && from.text.endsWith('.vue')) {

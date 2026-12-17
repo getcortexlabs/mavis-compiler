@@ -615,6 +615,8 @@ export interface Magnitude {
  * then.
  */
 export interface Find {
+  /** A route catalog can reuse the index of an explicitly prepared public entry. */
+  routePattern?: string
   kind: 'find'
   method: 'find' | 'findLast'
   of: Expression

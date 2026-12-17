@@ -356,6 +356,22 @@ function component(
       out.line(
         `MvPersist(__mvStore, ${quote(s.storageKey!)}, ${codec(s.type, ctx)}) { __mvState.${name(s.name)} }`,
       )
+    for (const state of c.state) {
+      const draft = state.pageState
+      if (!draft) continue
+      const args = `mvRouteEntry, ${quote(draft.key)}, ${quote(draft.field)}`
+      const field = '__mvState.' + name(state.name)
+      const guard = draft.choices
+        ? '?.takeIf { it in listOf(' + draft.choices.map((c) => quote(c)).join(', ') + ') }'
+        : ''
+      out.block('LaunchedEffect(mvRouteEntry) {', () => {
+        out.line(`RouterStore.history.read(${args}, ${draft.limit})${guard}?.let { ${field} = it }`)
+        out.block(`snapshotFlow { ${field} }.collect { value ->`, () => {
+          out.line(`RouterStore.history.write(${args}, value)`)
+          out.line('RouterStore.persist()')
+        })
+      })
+    }
     for (const memo of c.computed.filter((p) => p.dependencies))
       out.line(`__mvState.${name(memo.name)}`)
     for (const capture of c.captures ?? [])
@@ -886,6 +902,17 @@ export const compose: ir.Backend = {
     )
     if (module.components.some((each) => each.links))
       own('designsystem', 'Links.kt', template('MavisLinks.kt'))
+    if (module.stores?.some((s) => s.routeResults))
+      own('model', 'RouteResults.kt', template('MavisRouteResults.kt'))
+    if (module.stores?.some((s) => s.routeRestore))
+      own(
+        'model',
+        'SavedStacks.kt',
+        template('MavisSavedStacks.kt').replace(
+          'mavis.generated.platform.routeMatches',
+          base + '.platform.routeMatches',
+        ),
+      )
     if (module.stores?.some((s) => s.routeDiagnostics))
       own(
         'model',
@@ -1102,6 +1129,22 @@ function awaitableFunctions(c: ir.Component): Set<string> {
 /** A store is one object for the whole app, whose states Compose observes wherever they are read. */
 function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
   out.block(`object ${s.name} {`, () => {
+    const restore = s.routeRestore
+    if (restore) {
+      const list = (paths: string[]) => 'listOf(' + paths.map((p) => quote(p)).join(', ') + ')'
+      const { patterns, modals, restricted, maxAge, target, frames, allowed } = restore
+      out.line(
+        `internal val history = MvSavedStacks(${list(patterns)}, ${list(modals)}, ${list(restricted)}, ${maxAge}L)`,
+      )
+      out.line(
+        `private var saved = history.load(${expr(target, ctx)}, ${allowed ? expr(allowed, ctx) : 'true'})`,
+      )
+      out.block('internal fun persist() {', () => {
+        out.line(
+          `${expr(target, ctx)} = history.save(mapOf(${frames.map((f) => quote(f.name) + ' to ' + name(f.path)).join(', ')}))`,
+        )
+      })
+    }
     const diagnostics = s.routeDiagnostics
     if (diagnostics) {
       const { patterns, maxEvents, maxRecords, maxBytes, frames, selection } = diagnostics
@@ -1123,16 +1166,22 @@ function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
         : initial
       const field = name(state.name)
       const held = type(state.type, ctx)
-      const frame = diagnostics?.frames.find((f) => f.path === state.name)
+      const frame = (diagnostics?.frames ?? restore?.frames ?? s.routeResults)?.find(
+        (f) => f.path === state.name,
+      )
       if (frame) {
         const value = '__mv_' + state.name
-        out.line(`private var ${value}: ${held} by mutableStateOf(${seed})`)
+        const start = restore ? `saved[${quote(frame.name)}] ?: ${seed}` : seed
+        out.line(`private var ${value}: ${held} by mutableStateOf(${start})`)
         out.line(`var ${field}: ${held}`)
         out.indent(() => {
           out.line(`get() = ${value}`)
           out.block('set(next) {', () => {
             out.line(`if (next == ${value}) return`)
             out.line(`${value} = next`)
+            if (s.routeResults) out.line(`MvRouteResults.changed(${quote(frame.name)}, next)`)
+            if (restore) out.line('persist()')
+            if (!diagnostics) return
             out.line(`diagnostics.event(${quote(frame.name)}, next.lastOrNull().orEmpty())`)
             out.line('capture("navigation")')
           })
@@ -1155,6 +1204,7 @@ function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
         })
       }
     }
+    if (restore) out.line('init { saved = emptyMap() }')
     if (diagnostics) out.line('init { capture("initial") }')
     for (const fn of s.functions ?? []) {
       const params = fn.parameters.map((p) => `${name(p.name)}: ${type(p.type, ctx)}`)

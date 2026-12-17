@@ -286,6 +286,8 @@ function find(node: ir.Find, site: Site): string {
   const inside = before(binding(site, [node.item, node.index]), false)
   const closure = `{ ${names.join(', ')} in ${expression(node.body, inside)} }`
   const of = primary(node.of, inner)
+  if (node.routePattern && node.body.kind === 'comparison')
+    return `routeFind(rows: ${of}, pattern: "${escaped(node.routePattern)}", id: ${expression(node.body.right, inner)}, matches: ${closure})`
   const isLast = node.method === 'findLast'
   const found =
     node.index === undefined

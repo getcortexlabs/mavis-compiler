@@ -123,6 +123,8 @@ export const swiftui: Backend = {
     if (sells(module.natives)) native.add('MvPurchases')
     if (measuresWindow(module.natives)) native.add('MvWindow')
     if (routes(module.natives)) native.add('MvRouter')
+    if (module.stores?.some((s) => s.routeResults)) native.add('MvRouteResults')
+    if (module.stores?.some((s) => s.routeRestore)) native.add('MvSavedStacks')
     if (module.stores?.some((s) => s.routeDiagnostics)) native.add('MvRouteDiagnostics')
     if (platform === 'mobile' && module.components.some((c) => c.background))
       native.add('MvBackground')

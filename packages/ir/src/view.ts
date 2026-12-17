@@ -397,6 +397,7 @@ export interface Navigation {
   /** The first route can itself change on replace or clearHistory. */
   includesRoot?: true
   /** First matching route decides where to start a new modal stack. */
+  routeFrame?: string
   routeModals?: { pattern: string; modal?: RouteModal }[]
   kind: 'navigation'
   root: ScreenView

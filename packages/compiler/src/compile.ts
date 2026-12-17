@@ -156,6 +156,24 @@ function emitted(
     ({ span }) => resolve(root, span.file) === resolve(root, first),
   )
   if (!opened) throw new Error(`The app has no component to open on in ${first}`)
+  if (opened.routeScheme) {
+    if (
+      (app.links?.scheme && app.links.scheme !== opened.routeScheme) ||
+      app.links?.domains?.length
+    )
+      return {
+        files: [],
+        diagnostics: [
+          {
+            code: 'unsupported-link',
+            message:
+              'Use the same custom scheme in vue-router-ns and mavis.json, without web domains',
+            span: opened.span,
+          },
+        ],
+      }
+    app = { ...app, links: { scheme: opened.routeScheme } }
+  }
   const misplaced = [
     ...linkDiagnostics(lowering.module, opened, app),
     ...backgroundDiagnostics(lowering.module, opened),

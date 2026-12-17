@@ -171,7 +171,25 @@ Use `modal: true` numa rota sem filhas para abrir um modal nativo. O exemplo tam
 
 Um componente pode usar `watch(tab, () => router.diagnostics?.checkpoint(), { flush: 'post' })` para registrar a troca de aba. Com a gravação ativa, **Trip notes → Capture navigation** lê `router.diagnostics?.recording()?.records.length`. As outras métricas disponíveis são `retainedBytes` e `droppedRecords`. O registro nativo guarda padrões de rota, nomes dos frames e quais estão selecionados. Valores de parâmetros, conteúdo da query e dados das páginas ficam de fora. Uma captura maior que o limite de bytes vira uma lacuna. Ao atingir o limite de registros ou de bytes, os registros mais antigos saem primeiro.
 
-Outros formatos de guard, retorno de resultados de modais, exportação completa de diagnósticos, carregadores de dados, restauração, pré-carregamento e configuração de links externos ainda ficam de fora. O compilador aponta configurações incompatíveis durante o build.
+### Links, páginas salvas e respostas
+
+O [exemplo Routes](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/routes/nativescript/src) registra um único esquema de URL em `router.ts`. Abra `mavisroutes://saved/Lisbon/map` para selecionar Saved e montar a pilha de páginas. Voltar mostra Lisboa. Abrir `mavisroutes://trips/Rio/plan` sem uma sessão ativa mostra a tela de login. O compilador aceita um frame fixo ou uma lista de segmentos iniciais do caminho e um frame padrão. Links malformados e rotas desconhecidas mantêm a tela atual.
+
+O adaptador de `restore` em `history.ts` salva o histórico na versão 2 com `ApplicationSettings`. Ele usa uma chave e valida a versão, a data e os caminhos em texto. Cada frame recupera a própria pilha. O app descarta históricos vencidos, modais e páginas que exigem uma sessão ausente. A seleção da aba continua sob controle do app. Evite incluir segredos nas URLs e nos rascunhos.
+
+Em `Place.vue`, digite uma nota de viagem e reinicie o app. A nota pertence àquela página naquela aba. Remover a página da pilha descarta a nota. O formato aceito de `usePageState` salva um ref de texto por chave e confere o tipo ao restaurá-lo. Você pode limitar o texto com `.slice(0, limite)` usando um número literal. Também é possível validar uma seleção com `destinations.some((row) => row.id === value.selection)` em um catálogo estático. Cada página pode guardar até 8 KiB. Rascunhos com objetos, migrações e funções de restauração arbitrárias ficam de fora.
+
+```ts
+const confirmed = await router.pushForResult<boolean>('/notes')
+```
+
+O destino pode chamar `router.back({ result: true })`. Fechar sem responder deixa o resultado vazio. A resposta pode ser um booleano, texto ou número. Objetos como resposta e opções de modal ou props por chamada ainda ficam de fora.
+
+### Dados locais da rota
+
+O exemplo declara `meta: { loaders: placeData }`. O carregador importa um catálogo estático e procura a primeira linha cuja chave de texto coincide com o parâmetro da rota. Desestruture `data` e `status` de `useRouteData(placeData)`. A busca nativa é síncrona e termina com status `success`, inclusive quando não encontra a linha e devolve dados nulos.
+
+O binário inclui as telas e o catálogo. As chamadas explícitas `router.preload(to)` e `router.preloadData(to, placeData)` preparam índices na thread de quem chamou, uma operação por vez. Cada cache respeita seus próprios limites de `maxEntries` e `ttl` em milissegundos. Um limite positivo de `concurrency` permite essa operação única. Preparar dados antes da navegação exige rota pública, escopo estável e autorização explícita pelo prefixo do caminho, como em `place-data.ts`. Carregadores de rede, recarga, cancelamento do preparo, outros guards e a exportação completa de diagnósticos ainda ficam de fora.
 
 Para compilar o exemplo, rode os comandos na raiz do repositório depois de `npm run build`.
 

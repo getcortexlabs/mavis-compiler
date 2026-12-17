@@ -237,14 +237,19 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         )
         const item = local(route.item, site)
         out.block(
-          `MvRouteHost(stack: Binding(get: { ${stored} }, set: { ${stored} = $0 }), routes: [${routes.join(', ')}]) { ${item}, __mvRoutePushed in`,
-          () =>
+          `MvRouteHost(stack: Binding(get: { ${stored} }, set: { ${stored} = $0 }), routes: [${routes.join(', ')}]) { ${item}, __mvRoutePushed, ${node.routeFrame ? '__mvDepth' : '_'} in`,
+          () => {
+            if (node.routeFrame)
+              out.line(
+                `let mvPageKey = MvSavedStacks.key(${quoted(node.routeFrame)}, __mvDepth, ${item})`,
+              )
             view(
               route.screen,
               out,
               binding(site, [route.item]),
               '__mvRoutePushed ? .visible : .hidden',
-            ),
+            )
+          },
         )
         break
       }

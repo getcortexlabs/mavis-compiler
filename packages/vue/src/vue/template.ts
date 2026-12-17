@@ -500,6 +500,16 @@ export function lowerTemplate(
           return issue('router.beforeEach needs an imported boolean ref or computed value')
         context.stores.routerGuard = { allowed, redirect: guard.redirect, query: guard.query }
       }
+      if (read.restore && !context.stores.routeRestore)
+        context.stores.routeRestore = {
+          target: context.stores.setting(read.restore.key, { kind: 'string' }, span),
+          maxAge: read.restore.maxAge,
+        }
+      if (read.links) {
+        context.stores.routeLinks = read.links
+        context.natives!.ensure(ir.ROUTE_LINK, span)
+        if (read.links.fallback) context.natives!.ensure(ir.ROUTE_FRAME, span)
+      }
       const frames = context.stores.routerViews
       if (!frame.trim() || frames.has(frame))
         return issue('Each RouterView needs a unique nonempty name')

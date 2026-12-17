@@ -555,6 +555,9 @@ describe('vue-router-ns', () => {
       'src/Notes.vue',
       'src/SignIn.vue',
       'src/session.ts',
+      'src/history.ts',
+      'src/place-data.ts',
+      'src/catalog.ts',
     ].map((name) => [name, sample(name)]),
   )
   // Exercise the same source as the installed example without requiring its npm install in Vitest.
@@ -562,14 +565,25 @@ describe('vue-router-ns', () => {
     project({
       ...sources,
       'node_modules/nativescript-vue/index.d.ts': "export * from 'vue'\n",
-      'node_modules/vue-router-ns/index.d.ts': `export function useRouter(): Router
+      'node_modules/@nativescript/core/index.d.ts':
+        'export const ApplicationSettings: {getString(key:string,fallback:string):string;setString(key:string,value:string):void;remove(key:string):void}',
+      'node_modules/vue-router-ns/index.d.ts': `export type SavedStacks = {version:2, savedAt:number, stacks:Record<string,string[]>}
+type Entry={to:{path:string;params:Record<string,string>}}
+type Loader<T>={load:(context:Entry)=>Promise<T>}
+export function defineRouteLoader<T>(lookup:(context:Entry)=>Promise<T>, options?:{preload:{scope:()=>object, authorize:(context:Entry)=>boolean}}): Loader<T>
+export function usePageState<T>(key:string,options:{save:()=>T;restore:(value:T)=>void}):void
+export function useRouteData<T>(loader:Loader<T>):{data:import('vue').ComputedRef<T|undefined>; status:import('vue').ComputedRef<'pending'|'success'>}
+export function useRouter(): Router
 export function useRoute(): {params:Record<string,string>; path:string; fullPath:string; query:Record<string,string|null|string[]|undefined>}
 export function createRouter(options:unknown): Router
 interface Router {
   diagnostics?: {checkpoint():void;recording():{records:unknown[];retainedBytes:number;droppedRecords:number}|undefined}
+  pushForResult<T=unknown>(value:string,options?:unknown):Promise<T|undefined>
+  preload(value:string):unknown
+  preloadData(value:string,loader:unknown):unknown
   push(value: unknown, options?:unknown): Promise<void>
   replace(value:unknown): Promise<void>
-  back(): Promise<void>
+  back(options?:unknown): Promise<void>
   backToRoot(options?:unknown): Promise<void>
 }`,
       ...changes,
@@ -600,6 +614,13 @@ interface Router {
       expect(app).toContain('routeQuery(')
       expect(app).toContain('routeCheckpoint()')
       expect(store).toContain('MvRouteDiagnostics(')
+      expect(store).toContain('MvSavedStacks(')
+      expect(file(result, 'TripPage.' + ext)).toContain('routeWaitBoolean(')
+      expect(file(result, 'Notes.' + ext)).toContain('routeReplyBoolean(')
+      expect(app).toContain('routeLink(')
+      expect(app).toContain('"mavisroutes"')
+      expect(file(result, 'Explore.' + ext)).toContain('routePreloadData(')
+      expect(file(result, 'Place.' + ext)).toContain('routeFind(')
       expect(store).toContain('131072')
       expect(app).toContain(
         swift ? '.onChange(of: RouterStore.shared.selectedTab)' : 'LaunchedEffect(__mvWatch0_0)',
@@ -652,6 +673,12 @@ interface Router {
         main,
         file(result, 'MvRouter.swift') +
           '\n' +
+          file(result, 'MvRouteResults.swift') +
+          '\n' +
+          file(result, 'MvSavedStacks.swift') +
+          '\n' +
+          file(result, 'SessionStore.swift') +
+          '\n@MainActor final class SettingsStore { static let shared = SettingsStore(); var routesHistory: String? }\n' +
           file(result, 'MvRouteDiagnostics.swift') +
           '\n' +
           file(result, 'RouterStore.swift') +
@@ -682,6 +709,28 @@ MainActor.assumeIsolated {
 precondition(routeMatches(route: "/SAVED/Berlin", pattern: "/saved/:id"))
 let target = "/saved/A%2FB+C/map?x=1#top"
 let patterns = ["/saved", "/saved/:id", "/saved/:id/map"]
+precondition(routeLink(url:"ROUTES://saved/A%2FB+C/map?x=1#top",scheme:"routes",patterns:patterns) == target)
+for bad in ["bad://saved", "routes://x@saved", "routes://saved/%C0", "routes://saved/%ff", "routes://saved/%", "routes://saved/a b", "routes://absent"] {
+    precondition(routeLink(url:bad,scheme:"routes",patterns:patterns) == "")
+}
+let history = MvSavedStacks(patterns: ["/", "/saved", "/login", "/trips/:id/plan"], modals: ["/login"], restricted: ["/trips/:id/plan"], maxAge: 100)
+let saved = history.save(["main":["/",raw,"/login?next=private"],"saved":["/saved"]], now:100)
+precondition(saved?.contains("private") == false)
+precondition(history.load(saved,allowed:false,now:200) == ["main":["/"],"saved":["/saved"]])
+precondition(history.load(saved,allowed:true,now:200)["main"] == ["/",raw])
+precondition(history.load(saved,allowed:true,now:201).isEmpty)
+precondition(history.load("invalid",allowed:true,now:200).isEmpty)
+let page = MvSavedStacks.key("main",0,"/")
+history.write(page,"note","body","draft")
+let snapshot = history.save(["main":["/"]],now:100)
+_ = history.load(snapshot,allowed:true,now:101)
+precondition(history.read(page,"note","body",3)=="dra")
+_ = history.save(["main":["/saved"]],now:102)
+precondition(history.read(page,"note","body",3)==nil)
+let indices = MvRouteIndices()
+indices.put(["a"], 0, capacity:1, ttl:100, now:1)
+indices.put(["b"], 1, capacity:1, ttl:100, now:1)
+precondition(indices.get(["a"],now:1)==nil && indices.get(["b"],now:1)==1 && indices.get(["b"],now:2)==nil)
 let parents = ["", "/saved", "/saved/:id"]
 let stack = routeStack(stack: ["/saved"], target: target, action: "push", patterns: patterns, parents: parents, clearHistory: false)
 precondition(stack == ["/saved", "/saved/A%2FB+C", target])
@@ -694,6 +743,30 @@ precondition(routeStack(stack: stack, target: "/bad", action: "replace", pattern
       expect(ran.status, ran.stderr).toBe(0)
     },
   )
+  it('checks a restored selection against the string keys in a static catalog', () => {
+    const dir = directory({
+      'src/Explore.vue': `<script setup lang="ts">
+import { ref } from 'nativescript-vue'
+import { usePageState } from 'vue-router-ns'
+import { destinations } from './catalog'
+const city = ref('Lisbon')
+usePageState('city', {
+  save: () => ({ selection: city.value }),
+  restore(value) {
+    if (destinations.some((row) => row.id === value.selection)) city.value = value.selection
+  }
+})
+</script>
+<template><Page><Label :text="city" /></Page></template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const built = build(dir, entry, target)
+      expect(built.diagnostics).toEqual([])
+      expect(file(built, target === 'swiftui' ? 'Explore.swift' : 'Explore.kt')).toContain(
+        '"Lisbon", "Lima", "Kyoto"',
+      )
+    }
+  })
   it('keeps a plain frame free of modal and diagnostic support', () => {
     const dir = directory({
       'src/App.vue': '<template><RouterView /></template>',
@@ -725,7 +798,8 @@ export const router = createRouter({routes:[{path:'/',component:Saved}]})`,
       'src/App.vue': '<template><RouterView name="saved" initial="/saved/Paris" /></template>',
       'src/router.ts': sample('src/router.ts')
         .replace('{ createRouter }', '{ createRouter as make }')
-        .replace('createRouter({', 'make({'),
+        .replace('createRouter({', 'make({')
+        .replace("? tab : 'explore'", "? tab : 'saved'"),
       'src/Place.vue': `<script setup lang="ts">
 import { router } from './router'
 </script>
@@ -764,7 +838,38 @@ import { router } from './router'
     ['src/router.ts', 'routes: [', 'restore: true, routes: [', 'restore'],
     ['src/App.vue', 'initial="/saved"', 'initial="/login"', 'public, non-modal'],
     ['src/App.vue', 'initial="/saved"', 'initial="/trips/88/plan"', 'public, non-modal'],
+    ['src/Place.vue', 'slice(0, 500)', 'slice(1, 500)', 'usePageState'],
+    [
+      'src/Place.vue',
+      "typeof value.text === 'string'",
+      "typeof value.text !== 'number'",
+      'usePageState',
+    ],
+    [
+      'src/TripPage.vue',
+      "pushForResult<boolean>('/notes')",
+      "pushForResult<boolean>('/notes',{ props: {} })",
+      'pushForResult',
+    ],
     ['src/router.ts', 'maxEvents: 50', 'maxEvents: 0', 'diagnostics'],
+    ['src/router.ts', "schemes: ['mavisroutes']", "schemes: ['https']", 'links'],
+    ['src/router.ts', "['saved'].includes", "['ghost'].includes", 'No RouterView is named ghost'],
+    ['src/router.ts', 'maxEntries: 8', 'maxEntries: 0', 'preload'],
+    [
+      'src/router.ts',
+      'preloadData: { concurrency: 2',
+      'preloadData: { concurrency: 0',
+      'preloadData',
+    ],
+    ['src/history.ts', 'navigation?.version !== 2', 'navigation?.version !== 1', 'restore'],
+    ['src/history.ts', 'remove(key)', "remove('other')", 'restore'],
+    [
+      'src/place-data.ts',
+      'return destinations.find',
+      'console.log(to)\n    return destinations.find',
+      'meta.loaders',
+    ],
+    ['src/place-data.ts', "startsWith('/saved/')", "endsWith('/saved/')", 'meta.loaders'],
     ['src/router.ts', '128 * 1024', '512', 'diagnostics'],
     ['src/router.ts', 'maxRecords: 100', 'maxRecords: config', 'diagnostics'],
     ['src/router.ts', 'skipCollapsed: true', 'skipCollapsed: false', 'modal'],

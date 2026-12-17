@@ -92,7 +92,79 @@ function text(node: ts.Expression, context: Context): ir.Expression {
  * location, or dropped when a named location is already an object. */
 export function routerAction(node: ts.CallExpression, context: Context): ir.Statement {
   const fail = (at: ts.Node, message: string) => refuse(context, at, 'unsupported-route', message)
-  const method = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : ''
+  const written = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : ''
+  // When the caller discards the promise no continuation is needed.
+  const method = written === 'pushForResult' ? 'push' : written
+  const first = node.arguments[0]
+  if (
+    method === 'back' &&
+    node.arguments.length === 1 &&
+    first &&
+    ts.isObjectLiteralExpression(first) &&
+    first.properties.length === 1
+  ) {
+    const field = first.properties[0]!
+    if (
+      (ts.isPropertyAssignment(field) || ts.isShorthandPropertyAssignment(field)) &&
+      ts.isIdentifier(field.name) &&
+      field.name.text === 'result'
+    ) {
+      const answer = lowerExpression(
+        ts.isPropertyAssignment(field) ? field.initializer : field.name,
+        context,
+      )
+      const resultKind = answer.type.kind === 'integer' ? 'double' : answer.type.kind
+      if (resultKind !== 'boolean' && resultKind !== 'double' && resultKind !== 'string')
+        throw fail(field, 'Return a boolean, number or string with router.back({ result })')
+      const span = context.span(node)
+      const signature = context.shared?.router('back', span, undefined, { resultKind })
+      if (!signature) throw fail(field, 'Return the result from a RouterView')
+      context.natives!.ensure(ir.routeReply(resultKind), span)
+      return { kind: 'call', function: signature.name, shared: true, arguments: [answer], span }
+    }
+  }
+  if (method === 'preload' || method === 'preloadData') {
+    const span = context.span(node)
+    const stores = context.stores!
+    const [to, loader] = node.arguments
+    if (!to || node.arguments.length !== (method === 'preload' ? 1 : 2))
+      throw fail(node, 'Check the arguments to router.' + method)
+    const target = ts.isObjectLiteralExpression(to)
+      ? routeLocation(to, context)
+      : lowerExpression(to, context)
+    if (target.type.kind !== 'string') throw fail(to, 'Prepare a path or named route')
+    const budget = stores.routeBudgets?.[method] ?? { maxEntries: 16, ttl: 30000 }
+    const fn = method === 'preload' ? ir.ROUTE_PRELOAD : ir.ROUTE_PRELOAD_DATA
+    const args: ir.Expression[] = [target]
+    const strings: ir.ArrayType = { kind: 'array', element: STRING }
+    if (method === 'preload') {
+      args.push({
+        kind: 'array',
+        elements: stores.routes.map((r) => ir.text(r.path)),
+        type: strings,
+      })
+    } else {
+      const route = loader && ts.isIdentifier(loader) ? stores.routeLoader(loader) : undefined
+      const data = route?.loader
+      const catalog = data && stores.catalog(data)
+      if (!route || !data?.prefix || route.protected || !catalog)
+        throw fail(node, 'Preload only an explicitly authorized public route catalog')
+      const { item, key, of } = catalog
+      args.push(ir.text(route.path), ir.text(data.param), ir.text(data.prefix), {
+        kind: 'traverse',
+        method: 'map',
+        item,
+        of,
+        index: undefined,
+        body: key,
+        type: strings,
+      })
+    }
+    for (const value of [budget.maxEntries, budget.ttl])
+      args.push({ kind: 'literal', value, type: { kind: 'double' } })
+    context.natives!.ensure(fn, span)
+    return { kind: 'call', function: fn, native: true, arguments: args, span }
+  }
   if (method !== 'backToRoot' && method !== 'push' && method !== 'replace' && method !== 'back')
     throw fail(node, `router.${method} is not supported yet`)
   const opens = method === 'push' || method === 'replace'

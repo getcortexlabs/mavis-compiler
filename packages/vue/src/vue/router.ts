@@ -1,6 +1,13 @@
+import { restoreOptions, catalogLoader } from './route-adapters.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { modalOptions, readGuard, diagnosticsOptions } from './route-options.js'
+import {
+  modalOptions,
+  readGuard,
+  diagnosticsOptions,
+  linkOptions,
+  preloadOptions,
+} from './route-options.js'
 import type { Route, Routes, RouteGuard } from '@rafaelaugusto/mavis-compiler-frontend'
 import ts from 'typescript'
 
@@ -73,6 +80,9 @@ export function readRoutes(componentPath: string): Routes {
   const problems = new Set<string>()
   let guard: RouteGuard | undefined
   let limits: ReturnType<typeof diagnosticsOptions>
+  let restore: ReturnType<typeof restoreOptions>
+  let links: ReturnType<typeof linkOptions>
+  const budgets: Partial<Record<'preload' | 'preloadData', ReturnType<typeof preloadOptions>>> = {}
   // A route guard, restoration or a modal must never disappear in the generated app.
   if (nsFactory) {
     for (const prop of options.properties) {
@@ -80,6 +90,19 @@ export function readRoutes(componentPath: string): Routes {
       if (key === 'diagnostics' && ts.isPropertyAssignment(prop) && !limits) {
         limits = diagnosticsOptions(prop.initializer)
         if (!limits) problems.add('diagnostics')
+      } else if (key === 'restore' && !restore && ts.isPropertyAssignment(prop)) {
+        restore = restoreOptions(prop.initializer)
+        if (!restore) problems.add('restore')
+      } else if (key === 'links' && !links && ts.isPropertyAssignment(prop)) {
+        links = linkOptions(prop.initializer)
+        if (!links) problems.add('links')
+      } else if (
+        (key === 'preload' || key === 'preloadData') &&
+        !(key in budgets) &&
+        ts.isPropertyAssignment(prop)
+      ) {
+        budgets[key] = preloadOptions(prop.initializer)
+        if (!budgets[key]) problems.add(key)
       } else if (key !== 'routes') problems.add(key ?? 'spread options')
     }
     // Registration can be an initializer (const remove = router.beforeEach(...)) or
@@ -202,7 +225,10 @@ export function readRoutes(componentPath: string): Routes {
                       field.initializer.text === 'inherit'
                         ? inherited
                         : field.initializer.text === 'hidden'
-                  else if (
+                  else if (field.name.text === 'loaders' && !route.loader) {
+                    route.loader = catalogLoader(field.initializer)
+                    if (!route.loader) problems.add('meta.loaders')
+                  } else if (
                     field.name.text === guard?.meta &&
                     (field.initializer.kind === ts.SyntaxKind.TrueKeyword ||
                       field.initializer.kind === ts.SyntaxKind.FalseKeyword)
@@ -234,6 +260,11 @@ export function readRoutes(componentPath: string): Routes {
       }
       if (route.path === undefined || (!route.file && !children?.elements.length))
         return { problem: SHAPE }
+      if (
+        route.loader &&
+        (!route.file || !route.path.split('/').includes(':' + route.loader.param))
+      )
+        problems.add('meta.loaders without a matching path parameter')
       if (route.modal && (!route.file || children)) problems.add('modal with children')
       if (children) {
         // A group contributes a URL prefix and metadata, but no page to the back stack.
@@ -279,7 +310,7 @@ export function readRoutes(componentPath: string): Routes {
     })
     if (guard && !routes.some((route) => route.path === guard!.redirect && !route.protected))
       return { problem: 'router.beforeEach must redirect to a declared public path' }
-    return { routes, native: true, guard, limits }
+    return { routes, native: true, guard, limits, links, restore, ...budgets }
   }
   if (!routes.some(({ path }) => path === '/'))
     return { problem: "The routes of the app start with the one of '/'" }

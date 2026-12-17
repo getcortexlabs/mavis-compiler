@@ -37,6 +37,33 @@ export function store(node: ir.Store, whole: Whole): string {
         )
         out.line(`diagnostics.capture(boundary, [${stacks.join(', ')}])`)
       })
+    }
+    const restore = node.routeRestore
+    if (restore) {
+      const list = (paths: string[]) => '[' + paths.map(quote).join(', ') + ']'
+      const { patterns, modals, restricted, maxAge, target, frames, allowed } = restore
+      out.line(
+        `@ObservationIgnored let history = MvSavedStacks(patterns: ${list(patterns)}, modals: ${list(modals)}, restricted: ${list(restricted)}, maxAge: ${maxAge})`,
+      )
+      out.line('@ObservationIgnored private var ready = false')
+      out.block('func persist() {', () => {
+        out.line('guard ready else { return }')
+        out.line(
+          `${expression(target, site)} = history.save([${frames.map((f) => quote(f.name) + ': ' + identifier(f.path)).join(', ')}])`,
+        )
+      })
+      out.block('private init() {', () => {
+        out.line(
+          `let saved = history.load(${expression(target, site)}, allowed: ${allowed ? expression(allowed, site) : 'true'})`,
+        )
+        for (const frame of frames)
+          out.line(
+            `if let stack = saved[${quote(frame.name)}] { ${identifier(frame.path)} = stack }`,
+          )
+        out.line('ready = true')
+        if (diagnostics) out.line('capture("initial")')
+      })
+    } else if (diagnostics) {
       out.line('private init() { capture("initial") }')
     }
     for (const state of node.state) {
@@ -47,11 +74,18 @@ export function store(node: ir.Store, whole: Whole): string {
       out.line()
       const field = identifier(state.name)
       const property = `var ${field}: ${typeName(state.type)} = ${seed}`
-      const frame = diagnostics?.frames.find((f) => f.path === state.name)
+      const frame = (diagnostics?.frames ?? restore?.frames ?? node.routeResults)?.find(
+        (f) => f.path === state.name,
+      )
       if (frame)
         out.block(property + ' {', () =>
           out.block('didSet {', () => {
             out.line(`guard oldValue != ${field} else { return }`)
+            if (node.routeResults)
+              out.line(`MvRouteResults.changed(${quote(frame.name)}, ${field})`)
+            if (restore) out.line('persist()')
+            if (!diagnostics) return
+            if (restore) out.line('guard ready else { return }')
             out.line(`diagnostics.event(${quote(frame.name)}, ${field}.last ?? "")`)
             out.line('capture("navigation")')
           }),

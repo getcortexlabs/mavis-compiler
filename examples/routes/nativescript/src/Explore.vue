@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router-ns'
+import { placeData } from './place-data'
 const router = useRouter()
+
+function visitKyoto() {
+  router.preload('/saved/Kyoto')
+  router.preloadData('/saved/Kyoto', placeData)
+  router.push({ name: 'place', params: { id: 'Kyoto' } })
+}
 </script>
 
 <template>
   <Page>
     <StackLayout padding="24">
       <Label text="Explore places" fontSize="24" />
-      <Button text="Visit Kyoto" @tap="router.push({ name: 'place', params: { id: 'Kyoto' } })" />
+      <Button text="Visit Kyoto" @tap="visitKyoto" />
       <Button
         text="Open Porto map"
         @tap="

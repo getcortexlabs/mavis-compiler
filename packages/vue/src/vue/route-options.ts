@@ -150,7 +150,7 @@ export function readGuard(
 }
 
 /** Literal limits can include a product, e.g. 512 * 1024. */
-function size(node: ts.Expression): number {
+export function size(node: ts.Expression): number {
   if (ts.isNumericLiteral(node)) return Number(node.text)
   if (ts.isParenthesizedExpression(node)) return size(node.expression)
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AsteriskToken)
@@ -188,4 +188,105 @@ export function diagnosticsOptions(node: ts.Expression) {
   const maxRecords = limit(limits, 'maxRecords', 500, 1, 10000)
   const maxBytes = limit(limits, 'maxBytes', 1024 * 1024, 1024, 8 * 1024 * 1024)
   if (maxRecords && maxBytes) return { maxEvents, maxRecords, maxBytes }
+}
+
+/** The native binary already contains every screen. Preparation only runs on an
+ * explicit preload call. Keep independently validated budgets for code and data. */
+export function preloadOptions(node: ts.Expression) {
+  const options = fields(node, ['concurrency', 'maxEntries', 'ttl'])
+  if (!options) return
+  const read = (name: string, fallback: number) =>
+    options.has(name) ? size(options.get(name)!) : fallback
+  const limits = {
+    concurrency: read('concurrency', 2),
+    maxEntries: read('maxEntries', 16),
+    ttl: read('ttl', 30000),
+  }
+  if (Object.values(limits).every((v) => Number.isSafeInteger(v) && v > 0 && v <= 2147483647))
+    return limits
+}
+
+/** A single custom URL scheme with optional dispatch by first path segment. */
+export function linkOptions(
+  node: ts.Expression,
+): import('@rafaelaugusto/mavis-compiler-ir').RouteLinks | undefined {
+  const options = fields(node, ['schemes', 'frame'])
+  const schemes = options?.get('schemes')
+  if (!schemes || !ts.isArrayLiteralExpression(schemes) || schemes.elements.length !== 1) return
+  const literal = schemes.elements[0]!
+  if (!ts.isStringLiteralLike(literal)) return
+  const scheme = literal.text.toLowerCase()
+  if (
+    !/^[a-z][a-z0-9+.\-]*$/.test(scheme) ||
+    ['http', 'https', 'file', 'data', 'javascript', 'content', 'intent'].includes(scheme)
+  )
+    return
+  const fn = options?.get('frame')
+  if (!fn) return { scheme, frames: [] }
+  if (!ts.isArrowFunction(fn) || fn.modifiers?.length || fn.parameters.length !== 1) return
+  const param = fn.parameters[0]!
+  if (!ts.isIdentifier(param.name) || param.initializer || param.dotDotDotToken) return
+  if (ts.isStringLiteralLike(fn.body) && fn.body.text)
+    return { scheme, frames: [], fallback: fn.body.text }
+  if (!ts.isBlock(fn.body) || fn.body.statements.length !== 2) return
+  const [first, last] = fn.body.statements
+  if (
+    !first ||
+    !ts.isVariableStatement(first) ||
+    !(first.declarationList.flags & ts.NodeFlags.Const) ||
+    first.declarationList.declarations.length !== 1 ||
+    !last ||
+    !ts.isReturnStatement(last) ||
+    !last.expression ||
+    !ts.isConditionalExpression(last.expression)
+  )
+    return
+  const { name, initializer: read } = first.declarationList.declarations[0]!
+  if (
+    !ts.isIdentifier(name) ||
+    !read ||
+    !ts.isElementAccessExpression(read) ||
+    !ts.isNumericLiteral(read.argumentExpression) ||
+    read.argumentExpression.text !== '1'
+  )
+    return
+  const split = read.expression
+  if (
+    !ts.isCallExpression(split) ||
+    split.arguments.length !== 1 ||
+    !ts.isStringLiteralLike(split.arguments[0]!) ||
+    split.arguments[0]!.text !== '/' ||
+    !ts.isPropertyAccessExpression(split.expression) ||
+    split.expression.name.text !== 'split'
+  )
+    return
+  const path = split.expression.expression
+  if (
+    !ts.isPropertyAccessExpression(path) ||
+    path.name.text !== 'path' ||
+    !ts.isIdentifier(path.expression) ||
+    path.expression.text !== param.name.text
+  )
+    return
+  const { condition, whenTrue, whenFalse } = last.expression
+  if (
+    !ts.isIdentifier(whenTrue) ||
+    whenTrue.text !== name.text ||
+    !ts.isStringLiteralLike(whenFalse) ||
+    !whenFalse.text ||
+    !ts.isCallExpression(condition) ||
+    condition.arguments.length !== 1 ||
+    !ts.isIdentifier(condition.arguments[0]!) ||
+    condition.arguments[0]!.text !== name.text ||
+    !ts.isPropertyAccessExpression(condition.expression) ||
+    condition.expression.name.text !== 'includes' ||
+    !ts.isArrayLiteralExpression(condition.expression.expression)
+  )
+    return
+  const frames: string[] = []
+  for (const frame of condition.expression.expression.elements) {
+    if (!ts.isStringLiteralLike(frame) || !frame.text || frames.includes(frame.text)) return
+    frames.push(frame.text)
+  }
+  return { scheme, frames, fallback: whenFalse.text }
 }

@@ -1,9 +1,21 @@
 import { createRouter } from 'vue-router-ns'
+import { history } from './history'
+import { placeData } from './place-data'
 import Explore from './Explore.vue'
 import Saved from './Saved.vue'
 import { signedIn } from './session'
 
 export const router = createRouter({
+  restore: history,
+  preload: { concurrency: 2, maxEntries: 8, ttl: 30_000 },
+  preloadData: { concurrency: 2, maxEntries: 8, ttl: 30_000 },
+  links: {
+    schemes: ['mavisroutes'],
+    frame: (location) => {
+      const tab = location.path.split('/')[1]
+      return ['saved'].includes(tab) ? tab : 'explore'
+    },
+  },
   diagnostics: { maxEvents: 50, recording: { maxRecords: 100, maxBytes: 128 * 1024 } },
   routes: [
     {
@@ -28,6 +40,7 @@ export const router = createRouter({
         {
           path: ':id',
           name: 'place',
+          meta: { loaders: placeData },
           component: () => import('./Place.vue'),
           children: [
             {

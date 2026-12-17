@@ -4,6 +4,7 @@ import type { Stores } from './stores.js'
 export type RouteAction = 'push' | 'replace' | 'back' | 'backToRoot'
 export interface RouteOperation {
   kind: RouteAction
+  resultKind?: ir.RouteResult
   frame?: string
   withParents?: boolean
   clearHistory?: boolean
@@ -73,6 +74,7 @@ export function connectRoutes(
   })
   const frames: Frame[] = [...stores.routerViews.values()]
   let selection: ir.StateReference | undefined
+  let hostComponent: ir.Component | undefined
   const update = (
     operation: Pick<RouteOperation, 'kind' | 'withParents' | 'clearHistory'>,
     path: ir.StateReference,
@@ -122,8 +124,11 @@ export function connectRoutes(
           const path = node.destination?.path
           if (path?.kind === 'state' && path.store === ir.ROUTER_STORE) {
             host = true
+            hostComponent = component
             node.includesRoot = true
-            if (stores.routes.some((r) => r.modal))
+            if (stores.pageState)
+              node.routeFrame = frames.find((f) => f.path.name === path.name)?.name
+            if (stores.pageState || stores.routes.some((r) => r.modal))
               node.routeModals = stores.routes.map(({ path: pattern, modal }) => ({
                 pattern,
                 modal,
@@ -263,6 +268,100 @@ export function connectRoutes(
       : selection
   }
 
+  const links = stores.routeLinks
+  if (hostComponent && links && frames.length) {
+    const { span } = hostComponent
+    const missing = [...links.frames, ...(links.fallback ? [links.fallback] : [])].find(
+      (name) => !frames.some((f) => f.name === name),
+    )
+    if (hostComponent.links || missing) {
+      diagnostics.push({
+        code: 'unsupported-link',
+        span,
+        message: missing
+          ? 'No RouterView is named ' + missing
+          : 'Use either router links or onLink on the host',
+      })
+    } else {
+      hostComponent.routeScheme = links.scheme
+      const type = { kind: 'string' } as const
+      const to: ir.LocalReference = { kind: 'local', name: 'to', type }
+      const url: ir.LocalReference = { kind: 'local', name: 'mvURL', type }
+      const selected = selection
+      const frame: ir.Expression | undefined = links.fallback
+        ? {
+            kind: 'invoke',
+            function: ir.ROUTE_FRAME,
+            native: true,
+            arguments: [to, list(links.frames), ir.text(links.fallback)],
+            type,
+          }
+        : selected
+      const enter = (f: Frame): ir.Statement[] => [
+        ...(links.fallback && selected && f.tab ? [assign(selected, ir.text(f.tab), span)] : []),
+        update({ kind: 'push', withParents: true }, f.path, span),
+      ]
+      const dispatch = frames.slice(1).reduceRight<ir.Statement[]>(
+        (otherwise, f) =>
+          frame
+            ? [
+                {
+                  kind: 'if',
+                  condition: matches(frame, links.fallback ? f.name : (f.tab ?? f.name)),
+                  then: enter(f),
+                  else: otherwise,
+                  span,
+                },
+              ]
+            : otherwise,
+        enter(frames[0]!),
+      )
+      hostComponent.links = {
+        event: 'link',
+        parameters: [url.name],
+        body: [
+          {
+            kind: 'let',
+            name: to.name,
+            mutable: false,
+            span,
+            type,
+            value: {
+              kind: 'invoke',
+              native: true,
+              function: ir.ROUTE_LINK,
+              arguments: [url, ir.text(links.scheme), list(stores.routes.map((r) => r.path))],
+              type,
+            },
+          },
+          {
+            kind: 'if',
+            span,
+            condition: { kind: 'not', operand: matches(to, ''), type: { kind: 'boolean' } },
+            then: dispatch,
+            else: [],
+          },
+        ],
+      }
+    }
+  }
+  if (stores.pageState && frames.length && !stores.routeRestore)
+    diagnostics.push({
+      code: 'unsupported-router',
+      span: stores.pageState,
+      message: 'usePageState requires a router with a supported restore adapter',
+    })
+  if (stores.routeRestore && frames.length) {
+    const store = stores.all.find((s) => s.name === ir.ROUTER_STORE)!
+    store.routeRestore = {
+      ...stores.routeRestore,
+      frames: frames.map((f) => ({ name: f.name, path: f.path.name, initial: f.initial })),
+      patterns: stores.routes.map((r) => r.path),
+      restricted: stores.routes.filter((r) => r.protected).map((r) => r.path),
+      modals: stores.routes.filter((r) => r.modal).map((r) => r.path),
+      allowed: stores.routerGuard?.allowed,
+    }
+  }
   if (stores.routeLimits && frames.length) {
     const store = stores.all.find((s) => s.name === ir.ROUTER_STORE)!
     store.routeDiagnostics = {
@@ -282,6 +381,50 @@ export function connectRoutes(
   for (const operation of operations) {
     const { frame, declaration } = operation
     const { span } = declaration
+    if (operation.resultKind && frames.length)
+      stores.routerStore(span).routeResults = frames.map((f) => ({
+        name: f.name,
+        path: f.path.name,
+      }))
+    const run = (path: ir.StateReference): ir.Statement[] => {
+      const move = update(operation, path, span)
+      const type = operation.resultKind
+      if (!type) return [move]
+      const key = ir.text(frames.find((f) => f.path.name === path.name)?.name ?? 'default')
+      if (operation.kind === 'back')
+        return [
+          {
+            kind: 'call',
+            native: true,
+            function: ir.routeReply(type),
+            arguments: [key, path, { kind: 'local', name: 'answer', type: { kind: type } }],
+            span,
+          },
+          move,
+        ]
+      const previous: ir.LocalReference = { kind: 'local', name: 'previous', type: path.type }
+      return [
+        { kind: 'let', mutable: false, name: previous.name, value: path, type: path.type, span },
+        move,
+        {
+          kind: 'return',
+          value: {
+            kind: 'invoke',
+            native: true,
+            function: ir.routeWait(type),
+            awaited: true,
+            arguments: [
+              key,
+              path,
+              previous,
+              { kind: 'local', name: 'to', type: { kind: 'string' } },
+            ],
+            type: ir.optional({ kind: type }),
+          },
+          span,
+        },
+      ]
+    }
     if (frame !== undefined) {
       const target = frames.find((f) => f.name === frame)
       if (!target) {
@@ -294,7 +437,7 @@ export function connectRoutes(
       }
       declaration.body = [
         ...(selection && target.tab ? [assign(selection, ir.text(target.tab), span)] : []),
-        update(operation, target.path, span),
+        ...run(target.path),
       ]
     } else if (selection && frames.length) {
       const selected = selection
@@ -306,16 +449,16 @@ export function connectRoutes(
                 {
                   kind: 'if',
                   condition: matches(selected, frame.tab),
-                  then: [update(operation, frame.path, span)],
+                  then: run(frame.path),
                   else: otherwise,
                   span,
                 },
               ]
             : otherwise,
-        [update(operation, frames[0]!.path, span)],
+        run(frames[0]!.path),
       )
     } else {
-      declaration.body = [update(operation, frames[0]?.path ?? stores.routing(span), span)]
+      declaration.body = run(frames[0]?.path ?? stores.routing(span))
     }
   }
 }

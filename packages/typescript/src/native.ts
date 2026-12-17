@@ -32,6 +32,13 @@ const SETTLED = new Set([
   ir.ROUTE_PATH,
   ir.ROUTE_STACK,
   ir.ROUTE_QUERY,
+  ir.routeReply('boolean'),
+  ir.routeReply('double'),
+  ir.routeReply('string'),
+  ir.ROUTE_PRELOAD,
+  ir.ROUTE_PRELOAD_DATA,
+  ir.ROUTE_LINK,
+  ir.ROUTE_FRAME,
   ir.ROUTE_METRIC,
   ir.ROUTE_CHECKPOINT,
   ir.ROUTE_NAVIGATE,
@@ -82,6 +89,70 @@ const BUILT_INS: Readonly<Record<string, Pick<ir.NativeFunction, 'parameters' | 
   [ir.ROUTE_METRIC]: {
     parameters: [{ name: 'metric', type: { kind: 'string' } }],
     result: { kind: 'double' },
+  },
+  ...Object.fromEntries(
+    (['boolean', 'string', 'double'] as const).flatMap((kind) => {
+      const frame: ir.Parameter = { name: 'frame', type: { kind: 'string' } }
+      const stack: ir.Parameter = {
+        name: 'stack',
+        type: { kind: 'array', element: { kind: 'string' } },
+      }
+      return [
+        [
+          ir.routeWait(kind),
+          {
+            parameters: [
+              frame,
+              stack,
+              { ...stack, name: 'previous' },
+              { name: 'target', type: { kind: 'string' } },
+            ],
+            result: ir.optional({ kind }),
+          },
+        ],
+        [
+          ir.routeReply(kind),
+          { parameters: [frame, stack, { name: 'value', type: { kind } }], result: undefined },
+        ],
+      ]
+    }),
+  ),
+  [ir.ROUTE_PRELOAD]: {
+    parameters: [
+      { name: 'route', type: { kind: 'string' } },
+      { name: 'patterns', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'capacity', type: { kind: 'double' } },
+      { name: 'ttl', type: { kind: 'double' } },
+    ],
+    result: undefined,
+  },
+  [ir.ROUTE_PRELOAD_DATA]: {
+    parameters: [
+      ...['route', 'pattern', 'param', 'prefix'].map((name) => ({
+        name,
+        type: { kind: 'string' } as const,
+      })),
+      { name: 'keys', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'capacity', type: { kind: 'double' } },
+      { name: 'ttl', type: { kind: 'double' } },
+    ],
+    result: undefined,
+  },
+  [ir.ROUTE_LINK]: {
+    parameters: [
+      { name: 'url', type: { kind: 'string' } },
+      { name: 'scheme', type: { kind: 'string' } },
+      { name: 'patterns', type: { kind: 'array', element: { kind: 'string' } } },
+    ],
+    result: { kind: 'string' },
+  },
+  [ir.ROUTE_FRAME]: {
+    parameters: [
+      { name: 'route', type: { kind: 'string' } },
+      { name: 'frames', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'fallback', type: { kind: 'string' } },
+    ],
+    result: { kind: 'string' },
   },
   [ir.ROUTE_QUERY]: {
     parameters: ['route', 'name'].map((name) => ({ name, type: { kind: 'string' } })),

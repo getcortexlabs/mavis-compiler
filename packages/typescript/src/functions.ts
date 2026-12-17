@@ -112,22 +112,36 @@ export class SharedFunctions {
     kind: RouteAction,
     span: ir.Span,
     frame?: string,
-    options: { clearHistory?: boolean; withParents?: boolean } = {},
+    options: { clearHistory?: boolean; withParents?: boolean; resultKind?: ir.RouteResult } = {},
   ): Signature | undefined {
     if (!this.stores) return undefined
-    const key = JSON.stringify([kind, frame, !!options.clearHistory, !!options.withParents])
+    const resultKind = options.resultKind
+    const key = JSON.stringify([
+      kind,
+      frame,
+      !!options.clearHistory,
+      !!options.withParents,
+      resultKind,
+    ])
     const known = this.operations.get(key)
     if (known) return known.declaration
     const name =
       ROUTED[kind]! +
+      (resultKind ? 'Result' + resultKind : '') +
       (frame === undefined && !options.clearHistory && !options.withParents
         ? ''
         : 'To' + this.operations.size)
     const to: ir.Parameter = { name: 'to', type: { kind: 'string' } }
     const declaration: ir.FunctionDeclaration = {
       name,
-      parameters: kind === 'back' || kind === 'backToRoot' ? [] : [to],
-      result: undefined,
+      parameters:
+        kind === 'back' || kind === 'backToRoot'
+          ? resultKind
+            ? [{ name: 'answer', type: { kind: resultKind } }]
+            : []
+          : [to],
+      result: resultKind && kind === 'push' ? ir.optional({ kind: resultKind }) : undefined,
+      ...(resultKind && kind === 'push' && { async: true as const }),
       body: [],
       span,
     }

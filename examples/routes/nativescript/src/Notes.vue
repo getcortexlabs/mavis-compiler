@@ -16,7 +16,7 @@ function check() {
       <Label text="Check your train tickets and hotel address." textWrap="true" />
       <Button text="Capture navigation" @tap="check" />
       <Label :text="'Records ' + records" />
-      <Button text="Done" @tap="router.back()" />
+      <Button text="Done" @tap="router.back({ result: true })" />
     </StackLayout>
   </Page>
 </template>
