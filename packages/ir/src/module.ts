@@ -195,6 +195,8 @@ export interface FunctionDeclaration {
    * goes on at once; awaited, it gives back its result, or fails.
    */
   async?: true
+  /** A synchronous shared action that propagates an error to its caller. */
+  throws?: true
   parameters: Parameter[]
   /** The type of what it gives back, when it gives anything. */
   result: Type | undefined

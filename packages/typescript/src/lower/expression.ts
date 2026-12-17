@@ -961,8 +961,10 @@ function lowerCall(node: ts.CallExpression, context: Context): ir.Expression {
   if (
     ts.isPropertyAccessExpression(callee) &&
     (context.checker.isArrayType(context.checker.getTypeAtLocation(callee.expression)) ||
-      (context.jsonEntry &&
-        context.checker.isTupleType(context.checker.getTypeAtLocation(callee.expression))))
+      (context.checker.isTupleType(context.checker.getTypeAtLocation(callee.expression)) &&
+        (context.jsonEntry ||
+          (ts.isIdentifier(callee.expression) &&
+            context.stores?.catalogLength(callee.expression) !== undefined))))
   ) {
     return lowerArrayMethod(node, callee, context)
   }

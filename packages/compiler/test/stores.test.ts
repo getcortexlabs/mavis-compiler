@@ -624,6 +624,10 @@ export interface Plan { label: string }
 export const dates = [{ label: 'Friday' }, { label: 'Sunday' }] as const
 export const plans = ref<Record<string, Plan>>({})
 export const chats = ref<Record<string, string[]>>({})
+export function reserve(id:string, proposed: Plan) {
+  if(!dates.some((choice)=> choice.label === proposed.label)) throw new Error('Invalid date')
+  plans.value = {...plans.value, [id]: proposed}
+}
 export function plan(id: string): Plan {
   return plans.value[id] ?? { label: dates[0].label }
 }
@@ -637,12 +641,17 @@ export function send(id: string, message: string) {
 }`
   const view = `<script setup lang="ts">
 import { computed, ref } from 'vue'
-import { plan, send, chats } from './chat'
+import { plan, reserve, send, chats } from './chat'
 const name = ref<string | null>(null)
 const title = computed(() => plan('first').label)
 const size = computed(() => Object.keys(chats.value).length)
 function add() {
-  send('first', name.value || 'Guest')
+  try {
+    reserve('first',plan('first'))
+    send('first', name.value || 'Guest')
+  } catch (e) {
+    name.value = (e as Error).message
+  }
 }
 </script>
 <template><Column>
@@ -660,6 +669,10 @@ function add() {
       expect(output).toContain(
         target === 'swiftui' ? '.plans.revision' : '.takeIf { it.isNotEmpty() }',
       )
+      expect(output).toContain(target === 'swiftui' ? 'try reserve("first",' : 'reserve("first",')
+      expect(output).toContain(
+        target === 'swiftui' ? '_ proposed: Plan) throws' : 'throw Exception("Invalid date")',
+      )
       expect(output).toContain(target === 'swiftui' ? '.refreshing(id,' : '.mvRefresh(id,')
       expect(output).toContain(target === 'swiftui' ? 'keeping: 12)' : ', 12)')
       if (target === 'swiftui' && hasSwift) {
@@ -676,6 +689,20 @@ function add() {
       }
     }
   }, 60000)
+  it.each(["reserve('first', plan('first'))", 'reserve'])(
+    'requires a catch when an event calls %s directly',
+    (action) => {
+      const dir = project({
+        'chat.ts': source,
+        'Room.vue': view.replace('@click="add"', `@click="${action}"`),
+      })
+      const result = build(dir, 'Room.vue', 'swiftui')
+      expect(result.files).toEqual([])
+      expect(result.diagnostics.map((d) => d.message)).toContain(
+        'Call this throwing action inside a try with a catch',
+      )
+    },
+  )
   it.each([
     ['key !== id', "key !== 'other'"],
     ['key !== id', 'key === id'],

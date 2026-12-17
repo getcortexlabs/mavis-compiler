@@ -204,7 +204,7 @@ export function declared(node: ir.FunctionDeclaration, out: Writer, site: Site):
     node.parameters.map(({ name }) => name),
   )
   const later = site.awaitable?.has(node.name)
-  const effects = later ? ' async throws' : ''
+  const effects = later ? ' async throws' : node.throws ? ' throws' : ''
   const access = node.name === ir.BACKGROUND ? '' : 'private '
   const head = `${access}func ${member(node.name, site)}(${parameters.join(', ')})${effects}${result} {`
   out.block(head, () => {

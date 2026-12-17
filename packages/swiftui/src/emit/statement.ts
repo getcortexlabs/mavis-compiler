@@ -92,6 +92,7 @@ function statement(node: ir.Statement, out: Writer, site: Site): void {
       const used = (written: string) =>
         site.results.has(node.function) ? `_ = ${written}` : written
       if (node.awaited) out.line(used(`try await ${call}`))
+      else if (node.throws) out.line(used(`try ${call}`))
       else if (site.awaitable?.has(node.function)) {
         site.needs.add('launch')
         out.line(`mvLaunch { ${used(`try await ${call}`)} }`)

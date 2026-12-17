@@ -203,6 +203,10 @@ export async function saveTask(task: Task): Promise<Task> {
 
 The request is sent where the answer is read, and fails there when the server answers with an error, so `response.ok` always holds after it. A response that is never read is sent where `fetch` is awaited. `response.status`, `response.text()` and the other options of `fetch` are refused: `fetchJson` takes a query and files.
 
+## Synchronous validation in a TypeScript file {#shared-validation}
+
+A synchronous function imported from a `.ts` file can raise a validation error with `throw new Error(message)` when it returns no value. Call it inside a `try` with a `catch` or in an async function. The error stops the action at that point and reaches its caller. For a button, use a handler that catches the error.
+
 ## What is refused
 
-`throw` outside an async function is written inside a `try` that catches, as the function would otherwise fail where nothing awaits it. An async function, and `fetchJson`, are awaited where a value is read: `const books = loadBooks()` is refused. `Promise.all` over a native or over anything but calls written in an array, a `then` that does not close its function, and async arrow functions given to other functions are not supported yet.
+An async function, and `fetchJson`, are awaited where a value is read: `const books = loadBooks()` is refused. `Promise.all` over a native or over anything but calls written in an array, a `then` that does not close its function, and async arrow functions given to other functions are not supported yet.

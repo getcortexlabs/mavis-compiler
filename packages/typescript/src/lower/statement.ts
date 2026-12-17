@@ -312,7 +312,7 @@ function leaves(body: ir.Statement[], isLooping = false): boolean {
       case 'jump':
         return !isLooping
       case 'call':
-        return Boolean(node.awaited)
+        return Boolean(node.awaited || node.throws)
       case 'if':
         return leaves(node.then, isLooping) || leaves(node.else, isLooping)
       case 'try':
@@ -345,7 +345,7 @@ function waits(body: ir.Statement[]): boolean {
 
 /** `throw new Error(message)`, or the error that a `catch` was given, thrown again. */
 function lowerThrow(node: ts.ThrowStatement, context: Context): ir.Throw {
-  if (!context.async && !context.catching) {
+  if (!context.async && !context.catching && !context.throws) {
     throw refuse(
       context,
       node,
@@ -1388,9 +1388,17 @@ function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
     const own = context.bindings.function(node.expression)
     const called = own ?? sharedCalled(node, context)
     if (called) {
+      if (called.throws && !context.catching && !context.async && !context.throws)
+        throw refuse(
+          context,
+          node,
+          'unsupported-function',
+          'Call this throwing action inside a try with a catch',
+        )
       return {
         kind: 'call',
         function: called.name,
+        ...(called.throws && { throws: true as const }),
         ...(!own && { shared: true as const }),
         arguments: lowerArguments(node, called, context),
         span: context.span(node),

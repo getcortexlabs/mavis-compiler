@@ -243,6 +243,7 @@ export class SharedFunctions {
       ...context,
       result: signature.result,
       async: signature.async,
+      throws: signature.throws,
     })
     if (context.diagnostics.length > 0) {
       read.isRefused = true
@@ -286,8 +287,23 @@ export class SharedFunctions {
       !returned || returned.flags & ts.TypeFlags.Void
         ? undefined
         : lowerType(returned, name, context)
-    return { name: name.text, parameters, result }
+    return {
+      name: name.text,
+      parameters,
+      result,
+      ...(!result && escapes(node.body) && { throws: true as const }),
+    }
   }
+}
+
+/** Inspect the body before lowering recursive calls. A nested function owns
+ * its throws, and a local catch handles only the associated try block. */
+function escapes(node: ts.Node): boolean {
+  if (ts.isFunctionLike(node)) return false
+  if (ts.isThrowStatement(node)) return true
+  if (ts.isTryStatement(node) && node.catchClause)
+    return escapes(node.catchClause) || (!!node.finallyBlock && escapes(node.finallyBlock))
+  return !!ts.forEachChild(node, (child) => escapes(child) || undefined)
 }
 
 function isComposable(declaration: Shared): boolean {
@@ -328,6 +344,13 @@ export function namedFunction(
       `${node.getText()} cannot be called: its declaration is refused`,
     )
   }
+  if (found?.throws)
+    throw refuse(
+      context,
+      node,
+      'unsupported-function',
+      'Call this throwing action inside a try with a catch',
+    )
   return found ? { ...found, shared: true } : undefined
 }
 

@@ -203,6 +203,10 @@ export async function saveTask(task: Task): Promise<Task> {
 
 A requisição é enviada onde a resposta é lida, e falha ali quando o servidor responde com um erro, então `response.ok` sempre vale depois dela. Uma resposta que nunca é lida é enviada onde o `fetch` é aguardado. `response.status`, `response.text()` e as outras opções do `fetch` são recusados: `fetchJson` aceita uma query e arquivos.
 
+## Validação síncrona em um arquivo TypeScript {#shared-validation}
+
+Uma função síncrona importada de um arquivo `.ts` pode lançar um erro de validação com `throw new Error(message)` quando não devolve um valor. Chame-a dentro de um `try` com `catch` ou numa função assíncrona. O erro interrompe a ação antes da atualização e chega ao chamador. Se um botão iniciar a ação, faça a chamada em uma função que trate o erro.
+
 ## O que é recusado {#what-is-refused}
 
-`throw` fora de uma função assíncrona é escrito dentro de um `try` que captura, porque a função falharia, caso contrário, onde nada a aguarda. Uma função assíncrona, e `fetchJson`, são aguardadas onde um valor é lido: `const books = loadBooks()` é recusado. `Promise.all` sobre uma função nativa ou sobre qualquer coisa que não sejam chamadas escritas em um array, um `then` que não fecha a sua função, e arrow functions assíncronas entregues a outras funções ainda não têm suporte.
+Uma função assíncrona, e `fetchJson`, são aguardadas onde um valor é lido: `const books = loadBooks()` é recusado. `Promise.all` sobre uma função nativa ou sobre qualquer coisa que não sejam chamadas escritas em um array, um `then` que não fecha a sua função, e arrow functions assíncronas entregues a outras funções ainda não têm suporte.
