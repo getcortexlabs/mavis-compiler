@@ -29,6 +29,8 @@ export type Helper =
   | 'splice'
   | 'index'
   | 'collections'
+  | 'limitedText'
+  | 'refresh'
   | 'lists'
   | 'strings'
   | 'dates'
@@ -166,10 +168,20 @@ export function expr(e: ir.Expression, ctx: Context): string {
     case 'nothing':
       return 'null'
     case 'coalesce':
+      if (e.empty)
+        return `(${read(e.value)}${e.value.type.kind === 'optional' ? '?' : ''}.takeIf { it.isNotEmpty() } ?: ${read(e.fallback)})`
       return `(${read(e.value)} ?: ${read(e.fallback)})`
     case 'unwrap':
       return `${read(e.value)}!!`
     case 'present':
+      if (e.truthy) {
+        const t = e.value.type.kind === 'optional' ? e.value.type.of : e.value.type
+        const v = read(e.value)
+        if (t.kind === 'string') return `(!${v}.isNullOrEmpty())`
+        if (t.kind === 'integer')
+          return e.value.type.kind === 'optional' ? `((${v} ?: 0L) != 0L)` : `(${v} != 0L)`
+        return `((${v})${e.value.type.kind === 'optional' ? '?' : ''}.let { it != 0.0 && !it.isNaN() } == true)`
+      }
       return `(${read(e.value)} != null)`
     case 'invoke':
       return `${e.native ? '' : `${ctx.owner}.`}${name(e.function)}(${e.arguments.map(read).join(', ')})`
@@ -351,6 +363,8 @@ export function expr(e: ir.Expression, ctx: Context): string {
       return e.fallback ? `(${found} ?: ${read(e.fallback)})` : `(${found})`
     }
     case 'slice': {
+      if (e.prefixLimit !== undefined)
+        return needed(ctx, 'limitedText', `${read(e.of)}.mvPrefix(${e.prefixLimit})`)
       if (e.checked) {
         const positions = [e.start, ...(e.end ? [e.end] : [])].map(read)
         return needed(ctx, 'collections', `${read(e.of)}.mvSubstring(${positions.join(', ')})`)
@@ -429,6 +443,13 @@ function madeDate({ from }: ir.MakeDate, ctx: Context): string {
 /** A record written out: a map that keeps its keys in order, as `mapOf` and `+` do. */
 function record(e: ir.RecordLiteral, ctx: Context): string {
   const read = (value: ir.Expression) => expr(value, ctx)
+  const [source, pair] = e.entries
+  if (e.refreshLimit && source && 'spread' in source && pair && 'key' in pair)
+    return needed(
+      ctx,
+      'refresh',
+      `${read(source.spread)}.mvRefresh(${read(pair.key)}, ${read(pair.value)}, ${e.refreshLimit})`,
+    )
   const made = `mapOf<String, ${type(e.type.value, ctx)}>`
   const parts: string[] = []
   let pairs: string[] = []

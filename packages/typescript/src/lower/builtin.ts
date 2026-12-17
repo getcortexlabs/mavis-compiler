@@ -2,6 +2,7 @@ import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
 import { refuse, type Context } from './context.js'
 import { isDateFormat, lowerDateFormat, lowerDateGlobal, lowerDateMethod } from './dates.js'
+import { refreshRecord } from './json.js'
 import { caughtError, lowerExpression } from './expression.js'
 import { describeType, isDateType } from './type.js'
 
@@ -265,6 +266,10 @@ function lowerGlobal(name: string, node: ts.CallExpression, context: Context): i
     const element = part === 'keys' ? ({ kind: 'string' } as const) : of.type.value
     return { kind: 'recordPart', part, of, type: { kind: 'array', element } }
   }
+  if (name === 'Object.fromEntries') {
+    const record = refreshRecord(node, context)
+    if (record) return record
+  }
   if (name === 'Object.entries') {
     throw unsupported(
       'Object.entries goes in a for…of, as in for (const [key, value] of Object.entries(record)), for now',
@@ -409,8 +414,22 @@ export function lowerSlice(of: ir.Expression, node: ts.CallExpression, context: 
       'slice takes where to start and where to end, each a number written as it is',
     )
   }
+  const prefix =
+    (context.stores ?? context.settings)?.nativeScript &&
+    of.type.kind === 'string' &&
+    first &&
+    ts.isNumericLiteral(first) &&
+    Number(first.text) === 0 &&
+    second &&
+    ts.isNumericLiteral(second)
+      ? Number(second.text)
+      : undefined
   return {
     kind: 'slice',
+    ...(prefix !== undefined &&
+      Number.isSafeInteger(prefix) &&
+      prefix >= 0 &&
+      prefix <= 2147483647 && { prefixLimit: prefix }),
     of,
     start: first ? position(first) : { kind: 'literal', value: 0, type: DOUBLE },
     end: second && position(second),

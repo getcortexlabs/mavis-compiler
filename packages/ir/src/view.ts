@@ -134,6 +134,8 @@ export interface Layers {
  */
 export interface Scroll {
   kind: 'scroll'
+  indicators?: boolean
+  pageScroll?: string
   axis: Axis
   content: View
   style: Style
@@ -361,6 +363,7 @@ export function controlRead(control: ControlValue): Expression {
 /** One line of text that the user edits, kept in `text` as they type. */
 export interface TextInput {
   kind: 'input'
+  maxLength?: number
   multiline?: true
   focused?: Expression
   focus?: Statement[]

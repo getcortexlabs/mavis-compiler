@@ -3,7 +3,7 @@ import ts from 'typescript'
 import { declareLocal, refuse, type Context } from './context.js'
 import { lowerCondition, lowerExpression } from './expression.js'
 import { inlineFunction, soleResult } from './getter.js'
-import { isStandard, supportedType } from './type.js'
+import { conform, isStandard, supportedType } from './type.js'
 
 const raw = { kind: 'json' } as const
 const bool = { kind: 'boolean' } as const
@@ -265,6 +265,116 @@ export function jsonExpression(node: ts.Expression, context: Context): ir.Expres
   return
 }
 
+function trailingLimit(call: ts.CallExpression): number | undefined {
+  const n = call.arguments[0]
+  if (
+    call.arguments.length !== 1 ||
+    !n ||
+    !ts.isPrefixUnaryExpression(n) ||
+    n.operator !== ts.SyntaxKind.MinusToken ||
+    !ts.isNumericLiteral(n.operand)
+  )
+    return
+  const limit = Number(n.operand.text)
+  return Number.isSafeInteger(limit) && limit > 0 && limit <= 2147483647 ? limit : undefined
+}
+
+/** Object.fromEntries([...Object.entries(record).filter(([k]) => k !== id), [id, value]].slice(-n)).
+ * Only remove a key when it is the very same binding the next entry inserts. */
+export function refreshRecord(
+  node: ts.CallExpression,
+  context: Context,
+): ir.RecordLiteral | undefined {
+  const slice = node.arguments[0]
+  if (
+    node.arguments.length !== 1 ||
+    !slice ||
+    !ts.isCallExpression(slice) ||
+    !ts.isPropertyAccessExpression(slice.expression) ||
+    slice.expression.name.text !== 'slice'
+  )
+    return
+  const limit = trailingLimit(slice)
+  const list = slice.expression.expression
+  if (!limit || !ts.isArrayLiteralExpression(list) || list.elements.length !== 2) return
+  const [spread, pair] = list.elements
+  if (
+    !spread ||
+    !ts.isSpreadElement(spread) ||
+    !pair ||
+    !ts.isArrayLiteralExpression(pair) ||
+    pair.elements.length !== 2
+  )
+    return
+  const [key, written] = pair.elements
+  const filter = spread.expression
+  if (
+    !key ||
+    !ts.isIdentifier(key) ||
+    !written ||
+    ts.isSpreadElement(written) ||
+    !ts.isCallExpression(filter) ||
+    filter.arguments.length !== 1 ||
+    !ts.isPropertyAccessExpression(filter.expression) ||
+    filter.expression.name.text !== 'filter'
+  )
+    return
+  const entries = filter.expression.expression
+  if (
+    !ts.isCallExpression(entries) ||
+    !builtinCall(entries, 'Object', 'entries', context) ||
+    entries.arguments.length !== 1
+  )
+    return
+  const fn = inlineFunction(filter.arguments[0])
+  const arg = fn?.parameters[0]
+  if (
+    !fn ||
+    !arg ||
+    fn.parameters.length !== 1 ||
+    arg.initializer ||
+    arg.dotDotDotToken ||
+    !ts.isArrayBindingPattern(arg.name) ||
+    arg.name.elements.length !== 1
+  )
+    return
+  const element = arg.name.elements[0]
+  const condition = soleResult(fn)
+  const symbol = (n: ts.Node) => context.checker.getSymbolAtLocation(n)
+  if (
+    !element ||
+    !ts.isBindingElement(element) ||
+    !ts.isIdentifier(element.name) ||
+    element.initializer ||
+    element.dotDotDotToken ||
+    !condition ||
+    !ts.isBinaryExpression(condition) ||
+    condition.operatorToken.kind !== ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+    !ts.isIdentifier(condition.left) ||
+    !ts.isIdentifier(condition.right) ||
+    !symbol(key) ||
+    symbol(key) !== symbol(condition.right) ||
+    !symbol(element.name) ||
+    symbol(element.name) !== symbol(condition.left)
+  )
+    return
+  const of = lowerExpression(entries.arguments[0]!, context)
+  const id = lowerExpression(key, context)
+  if (of.type.kind !== 'map' || id.type.kind !== 'string') return
+  const value = conform(
+    lowerExpression(written, context, of.type.value),
+    of.type.value,
+    written,
+    context,
+  )
+  return {
+    kind: 'record',
+    entries: [{ spread: of }, { key: id, value }],
+    refreshLimit: limit,
+    type: of.type,
+  }
+}
+
 /** Decode a typed record one entry at a time. The assertion supplies a decoder, not
  * permission to cast unchecked JSON to a model. Run the source predicate on each result. */
 function jsonEntries(node: ts.AsExpression, context: Context): ir.JsonEntries | undefined {
@@ -284,17 +394,8 @@ function jsonEntries(node: ts.AsExpression, context: Context): ir.JsonEntries | 
     ts.isPropertyAccessExpression(filter.expression) &&
     filter.expression.name.text === 'slice'
   ) {
-    const n = filter.arguments[0]
-    if (
-      filter.arguments.length !== 1 ||
-      !n ||
-      !ts.isPrefixUnaryExpression(n) ||
-      n.operator !== ts.SyntaxKind.MinusToken ||
-      !ts.isNumericLiteral(n.operand)
-    )
-      return
-    limit = Number(n.operand.text)
-    if (!Number.isSafeInteger(limit) || limit <= 0 || limit > 2147483647) return
+    limit = trailingLimit(filter)
+    if (!limit) return
     filter = filter.expression.expression
   }
   if (

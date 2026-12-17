@@ -294,3 +294,65 @@ export function pageDraft(
   }
   return { ref: names.get('$ref')!, key: key.text, field: names.get('$field')!, limit, choices }
 }
+
+/** Recognize the measured-offset composable, including its delay until content
+ * is tall enough. Bind the handlers as a group in the template. */
+export function pageScroll(call: ts.CallExpression, checker: ts.TypeChecker) {
+  if (call.arguments.length || !ts.isIdentifier(call.expression)) return
+  const symbol = checker.getSymbolAtLocation(call.expression)
+  if (!symbol || !(symbol.flags & ts.SymbolFlags.Alias)) return
+  const fn = checker.getAliasedSymbol(symbol).valueDeclaration
+  if (
+    !fn ||
+    !ts.isFunctionDeclaration(fn) ||
+    !fn.body ||
+    fn.parameters.length ||
+    fn.asteriskToken ||
+    fn.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) ||
+    fn.getSourceFile().fileName.includes('/node_modules/')
+  )
+    return
+  const names = shape(
+    fn.body,
+    `() => {
+    let $offset=0
+    let $pending:number|undefined
+    let $view:ScrollView|undefined
+    function $layout({object}) {
+      $view=object as ScrollView
+      if ($pending===undefined||$view.scrollableHeight<$pending) return
+      const $target=$pending
+      $pending=undefined
+      $view.scrollToVerticalOffset($target,false)
+      $offset=$target
+    }
+    function $scroll({object}) {
+      if ($pending===undefined) $offset=(object as ScrollView).verticalOffset
+    }
+    $register('$key',{
+      save:()=>({offset:$pending??$offset}),
+      restore($value){
+        if(!Number.isFinite($value.offset)||$value.offset<0) return
+        $pending=$value.offset
+        if($view) $layout({object:$view,eventName:'restore'})
+      }
+    })
+    return {$layout,$scroll}
+  }`,
+  )
+  if (!names?.get('$key')) {
+    for (const statement of fn.body.statements) {
+      if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression))
+        continue
+      const use = statement.expression.expression
+      if (!ts.isIdentifier(use)) continue
+      const registration = imported(fn.getSourceFile(), use.text)
+      if (registration?.module === 'vue-router-ns' && registration.name === 'usePageState')
+        return { unsupported: call.expression.text }
+    }
+    return
+  }
+  const register = imported(fn.getSourceFile(), names.get('$register')!)
+  if (register?.module !== 'vue-router-ns' || register.name !== 'usePageState') return
+  return { key: names.get('$key')!, layout: names.get('$layout')!, scroll: names.get('$scroll')! }
+}

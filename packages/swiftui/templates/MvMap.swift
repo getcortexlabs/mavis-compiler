@@ -3,6 +3,13 @@ import Foundation
 /// An object used as a dictionary, as `Record<string, T>` is: string keys, in the order each was
 /// first given a value, as JavaScript keeps them.
 struct MvMap<Value> {
+    // A computed value holds this token. Detach on the next write, even for an
+    // existing key. Model values in the record need no Hashable conformance.
+    final class Revision: Hashable, Sendable {
+        static func == (a: Revision, b: Revision) -> Bool { a === b }
+        func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+    }
+    private(set) var revision = Revision()
     private(set) var keys: [String] = []
     private var storage: [String: Value] = [:]
 
@@ -15,6 +22,7 @@ struct MvMap<Value> {
     subscript(key: String) -> Value? {
         get { storage[key] }
         set {
+            if !isKnownUniquelyReferenced(&revision) { revision = Revision() }
             if let newValue {
                 if storage.updateValue(newValue, forKey: key) == nil { keys.append(key) }
             } else if storage.removeValue(forKey: key) != nil {
@@ -33,6 +41,19 @@ struct MvMap<Value> {
         var copy = self
         copy[key] = value
         return copy
+    }
+
+    /// The input is enumerated before appending the new pair. JS puts array indices first.
+    func refreshing(_ key: String, _ value: Value, keeping limit: Int) -> MvMap {
+        func index(_ text: String) -> UInt32 {
+            guard let n = UInt32(text), String(n) == text else { return .max }
+            return n
+        }
+        let others = keys.filter { $0 != key }.sorted { index($0) < index($1) }
+        var result = MvMap()
+        for name in others.suffix(limit - 1) { result[name] = storage[name] }
+        result[key] = value
+        return result
     }
 
     func merging(_ other: MvMap) -> MvMap {

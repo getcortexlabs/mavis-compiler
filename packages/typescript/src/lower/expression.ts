@@ -240,7 +240,8 @@ function subscript(
       of.kind === 'array'
         ? of.elements.length
         : ts.isIdentifier(node.expression)
-          ? literalArrayLength(context.checker.getSymbolAtLocation(node.expression), context)
+          ? (literalArrayLength(context.checker.getSymbolAtLocation(node.expression), context) ??
+            (of.kind === 'computed' ? context.stores?.catalogLength(node.expression) : undefined))
           : undefined
     if (
       length === undefined ||
@@ -436,7 +437,12 @@ export function literalArrayLength(
 export function lowerCondition(node: ts.Expression, context: Context): ir.Expression {
   const condition = lowerExpression(node, context)
   if (condition.type.kind === 'boolean') return condition
-  if (condition.type.kind === 'optional') return truthy(condition, node, context)
+  if (
+    condition.type.kind === 'optional' ||
+    condition.type.kind === 'string' ||
+    ir.isNumeric(condition.type)
+  )
+    return truthy(condition, node, context)
   throw refuse(
     context,
     node,
@@ -451,6 +457,8 @@ export function lowerCondition(node: ts.Expression, context: Context): ir.Expres
  */
 function truthy(value: ir.Expression, node: ts.Node, context: Context): ir.Expression {
   const type = ir.present(value.type)
+  if (type.kind === 'string' || ir.isNumeric(type))
+    return { kind: 'present', truthy: true, value, type: BOOLEAN }
   if (type.kind === 'object' || type.kind === 'array') {
     return { kind: 'present', value, type: BOOLEAN }
   }
@@ -458,12 +466,7 @@ function truthy(value: ir.Expression, node: ts.Node, context: Context): ir.Expre
     const right: ir.Literal = { kind: 'literal', value: true, type: BOOLEAN }
     return { kind: 'comparison', operator: '==', left: value, right, type: BOOLEAN }
   }
-  throw refuse(
-    context,
-    node,
-    'unsupported-condition',
-    `JavaScript takes ${type.kind === 'string' ? 'an empty string' : 'zero'} as false too: compare it with null, as in value !== null`,
-  )
+  throw refuse(context, node, 'unsupported-condition', 'Compare this value with null explicitly')
 }
 
 function isNothing(node: ts.Expression): boolean {
@@ -666,10 +669,18 @@ function lowerBinary(node: ts.BinaryExpression, context: Context): ir.Expression
         ? guarded(context, node.left)
         : context,
     )
-    return logic && value.type.kind === 'optional' ? truthy(value, side, context) : value
+    return value
   }
-  const left = operand(node.left)
-  const right = operand(node.right)
+  const a = operand(node.left)
+  const b = operand(node.right)
+  if (
+    token.kind === ts.SyntaxKind.BarBarToken &&
+    ir.present(a.type).kind === 'string' &&
+    ir.present(b.type).kind === 'string'
+  )
+    return { kind: 'coalesce', empty: true, value: a, fallback: b, type: b.type }
+  const left = logic && a.type.kind === 'optional' ? truthy(a, node.left, context) : a
+  const right = logic && b.type.kind === 'optional' ? truthy(b, node.right, context) : b
   if (left.type.kind === 'date' && right.type.kind === 'date') {
     if (
       token.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
@@ -716,7 +727,10 @@ function lowerUnary(node: ts.PrefixUnaryExpression, context: Context): ir.Expres
   }
   const value = lowerExpression(node.operand, context)
   const operand =
-    !negates && value.type.kind === 'optional' ? truthy(value, node.operand, context) : value
+    !negates &&
+    (value.type.kind === 'optional' || value.type.kind === 'string' || ir.isNumeric(value.type))
+      ? truthy(value, node.operand, context)
+      : value
   if (!negates && operand.type.kind === 'boolean') return { kind: 'not', operand, type: BOOLEAN }
   if (negates && ir.isNumeric(operand.type)) {
     if (operand.kind === 'literal' && typeof operand.value === 'number' && operand.value !== 0) {

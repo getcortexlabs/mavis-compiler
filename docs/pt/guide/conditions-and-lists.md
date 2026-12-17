@@ -64,18 +64,11 @@ ForEach(1..<stars + 1, id: \.self) { star in
 
 O Mavis Compiler remove uma view do layout enquanto a expressão do `v-show` é falsa. Os dois backends emitem uma condicional para isso.
 
-## Uma condição é um booleano {#a-condition-is-a-boolean}
+## Condições de texto e número {#a-condition-is-a-boolean}
 
-Uma condição precisa ser um booleano. O JavaScript também aceita ali um número, uma string ou um array, e o Mavis Compiler não adivinha o que você quis dizer:
+Em um `v-if`, `if` ou ternário, um texto vazio, zero e `NaN` contam como falsos. Um texto com espaços conta como verdadeiro. Para verificar se um array tem itens, teste o tamanho.
 
 ```vue
 <Text v-if="items.length" :text="`${items.length} items`" />
 <Text v-if="note" :text="note" />
 ```
-
-```
-src/Cart.vue:10:18: error: A condition has to be a boolean for now, and this is a number [unsupported-condition]
-src/Cart.vue:11:18: error: A condition has to be a boolean for now, and this is a string [unsupported-condition]
-```
-
-Escritas como `items.length > 0` e `note !== ''`, as duas compilam.

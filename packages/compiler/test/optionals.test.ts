@@ -182,15 +182,13 @@ function read() {
     ).toEqual(["TS18047: 'item.value' is possibly 'null'."])
   })
 
-  it('asks for a comparison where JavaScript takes an empty string as false', () => {
+  it('accepts optional text conditions with JavaScript truthiness', () => {
     expect(
       refusals(`const name = ref<string | null>(null)
 function check() {
   if (name.value) name.value = ''
 }`),
-    ).toEqual([
-      'JavaScript takes an empty string as false too: compare it with null, as in value !== null',
-    ])
+    ).toEqual([])
   })
 
   it('tells null from undefined only where a value may be one of them', () => {

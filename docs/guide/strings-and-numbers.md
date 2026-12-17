@@ -62,7 +62,9 @@ A number that only ever holds integers is still an `Int`, and is written as text
 
 `split` takes a separator written in place as a string. It finds the separator among the UTF-16 code units, as JavaScript does, and keeps the empty pieces: `'a,,b'.split(',')` is `['a', '', 'b']`, and `''.split(',')` is `['']`. `split('')` cuts a string into code units, which can leave half of a character, so it is refused. So is a limit, for now.
 
-`slice(start, end)` on a string counts UTF-16 code units, as `.length` does. It can cut a character such as `😀` in half. Compose keeps that half, as JavaScript does. A Swift string cannot hold it, so SwiftUI refuses `slice` on a string. The text of `toISOString()` and of `toFixed()` only holds ASCII, so SwiftUI slices it where it is written, as in `date.toISOString().slice(0, 10)`, which is the [day of a date](/guide/dates#working-with-the-day). Any other text is refused, even when it is the same text held in a variable. Dart's `substring` follows the same rule, on the text of `toIso8601String()` and `fixed()`:
+In NativeScript apps, use `slice(0, n)` to cap the length of a string. Write `n` as a nonnegative integer literal. Both targets count UTF-16 code units, as `.length` does. When the limit falls inside a surrogate pair, they omit the pair. For example, `"a😀".slice(0, 2)` produces `"a"` in native code. JavaScript would keep the first half of the emoji.
+
+Outside NativeScript and for other ranges, Compose preserves the sliced units. SwiftUI accepts those ranges only on ASCII text produced directly by `toISOString()` or `toFixed()`, as in `date.toISOString().slice(0, 10)`.
 
 ```
 src/Initials.vue:6:3: error: slice on a string can cut a character that takes two UTF-16 code units in half, which a Swift string cannot hold: slice the text of toISOString() or toFixed() where it is written, as date.toISOString().slice(0, 10) [unsupported-slice]

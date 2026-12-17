@@ -155,6 +155,7 @@ function preview(node: ir.Component, site: Site, out: Writer): void {
 function cacheKey(root: ir.Expression, site: Site): string {
   const value = expression(root, site)
   const { kind } = ir.present(root.type)
+  if (kind === 'map') return `${value}${root.type.kind === 'optional' ? '?' : ''}.revision`
   return kind === 'double' || kind === 'array' || kind === 'object' ? `MvSame(${value})` : value
 }
 

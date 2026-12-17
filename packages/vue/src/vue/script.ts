@@ -38,7 +38,7 @@ import ts from 'typescript'
 import type { ComponentBindings } from './bindings.js'
 import { importedFromVue, isVueModule } from './imports.js'
 import { NATIVESCRIPT_CORE } from './nativescript.js'
-import { pageDraft } from './route-adapters.js'
+import { pageDraft, pageScroll } from './route-adapters.js'
 import { macros } from './macros.js'
 import { lowerWatchEffect, lowerWatcher } from './watch.js'
 
@@ -524,6 +524,41 @@ export function lowerScript(
         return
       }
     }
+    if (
+      !as &&
+      ts.isIdentifier(name) &&
+      initializer &&
+      ts.isCallExpression(initializer) &&
+      context.stores
+    ) {
+      const saved = pageScroll(initializer, checker)
+      if (saved) {
+        if ('unsupported' in saved)
+          throw refuse(
+            context,
+            initializer,
+            'unsupported-route',
+            `${saved.unsupported} uses usePageState in an unsupported helper. A scroll helper saves one offset and restores it once the view is tall enough`,
+          )
+        const page = name.getSourceFile().fileName.replace(/\.ts$/, '')
+        const span = context.span(initializer)
+        if (
+          !context.stores.routes.some((r) => r.file === page && !r.modal) ||
+          [...drafts.values(), ...bindings.pageScrolls.values()].some((d) => d.key === saved.key)
+        )
+          throw refuse(
+            context,
+            initializer,
+            'unsupported-route',
+            'A saved scroll position needs a unique page state key on a non-modal route',
+          )
+        if (!props.some((p) => p.routeEntry))
+          props.push({ name: 'mvRouteEntry', routeEntry: true, type: { kind: 'string' }, span })
+        bindings.pageScrolls.set(name.text, { ...saved, span, bound: false })
+        context.stores.pageState = span
+        return
+      }
+    }
     const refs = !as && initializer ? context.stores?.refsOf(initializer) : undefined
     if (refs && ts.isObjectBindingPattern(name)) {
       for (const element of name.elements) {
@@ -764,7 +799,7 @@ export function lowerScript(
         !routes.length ||
         routes.some((r) => r.modal) ||
         drafts.has(draft.ref) ||
-        [...drafts.values()].some((d) => d.key === draft.key) ||
+        [...drafts.values(), ...bindings.pageScrolls.values()].some((d) => d.key === draft.key) ||
         !states.some((s) => s.name.text === draft.ref && s.type.kind === 'string')
       )
         throw refuse(
@@ -774,7 +809,7 @@ export function lowerScript(
           'usePageState needs a unique key and a string ref with a guarded text restore on a non-modal page',
         )
       const { ref, ...options } = draft
-      if (!drafts.size)
+      if (!props.some((p) => p.routeEntry))
         props.push({ name: 'mvRouteEntry', routeEntry: true, type: { kind: 'string' }, span })
       drafts.set(ref, options)
       context.stores.pageState = span

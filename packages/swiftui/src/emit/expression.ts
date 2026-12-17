@@ -95,10 +95,23 @@ export function expression(node: ir.Expression, site: Site): string {
     case 'nothing':
       return 'nil'
     case 'coalesce':
+      if (node.empty)
+        return `(({ (text: String?) in text?.isEmpty == false ? text : nil })(${expression(node.value, site)}) ?? ${primary(node.fallback, site)})`
       return `(${primary(node.value, site)} ?? ${primary(node.fallback, site)})`
     case 'unwrap':
       return `${primary(node.value, site)}!`
     case 'present':
+      if (node.truthy) {
+        const type = node.value.type.kind === 'optional' ? node.value.type.of : node.value.type
+        const read = primary(node.value, site)
+        if (type.kind === 'string')
+          return node.value.type.kind === 'optional'
+            ? `(${read}?.isEmpty == false)`
+            : `(!${read}.isEmpty)`
+        if (type.kind === 'integer')
+          return node.value.type.kind === 'optional' ? `((${read} ?? 0) != 0)` : `(${read} != 0)`
+        return `({ (n: Double?) in n.map { $0 != 0 && !$0.isNaN } ?? false })(${read})`
+      }
       return `(${primary(node.value, site)} != nil)`
     case 'invoke':
       if (!node.native) {
@@ -256,6 +269,9 @@ function dateText({ of, format }: ir.DateText, site: Site): string {
 
 /** A record written out: its keys in order, each spread record merged in where it is written. */
 function record(node: ir.RecordLiteral, site: Site): string {
+  const [source, pair] = node.entries
+  if (node.refreshLimit && source && 'spread' in source && pair && 'key' in pair)
+    return `${primary(source.spread, site)}.refreshing(${expression(pair.key, site)}, ${expression(pair.value, site)}, keeping: ${node.refreshLimit})`
   const fresh = `${typeName(node.type)}()`
   const pairs = node.entries.flatMap((entry) =>
     'spread' in entry ? [] : [`(${expression(entry.key, site)}, ${expression(entry.value, site)})`],
@@ -365,6 +381,10 @@ function formatted(node: ir.Formatted, site: Site): string {
 /** Positions are numbers that may have a fraction, as JavaScript's are. */
 function slice(node: ir.Slice, site: Site): string {
   const text = node.of.type.kind === 'string'
+  if (node.prefixLimit !== undefined && !unpaired(node.of)) {
+    site.needs.add('textPrefix')
+    return `${primary(node.of, site)}.mvPrefix(${node.prefixLimit})`
+  }
   if (text && !unpaired(node.of)) {
     const [method, texts, example] = node.checked
       ? ['substring', 'toIso8601String() or fixed()', 'date.toIso8601String().substring(0, 10)']

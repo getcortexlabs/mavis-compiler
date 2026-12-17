@@ -46,6 +46,8 @@ export interface Draft {
 }
 
 export interface Source {
+  /** NativeScript fields and stored text truncate on whole UTF-16 pairs. */
+  nativeScript?: boolean
   imports: { name: string; from: string; span: ir.Span }[]
   text: string
   sheet: Sheet
@@ -225,6 +227,7 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   const stores = new Stores(root, project.program, project.checker, models, natives)
   functions.stores = stores
   stores.shared = functions
+  stores.nativeScript = units.some((unit) => unit.source?.nativeScript)
   stores.routes = units.flatMap((unit) => unit.source?.routes ?? [])
   stores.routeBudgets = units.find((unit) => unit.source?.routeBudgets)?.source?.routeBudgets
   stores.routeLimits = units.find((unit) => unit.source?.routeLimits)?.source?.routeLimits

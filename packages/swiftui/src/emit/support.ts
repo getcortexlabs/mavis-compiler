@@ -22,6 +22,7 @@ export type Helper =
   | 'roundedHalfUp'
   | 'slice'
   | 'textSlice'
+  | 'textPrefix'
   | 'substring'
   | 'sort'
   | 'split'
@@ -341,6 +342,16 @@ const STRING: Helpers = [
       '    while padding.count < target - units.count { padding += fill }',
       '    padding.removeLast(padding.count - (target - units.count))',
       '    return String(decoding: atStart ? padding + units : units + padding, as: UTF16.self)',
+      '}',
+    ],
+  ],
+  [
+    'textPrefix',
+    [
+      'func mvPrefix(_ limit: Int) -> String {',
+      '    var units = utf16.prefix(limit)',
+      '    if let last = units.last, (0xD800...0xDBFF).contains(last) { units = units.dropLast() }',
+      '    return String(decoding: units, as: UTF16.self)',
       '}',
     ],
   ],

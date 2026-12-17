@@ -126,6 +126,7 @@ export class Stores {
   routeBudgets?: { preload?: ir.PreloadBudget; preloadData?: ir.PreloadBudget }
   routeLimits?: ir.RouteLimits
   routerGuard?: { allowed: Kept; redirect: string; query?: string }
+  nativeScript = false
   routes: readonly {
     file?: string
     loader?: ir.RouteCatalog
@@ -604,6 +605,23 @@ export class Stores {
     return this.routes.find(
       (r) => r.loader?.file === d.getSourceFile().fileName && r.loader?.name === name,
     )
+  }
+
+  /** Only a read-only literal catalog guarantees its initial bounds at every read. */
+  catalogLength(node: ts.Identifier): number | undefined {
+    const decl = scriptDeclaration(node, this.checker)
+    if (
+      !decl ||
+      !ts.isVariableDeclaration(decl) ||
+      !decl.initializer ||
+      !ts.isAsExpression(decl.initializer) ||
+      decl.initializer.type.getText() !== 'const'
+    )
+      return
+    const held = this.constant(decl)
+    const initial =
+      held && this.data.get(decl.getSourceFile())?.state.find((s) => s.name === held.name)?.initial
+    return initial?.kind === 'array' ? initial.elements.length : undefined
   }
 
   /** The allowed keys of a literal catalog used to validate a restored selection. */

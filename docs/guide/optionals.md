@@ -65,9 +65,10 @@ TypeScript narrows a value once the code checks it, for example with `if (select
 
 A prop or field written with `?` and left out holds `nil` or `null`. A function whose result may be missing returns `nil` or `null` when its end is reached.
 
+For optional text, `name || "Guest"` covers both missing and empty values. Use `name ?? "Guest"` to preserve the empty string. Check `count != null` when zero is a valid value.
+
 ## What is refused
 
-- A string or a number that may be missing is not taken as a condition: JavaScript also takes `''` and `0` as false. Compare it with `null` instead.
 - `===` and `!==` are refused for a value that may be both `null` and `undefined`, because they tell the two apart. Use `== null` or `!= null`, which take both.
 - A value that may be missing is not shown as text. Give it a fallback with `??`.
 - `?.length`, a callback prop with `?`, and numbers that may be missing as integers are not supported yet. Numbers that may be missing stay `Double`.

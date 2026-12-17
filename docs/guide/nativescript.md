@@ -75,6 +75,8 @@ npx @rafaelaugusto/mavis-compiler build src/app.ts --target swiftui --app Tasks 
 
 `isEnabled` disables an element while it is false. The attributes of style, as `margin`, `padding`, `horizontalAlignment`, `fontSize`, `color` and `textWrap`, the rules of `app.css` and the classes of the `<style>` of the component, including rules for an element, as `Label { font-size: 15 }`, and for an element inside another, as `.card Image`, are read as in [layout and style](/guide/layout-and-style). A message about an element names it as it was written, as `maxLines is not supported on Label yet`.
 
+Set `maxLength="500"` on a `TextField` or `TextView` to limit edits to 500 UTF-16 code units. Use a positive integer literal. An emoji that needs two units fits only when both are available. In conditions such as `v-if="draft.length"`, zero, `NaN`, empty text and missing values count as false. Use `name || "Guest"` for a fallback that also covers empty text.
+
 ## Tabs
 
 Put a `TabView` at the root or directly inside a `Page`. Give each `TabViewItem` a title and one child, such as a layout, a `Page` or a `Frame`. The first tab has index zero. Set `selectedIndex="1"` to open the second tab. With `v-model:selectedIndex`, tapping a tab updates the number and assigning a number selects the corresponding tab.
@@ -178,6 +180,26 @@ The [Routes example](https://github.com/rafaelaugustos/mavis-compiler/tree/main/
 The `restore` adapter in `history.ts` saves a version 2 snapshot through `ApplicationSettings`. It uses one key and checks the version, timestamp and string paths. Each frame restores its own stack. Expired snapshots, modal sheets and pages that require a missing session stay closed. The tab selection still comes from the app. Avoid putting secrets in route URLs or saved drafts.
 
 In `Place.vue`, enter a travel note and restart the app. The note belongs to that entry in that tab. Popping the page discards its note. The supported `usePageState` form saves one string ref per key and restores it after a string check, optionally with a literal `.slice(0, limit)`. A selection can also check membership with `destinations.some((row) => row.id === value.selection)` against a static catalog. Page data is limited to 8 KiB. Object drafts, migrations and arbitrary restore callbacks are unsupported.
+
+Scroll to **Explore London**, switch tabs and return. The same position survives a restart. The example uses the adapter in `scroll.ts`. The compiler matches its structure and binds all three events from one instance to one vertical `ScrollView`. Each stack entry saves its own position in density-independent units. Restoration waits for the content to be tall enough. Popping the page discards its position.
+
+```vue
+<script setup lang="ts">
+import { useTravelScroll } from './scroll'
+const position = useTravelScroll()
+</script>
+
+<template>
+  <ScrollView
+    scrollBarIndicatorVisible="false"
+    @loaded="position.measure"
+    @layoutChanged="position.measure"
+    @scroll="position.moved"
+  >
+    <StackLayout>…</StackLayout>
+  </ScrollView>
+</template>
+```
 
 ```ts
 const confirmed = await router.pushForResult<boolean>('/notes')
@@ -298,6 +320,21 @@ watch(saved, (ids) => ApplicationSettings.setString('saved', JSON.stringify(ids)
 Read `JSON.parse` into a local `const` in a `try` with a `catch`. Check a field with `typeof`, `Number.isFinite` or `Number.isInteger` before using it. For a string list, guard the array and filter by type first. A typed `Object.fromEntries(Object.entries(value).filter(...)) as Record<string, T>` decodes entries individually and drops values that fail decoding or the predicate. An optional `.slice(-n)` after the filter keeps the last `n` accepted entries.
 
 The watcher takes a ref declared in that module and one setter call. Pass the callback parameter directly to `setBoolean`, `setNumber` or `setString`, or wrap it in `JSON.stringify` for `setString`. The generated setter updates the settings value on assignment. You can specify `{ flush: 'sync' }`. Deep watchers, arbitrary callback bodies, general casts and unchecked JSON reads are unsupported.
+
+To update a bounded record, remove the old key, append the pair and keep the last entries. The comparison and the new pair must use the same identifier. Use positive integer literals for the limits. This example keeps up to 12 conversations with up to 30 messages each.
+
+```ts
+const messages = ref<Record<string, string[]>>({})
+
+function send(id: string, text: string) {
+  messages.value = Object.fromEntries(
+    [
+      ...Object.entries(messages.value).filter(([key]) => key !== id),
+      [id, [...(messages.value[id] ?? []), text].slice(-30)],
+    ].slice(-12),
+  )
+}
+```
 
 ## What is not supported yet
 

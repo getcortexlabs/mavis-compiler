@@ -4,7 +4,6 @@
 18:7 unsupported-call: bump changes state, so it cannot be called where a value is only read
 30:35 unsupported-expression: filter takes a function written here that names the element, and its position when it needs it, and only returns an expression, for now
 31:35 unsupported-expression: filter takes a function written here that names the element, and its position when it needs it, and only returns an expression, for now
-35:47 unsupported-condition: A condition has to be a boolean for now, and this is a string
 36:40 unsupported-expression: indexOf takes the value to look for and nothing else, for now
 37:28 unsupported-expression: splice changes the array, so it is a statement of its own and gives nothing back, for now
 38:3 unsupported-statement: splice takes where to start and how many elements to take out, and puts none in, for now

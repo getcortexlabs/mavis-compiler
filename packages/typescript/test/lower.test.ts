@@ -247,7 +247,7 @@ describe('refusals', () => {
     expect(refusals("let count = 0\nfunction run() { count = 'one' }")).toEqual(['2:18 typescript'])
   })
 
-  it('takes only a boolean as a condition', () => {
+  it('tests numeric and text conditions with JavaScript truthiness', () => {
     const source = `let count = 0
 let name = ''
 function run() {
@@ -255,20 +255,28 @@ function run() {
   if (name) { count = 1 } else { count = 2 }
 }
 let label = count ? 'some' : 'none'`
-    expect(refusals(source)).toEqual([
-      '7:13 unsupported-condition',
-      '4:7 unsupported-condition',
-      '5:7 unsupported-condition',
+    expect(body(source)).toMatchObject([
+      { kind: 'if', condition: { kind: 'present', truthy: true, value: { name: 'count' } } },
+      { kind: 'if', condition: { kind: 'present', truthy: true, value: { name: 'name' } } },
     ])
+    expect(initial(source)).toMatchObject({
+      kind: 'conditional',
+      condition: { kind: 'present', truthy: true },
+    })
   })
 
   it('does not guess what a loose or a mixed operator means', () => {
     expect(refusals('let count = 0\nlet same = count == 1')).toEqual(['2:18 unsupported-operator'])
     expect(refusals("let name = ''\nlet first = name < 'm'")).toEqual(['2:13 unsupported-operands'])
-    expect(refusals("let name = ''\nlet shown = name || 'Nobody'")).toEqual([
-      '2:13 unsupported-operands',
-    ])
-    expect(refusals('let count = 0\nlet none = !count')).toEqual(['2:12 unsupported-operands'])
+    expect(refusals("let name = ''\nlet shown = name || 5")).toEqual(['2:5 unsupported-type'])
+    expect(initial("let name = ''\nlet shown = name || 'Nobody'")).toMatchObject({
+      kind: 'coalesce',
+      empty: true,
+    })
+    expect(initial('let count = 0\nlet none = !count')).toMatchObject({
+      kind: 'not',
+      operand: { kind: 'present', truthy: true },
+    })
     expect(refusals("let ready = true\nlet mixed = `${ready ? 'yes' : 0}`")).toEqual([
       '2:16 unsupported-operands',
     ])
@@ -455,10 +463,10 @@ function run() {
     ])
   })
 
-  it('asks a function of a method for a condition, as anywhere else', () => {
-    expect(refusals(`${SIZES}let some = sizes.filter((size) => size)`)).toEqual([
-      '2:35 unsupported-condition',
-    ])
+  it('tests a numeric predicate of an array method like any other condition', () => {
+    expect(initial(`${SIZES}let some = sizes.filter((size) => size)`)).toMatchObject({
+      body: { kind: 'present', truthy: true, value: { name: 'size' } },
+    })
   })
 
   it('refuses the methods and the functions it cannot take', () => {

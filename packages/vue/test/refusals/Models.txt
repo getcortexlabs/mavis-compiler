@@ -7,4 +7,3 @@
 18:43 unsupported-assignment: Only component state, a variable and the fields of an object can be assigned
 19:27 unknown-attribute: text is not supported on Input yet
 20:12 unsupported-directive: v-model:text is for a component, and Input takes v-model
-21:19 unsupported-condition: A condition has to be a boolean for now, and this is a number

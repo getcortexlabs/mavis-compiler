@@ -188,6 +188,8 @@ export interface DateWith {
 /** A record written out, as `{}` or `{ tea: 4 }` where a `Record<string, T>` is expected. */
 export interface RecordLiteral {
   kind: 'record'
+  /** Remove the final pair's previous key before appending it, then keep this many trailing entries. */
+  refreshLimit?: number
   entries: RecordEntry[]
   type: MapType
 }
@@ -279,6 +281,8 @@ export interface Nothing {
 /** `value ?? fallback`: the value when it is there, the fallback when it is not. */
 export interface Coalesce {
   kind: 'coalesce'
+  /** A string fallback written with || also replaces an empty value. */
+  empty?: true
   value: Expression
   fallback: Expression
   type: Type
@@ -297,6 +301,8 @@ export interface Unwrap {
 /** Whether a value that may be missing is there: `value != null`. */
 export interface Present {
   kind: 'present'
+  /** Test the JavaScript value, including zero, NaN and empty text. */
+  truthy?: true
   value: Expression
   type: { kind: 'boolean' }
 }
@@ -645,6 +651,8 @@ export interface Slice {
   start: Expression
   end: Expression | undefined
   checked?: true
+  /** A bounded text prefix never ends in an unpaired high surrogate. */
+  prefixLimit?: number
   type: Type
 }
 

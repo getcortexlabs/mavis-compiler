@@ -12,7 +12,7 @@ export function textField(element: ElementReader): ir.TextInput | undefined {
   const focus = element.event('focus'),
     blur = element.event('blur')
   const lines = (name: string) => {
-    const v = single ? undefined : element.attribute(name)
+    const v = single && name !== 'maxLength' ? undefined : element.attribute(name)
     if (!v) return undefined
     const n = v.kind === 'literal' && /^(?:[1-9]\d*)$/.test(String(v.value)) ? Number(v.value) : 0
     if (!Number.isSafeInteger(n) || n < 1 || n > 2147483647) {
@@ -21,6 +21,9 @@ export function textField(element: ElementReader): ir.TextInput | undefined {
     }
     return n
   }
+  const maxLength = ['TextField', 'TextView'].includes(element.writtenTag)
+    ? lines('maxLength')
+    : undefined
   const minLines = lines('minLines'),
     maxLines = lines('maxLines')
   if (minLines && maxLines && minLines > maxLines)
@@ -41,6 +44,7 @@ export function textField(element: ElementReader): ir.TextInput | undefined {
       ...(focused && { focused }),
       ...(focus && { focus }),
       ...(blur && { blur }),
+      ...(maxLength && { maxLength }),
       ...(minLines && { minLines }),
       ...(maxLines && { maxLines }),
       ...(secure && { secure }),

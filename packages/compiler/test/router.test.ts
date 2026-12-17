@@ -556,6 +556,7 @@ describe('vue-router-ns', () => {
       'src/SignIn.vue',
       'src/session.ts',
       'src/history.ts',
+      'src/scroll.ts',
       'src/place-data.ts',
       'src/catalog.ts',
     ].map((name) => [name, sample(name)]),
@@ -566,7 +567,7 @@ describe('vue-router-ns', () => {
       ...sources,
       'node_modules/nativescript-vue/index.d.ts': "export * from 'vue'\n",
       'node_modules/@nativescript/core/index.d.ts':
-        'export const ApplicationSettings: {getString(key:string,fallback:string):string;setString(key:string,value:string):void;remove(key:string):void}',
+        'export interface ScrollView {scrollableHeight:number;verticalOffset:number;scrollToVerticalOffset(y:number,animated:boolean):void};export interface EventData {object:unknown;eventName:string};export const ApplicationSettings: {getString(key:string,fallback:string):string;setString(key:string,value:string):void;remove(key:string):void}',
       'node_modules/vue-router-ns/index.d.ts': `export type SavedStacks = {version:2, savedAt:number, stacks:Record<string,string[]>}
 type Entry={to:{path:string;params:Record<string,string>}}
 type Loader<T>={load:(context:Entry)=>Promise<T>}
@@ -620,7 +621,15 @@ interface Router {
       expect(app).toContain('routeLink(')
       expect(app).toContain('"mavisroutes"')
       expect(file(result, 'Explore.' + ext)).toContain('routePreloadData(')
-      expect(file(result, 'Place.' + ext)).toContain('routeFind(')
+      const place = file(result, 'Place.' + ext)
+      expect(place).toContain('routeFind(')
+      expect(place).toContain(
+        swift
+          ? 'MvPageScroll(entry: mvRouteEntry, key: "position")'
+          : 'history.readOffset(mvRouteEntry, "position")',
+      )
+      expect(place).toContain(swift ? '.scrollIndicators(.hidden)' : 'indicators = false')
+      expect(place).toContain(swift ? 'mvLimitedText($draft, 500)' : 'mvLimitedText(500,')
       expect(store).toContain('131072')
       expect(app).toContain(
         swift ? '.onChange(of: RouterStore.shared.selectedTab)' : 'LaunchedEffect(__mvWatch0_0)',
@@ -722,11 +731,17 @@ precondition(history.load(saved,allowed:true,now:201).isEmpty)
 precondition(history.load("invalid",allowed:true,now:200).isEmpty)
 let page = MvSavedStacks.key("main",0,"/")
 history.write(page,"note","body","draft")
+history.writeOffset(page,"position",124.5)
+history.writeOffset(page,"position",-1)
+history.writeOffset(page,"position",Double.infinity)
 let snapshot = history.save(["main":["/"]],now:100)
 _ = history.load(snapshot,allowed:true,now:101)
 precondition(history.read(page,"note","body",3)=="dra")
+precondition(history.readOffset(page,"position")==124.5)
+precondition(history.readOffset(page,"note")==nil)
 _ = history.save(["main":["/saved"]],now:102)
 precondition(history.read(page,"note","body",3)==nil)
+precondition(history.readOffset(page,"position")==nil)
 let indices = MvRouteIndices()
 indices.put(["a"], 0, capacity:1, ttl:100, now:1)
 indices.put(["b"], 1, capacity:1, ttl:100, now:1)
@@ -838,6 +853,21 @@ import { router } from './router'
     ['src/router.ts', 'routes: [', 'restore: true, routes: [', 'restore'],
     ['src/App.vue', 'initial="/saved"', 'initial="/login"', 'public, non-modal'],
     ['src/App.vue', 'initial="/saved"', 'initial="/trips/88/plan"', 'public, non-modal'],
+    ['src/Place.vue', '@loaded="position.measure"', '', 'page scroll helper'],
+    [
+      'src/Place.vue',
+      '@scroll="position.moved"',
+      '@scroll="position.measure"',
+      'page scroll helper',
+    ],
+    ['src/Place.vue', 'maxLength="500"', 'maxLength="0"', 'positive integer'],
+    [
+      'src/Place.vue',
+      'scrollBarIndicatorVisible="false"',
+      'scrollBarIndicatorVisible="maybe"',
+      'true or false',
+    ],
+    ['src/scroll.ts', 'top = y', 'console.log(y)\n    top = y', 'useTravelScroll'],
     ['src/Place.vue', 'slice(0, 500)', 'slice(1, 500)', 'usePageState'],
     [
       'src/Place.vue',

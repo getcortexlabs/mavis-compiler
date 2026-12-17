@@ -146,6 +146,10 @@ export class ElementReader {
     return this.element.tag
   }
 
+  get pageScroll() {
+    return this.element.pageScroll
+  }
+
   get writtenTag(): string {
     return this.element.written ?? this.element.tag
   }

@@ -1,5 +1,6 @@
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.example.routes.util.mvLimitedText
 import com.example.routes.model.MvSavedStacks
 import com.example.routes.platform.MvRouteIndices
 import com.example.routes.platform.routeLink
@@ -16,6 +17,15 @@ import org.junit.Test
 
 class RoutesTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun inputNeverLeavesHalfAnEmoji() {
+        var value = ""
+        val edit = mvLimitedText(2) { value = it }
+        edit("a😀")
+        assertEquals("a", value)
+        edit("😀a")
+        assertEquals("😀", value)
+    }
 
     @Test fun onlyValidCustomLinksOpenKnownPaths() {
         val patterns = listOf("/saved", "/saved/:id")
@@ -42,11 +52,17 @@ class RoutesTest {
         val first = MvSavedStacks.key("a", 1, "/saved")
         val second = MvSavedStacks.key("b", 0, "/saved")
         history.write(first, "note", "body", "draft")
+        history.writeOffset(first, "position", 124.5)
+        history.writeOffset(first, "position", -1.0)
+        history.writeOffset(first, "position", Double.NaN)
         history.write(second, "note", "body", "other")
         val saved = history.save(mapOf("a" to listOf("/", "/saved"), "b" to listOf("/saved")), 100)
         history.load(saved, true, 101)
+        assertEquals(124.5, history.readOffset(first, "position"))
+        assertEquals(null, history.readOffset(first, "note"))
         assertEquals("dra", history.read(first, "note", "body", 3))
         history.save(mapOf("a" to listOf("/"), "b" to listOf("/saved")), 102)
+        assertEquals(null, history.readOffset(first, "position"))
         assertEquals(null, history.read(first, "note", "body", 500))
         assertEquals("other", history.read(second, "note", "body", 500))
     }
