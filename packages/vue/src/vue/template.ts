@@ -460,6 +460,78 @@ export function lowerTemplate(
       })
       return []
     }
+    if (read.native && context.stores) {
+      const issue = (message: string): Node[] => {
+        context.diagnostics.push({ code: 'unsupported-router', message, span })
+        return []
+      }
+      const props = new Map(node.props.map((p) => [camelize(p.name), p]))
+      const name = props.get('name'),
+        initial = props.get('initial'),
+        reset = props.get('backToRootOnReselect')
+      if (
+        node.children.length ||
+        node.slots?.length ||
+        node.props.some(
+          (p) =>
+            p.kind !== 'static' ||
+            !['name', 'initial', 'backToRootOnReselect'].includes(camelize(p.name)),
+        )
+      )
+        return issue('RouterView takes a literal name, initial path and backToRootOnReselect')
+      const frame = name?.kind === 'static' ? name.value : 'default'
+      const start = initial?.kind === 'static' ? initial.value : '/'
+      if (read.guard && read.routes.some((r) => r.protected) && !context.stores.routerGuard) {
+        const guard = read.guard
+        const file = context.program?.getSourceFile(guard.file)
+        const ref = file?.statements
+          .flatMap((statement) => {
+            const imports =
+              ts.isImportDeclaration(statement) &&
+              !statement.importClause?.isTypeOnly &&
+              statement.importClause?.namedBindings
+            return imports && ts.isNamedImports(imports)
+              ? imports.elements.filter((s) => !s.isTypeOnly)
+              : []
+          })
+          .find((s) => s.name.text === guard.ref)
+        const allowed = ref && context.stores.of(ref.name)
+        if (!allowed || allowed.type.kind !== 'boolean')
+          return issue('router.beforeEach needs an imported boolean ref or computed value')
+        context.stores.routerGuard = { allowed, redirect: guard.redirect, query: guard.query }
+      }
+      if (read.restore && !context.stores.routeRestore)
+        context.stores.routeRestore = {
+          target: context.stores.setting(read.restore.key, { kind: 'string' }, span),
+          maxAge: read.restore.maxAge,
+        }
+      if (read.links) {
+        context.stores.routeLinks = read.links
+        context.natives!.ensure(ir.ROUTE_LINK, span)
+        if (read.links.fallback) context.natives!.ensure(ir.ROUTE_FRAME, span)
+      }
+      const frames = context.stores.routerViews
+      if (!frame.trim() || frames.has(frame))
+        return issue('Each RouterView needs a unique nonempty name')
+      if (reset && (reset.kind !== 'static' || !['', 'true', 'false'].includes(reset.value)))
+        return issue('Use backToRootOnReselect as a boolean')
+      const path = context.stores.routing(
+        span,
+        frames.size ? 'path' + (frames.size + 1) : 'path',
+        start,
+      )
+      frames.set(frame, {
+        name: frame,
+        path,
+        initial: start,
+        reset: reset?.kind === 'static' && reset.value !== 'false',
+      })
+      if (read.routes.some((route) => !imported.get(route.component))) return []
+      return routerNavigation(read.routes, (name) => imported.get(name), context, span, {
+        path,
+        initial: start,
+      })
+    }
     return routerNavigation(read.routes, (name) => imported.get(name), context, span)
   }
 
@@ -697,7 +769,13 @@ export function lowerTemplate(
     const { span } = node
     const to = node.props.find((prop) => prop.name === 'to')
     const replaces = node.props.find((prop) => prop.name === 'replace')
-    const kept = node.props.filter((prop) => prop !== to && prop !== replaces)
+    const frame = nativeScript ? node.props.find((p) => p.name === 'frame') : undefined
+    const flags = nativeScript
+      ? node.props.filter((p) => ['withParents', 'clearHistory'].includes(camelize(p.name)))
+      : []
+    const kept = node.props.filter(
+      (prop) => prop !== to && prop !== replaces && prop !== frame && !flags.includes(prop),
+    )
     const fail = (message: string) =>
       context.diagnostics.push({ code: 'unsupported-route', message, span })
     if (!to || (to.kind !== 'static' && to.kind !== 'bound')) {
@@ -723,8 +801,38 @@ export function lowerTemplate(
         })
       return value
     })
-    const opens = context.shared?.router(replaces ? 'replace' : 'push', span)
+    if (frame && frame.kind !== 'static') {
+      fail('RouterLink takes a literal frame name')
+      return []
+    }
+    if (flags.some((p) => p.kind !== 'static' || (p.value !== '' && p.value !== 'true'))) {
+      fail('RouterLink takes withParents and clearHistory as boolean attributes')
+      return []
+    }
+    const opens = context.shared?.router(replaces ? 'replace' : 'push', span, frame?.value, {
+      withParents: flags.some((p) => camelize(p.name) === 'withParents'),
+      clearHistory: flags.some((p) => camelize(p.name) === 'clearHistory'),
+    })
     if (!place || !opens) return []
+    if (nativeScript && node.children.length) {
+      const [child] = node.children
+      if (
+        kept.length ||
+        node.children.length !== 1 ||
+        child?.kind !== 'element' ||
+        child.props.some((p) => p.kind === 'event' && p.name === 'tap')
+      ) {
+        fail('A NativeScript RouterLink wraps one element without another tap handler')
+        return []
+      }
+      const view = element(child)
+      view.events.push({
+        name: 'tap',
+        action: [{ kind: 'call', function: opens.name, shared: true, arguments: [place], span }],
+        span,
+      })
+      return [view]
+    }
     const button = element({ ...node, tag: 'Button', props: kept })
     button.events.push({
       name: 'click',
@@ -737,6 +845,45 @@ export function lowerTemplate(
   /** A tag that the script imported a component under is that component, and no element. */
   const tagged = (node: TemplateElement): Node[] => {
     if (node.tag === 'RouterView' || node.tag === 'router-view') return routed(node)
+    if (nativeScript && (node.tag === 'RouterTabs' || node.tag === 'router-tabs')) {
+      if (!router?.read || 'problem' in router.read) return routed(node)
+      // A page that failed lowering already has its own diagnostics. A partial
+      // tab tree would report one misleading missing child for every frame.
+      if (router.read.routes.some((route) => !imported.get(route.component))) return []
+      if (!router.read.native) {
+        context.diagnostics.push({
+          code: 'unsupported-router',
+          message: 'RouterTabs needs createRouter from vue-router-ns',
+          span: node.span,
+        })
+        return []
+      }
+      if (node.props.some((p) => p.kind === 'model' && p.name !== 'selected')) {
+        context.diagnostics.push({
+          code: 'unsupported-router',
+          message: 'Use v-model:selected with RouterTabs',
+          span: node.span,
+        })
+        return []
+      }
+      return [element({ ...node, tag: 'RouterTabs' })]
+    }
+    if (nativeScript && (node.tag === 'RouterTab' || node.tag === 'router-tab')) {
+      const child = node.children[0]
+      if (
+        node.children.length !== 1 ||
+        child?.kind !== 'element' ||
+        !['RouterView', 'router-view'].includes(child.tag)
+      ) {
+        context.diagnostics.push({
+          code: 'unsupported-router',
+          message: 'Each RouterTab holds one RouterView',
+          span: node.span,
+        })
+        return []
+      }
+      return [element({ ...node, tag: 'RouterTab' })]
+    }
     if (nativeScript && node.tag === 'Frame') return framed(node)
     if (nativeScript && node.tag === 'ListView') return listed(node)
     if (node.tag === 'RouterLink' || node.tag === 'router-link') return linked(node)
@@ -807,7 +954,11 @@ export function lowerTemplate(
           }
         } else if (prop.kind === 'model') {
           model = { place: undefined, span }
-          if (prop.name !== 'modelValue' && !(node.tag === 'TabView' && name === 'selectedIndex')) {
+          if (
+            prop.name !== 'modelValue' &&
+            !(node.tag === 'TabView' && name === 'selectedIndex') &&
+            !(node.tag === 'RouterTabs' && name === 'selected')
+          ) {
             throw new Refusal({
               code: 'unsupported-directive',
               message: `v-model:${prop.name} is for a component, and ${node.tag} takes v-model`,

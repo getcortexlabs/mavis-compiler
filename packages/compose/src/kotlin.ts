@@ -78,6 +78,8 @@ export function type(t: ir.Type, ctx: Context): string {
       return `${type(t.of, ctx)}?`
     case 'map':
       return `Map<String, ${type(t.value, ctx)}>`
+    case 'json':
+      return 'MvJSON'
     case 'date':
       ctx.helpers.add('dates')
       return 'MvDate'
@@ -111,6 +113,18 @@ export function expr(e: ir.Expression, ctx: Context): string {
   const double = (v: ir.Expression) =>
     v.type.kind === 'integer' ? `${read(v)}.toDouble()` : read(v)
   switch (e.kind) {
+    case 'jsonEntries': {
+      const locals = e.locals.map((v) => `val ${name(v.name)} = ${read(v.value)}`)
+      const body = [...locals, read(e.predicate)].join('\n')
+      return `${read(e.of)}.record(${codec(e.type.value, ctx)}, ${e.limit ?? 'null'}) { ${name(e.key)}, ${name(e.item)} ->\n${body}\n}`
+    }
+    case 'json': {
+      if (e.operation === 'whole') return `(${double(e.of)} % 1.0 == 0.0)`
+      if (e.operation === 'finiteNumber') return `(${double(e.of)}).isFinite()`
+      if (e.operation === 'parse') return `MvJSON.parse(${read(e.of)})`
+      if (e.operation === 'field') return `${read(e.of)}.field(${quote(e.field!)})`
+      return `${read(e.of)}.${e.operation}`
+    }
     case 'fetch':
       return `mvDecode(mvFetch(${fetched(e, ctx)})) { ${codec(e.type, ctx)}.decode(it, true) }`
     case 'clockPart': {
@@ -328,6 +342,8 @@ export function expr(e: ir.Expression, ctx: Context): string {
         ? `(__mvIndex, ${name(e.item)}) -> val ${name(e.index!)} = __mvIndex.toLong(); `
         : `${name(e.item)} -> `
       const lambda = `{ ${params}${read(e.body)} }`
+      if (e.routePattern && e.body.kind === 'comparison')
+        return `routeFind(${read(e.of)}, ${quote(e.routePattern)}, ${read(e.body.right)}, ${lambda})`
       const last = e.method === 'findLast'
       const found = indexed
         ? `${read(e.of)}.withIndex()${last ? '.reversed()' : ''}.firstOrNull ${lambda}?.value`

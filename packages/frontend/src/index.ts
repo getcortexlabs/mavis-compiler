@@ -51,6 +51,8 @@ export interface Source {
   sheet: Sheet
   /** The routes that the component shows, which `router.push({ name })` opens by their names. */
   routes?: readonly { name?: string; path: string }[]
+  routeBudgets?: Stores['routeBudgets']
+  routeLimits?: ir.RouteLimits
   draft(
     name: string,
     project: Project,
@@ -224,6 +226,8 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   functions.stores = stores
   stores.shared = functions
   stores.routes = units.flatMap((unit) => unit.source?.routes ?? [])
+  stores.routeBudgets = units.find((unit) => unit.source?.routeBudgets)?.source?.routeBudgets
+  stores.routeLimits = units.find((unit) => unit.source?.routeLimits)?.source?.routeLimits
   project.shared = functions
   project.stores = stores
   const written = new Set(modules.map(({ path }) => path))
@@ -277,6 +281,7 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   }
   for (const unit of units) draft(unit)
   const views = placeComponents(drafts, natives.all)
+  functions.connectRoutes(views.values())
   for (const each of drafts) {
     const component = views.get(each)
     if (!component) continue

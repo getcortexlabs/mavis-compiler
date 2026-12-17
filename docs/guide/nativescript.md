@@ -113,7 +113,90 @@ TabView {
 }
 ```
 
-The separate `RouterTabs` component from vue-router-ns requires routing and history for each tab and remains unsupported.
+## Navigation with vue-router-ns {#vue-router-ns}
+
+Each `RouterView` has its own history. Open Kyoto in Explore, switch to Saved and open Lisbon. Returning to Explore shows Kyoto again. Tap Explore once more to go back to its first page with `backToRootOnReselect`.
+
+```vue
+<template>
+  <RouterTabs>
+    <RouterTab name="explore" title="Explore">
+      <RouterView name="explore" initial="/" backToRootOnReselect />
+    </RouterTab>
+    <RouterTab name="saved" title="Saved" :badge="2">
+      <RouterView name="saved" initial="/saved" backToRootOnReselect />
+    </RouterTab>
+  </RouterTabs>
+</template>
+```
+
+Import `createRouter` from `vue-router-ns` in `router.ts` or `router/index.ts` beside the root component. Register it with `createApp(App).use(router).start()`. Declare a static array of routes with imported components or `() => import('./Place.vue')`. A child with `path: ':id'` under `/saved` matches `/saved/Lisbon`. Read `route.params.id`, `route.path` or `route.fullPath` from `useRoute()`, or use `props: true` and a string prop.
+
+- Use `useRouter()` or import the router. Call `router.push({ name: 'place', params: { id: 'Kyoto' } })`, `replace`, `back` or `backToRoot`. A `RouterLink` can wrap one element, as in `<RouterLink to="/saved/Lisbon"><Button text="Visit Lisbon" /></RouterLink>`.
+- Actions target the selected tab. A literal `frame` selects a named view. In the example, `router.push('/saved/Porto/map', { frame: 'saved', withParents: true, clearHistory: true })` replaces the Saved history with the list, Porto and its map. Back now shows Porto.
+- Use a string ref for `v-model:selected` or omit it to start on the first tab. Use `icon` for an SF Symbol, `androidIcon="sys://ic_menu_search"` for an Android drawable, and `badge` for a number or text. On Android, `:rail="600"` moves the bar to the side at 600 dp. Set `meta: { tabBarVisibility: 'hidden' }` on a route to hide the bar there and on its children. A child can override it with `'visible'`.
+
+### A sign-in sheet before a protected page
+
+In `examples/routes/nativescript`, choose **My trip**. Cancel to stay where you were, or choose **Continue as demo guest** to open the trip. The demo uses a shared boolean ref in `session.ts`. A single top-level `beforeEach` can redirect based on a boolean metadata field and the imported ref or computed value.
+
+```ts
+import { createRouter } from 'vue-router-ns'
+import { signedIn } from './session'
+
+export const router = createRouter({
+  diagnostics: { maxEvents: 50, recording: { maxRecords: 100, maxBytes: 128 * 1024 } },
+  routes: [
+    { path: '/', component: () => import('./Explore.vue') },
+    { path: '/login', modal: true, component: () => import('./SignIn.vue') },
+    {
+      path: '/trips/:id',
+      meta: { requiresSession: true },
+      children: [{ path: 'plan', component: () => import('./TripPage.vue') }],
+    },
+  ],
+})
+
+router.beforeEach((to) => {
+  if (to.meta.requiresSession && !signedIn.value)
+    return { path: '/login', query: { next: to.fullPath } }
+})
+```
+
+The initial page must be public and outside a modal. Children inherit the protection. When the ref becomes false, each tab keeps its history up to the first protected page. A redirect preserves the original query and fragment in `next`. On the login page, read `const next = route.query.next` before calling `router.back()`. After sign-in, call `router.push(next)` if `typeof next === 'string'`. Scalar query reads return no value for a missing, repeated or bare key.
+
+Use `modal: true` on a leaf route for a separate native presentation. The example also shows `ios: { detents: ['large'], grabber: true }` and `android: { sheet: { state: 'expanded', skipCollapsed: true } }` inside `modal`. Dismissing a modal keeps the presenting stack.
+
+### Navigation checkpoints
+
+A component can use `watch(tab, () => router.diagnostics?.checkpoint(), { flush: 'post' })` after a tab change. With recording enabled, **Trip notes → Capture navigation** reads `router.diagnostics?.recording()?.records.length`. The other supported readings are `retainedBytes` and `droppedRecords`. The native buffers keep route patterns, frame names and selection flags. Resolved parameters, query values and page data stay out. A record too large for the byte limit becomes a gap. The oldest records leave first when either limit is reached.
+
+### Links, saved pages and replies
+
+The [Routes example](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/routes/nativescript/src) registers one custom scheme in `router.ts`. Open `mavisroutes://saved/Lisbon/map` to select Saved and build the parent chain. Back shows Lisbon. Opening `mavisroutes://trips/Rio/plan` while signed out shows the login sheet. The compiler accepts a fixed frame or a list of first path segments with a fallback frame. Unknown routes and malformed links leave the current page in place.
+
+The `restore` adapter in `history.ts` saves a version 2 snapshot through `ApplicationSettings`. It uses one key and checks the version, timestamp and string paths. Each frame restores its own stack. Expired snapshots, modal sheets and pages that require a missing session stay closed. The tab selection still comes from the app. Avoid putting secrets in route URLs or saved drafts.
+
+In `Place.vue`, enter a travel note and restart the app. The note belongs to that entry in that tab. Popping the page discards its note. The supported `usePageState` form saves one string ref per key and restores it after a string check, optionally with a literal `.slice(0, limit)`. A selection can also check membership with `destinations.some((row) => row.id === value.selection)` against a static catalog. Page data is limited to 8 KiB. Object drafts, migrations and arbitrary restore callbacks are unsupported.
+
+```ts
+const confirmed = await router.pushForResult<boolean>('/notes')
+```
+
+The destination can call `router.back({ result: true })`. A dismissal without a reply gives the caller no value. Results can be a boolean, string or number. Result objects and per-call modal or props options are unsupported.
+
+### Local route data
+
+The example declares `meta: { loaders: placeData }`. The loader imports a static catalog and finds the first row whose string key equals the path parameter. Destructure `data` and `status` from `useRouteData(placeData)`. The native lookup finishes synchronously with status `success`, including when the row is missing and the data is null.
+
+The binary includes all screens and catalog rows. Explicit `router.preload(to)` and `router.preloadData(to, placeData)` calls prepare indices on the calling thread, one operation at a time. Each cache honors its own `maxEntries` and `ttl` in milliseconds. A positive `concurrency` limit allows this single operation. Speculative data lookup requires a public route, a stable scope and an explicit path prefix check, as in `place-data.ts`. Network loaders, reloads, cancellable preparation handles, other guards and full diagnostic exports remain unsupported.
+
+Build the example from the repository root after `npm run build`.
+
+```sh
+npm ci --ignore-scripts --prefix examples/routes/nativescript
+node packages/compiler/bin/mavis-compiler.js build examples/routes/nativescript/src/app.ts --target compose --platform desktop --app Routes --out out
+```
 
 ## App fonts and images {#app-assets}
 
@@ -189,6 +272,33 @@ const restored = ApplicationSettings.getString(key, 'home')
 export const current = ref(tabs.includes(restored) ? restored : 'home')
 ```
 
+### Restoring and saving a ref in a TypeScript module
+
+The store runs its initializer once. A module-level `watch` can write a ref to `ApplicationSettings` when you replace its value. For example, assigning `saved.value = [...saved.value, id]` saves the new list. Opening another page that imports the store shares the same list and writer.
+
+```ts [src/saved.ts]
+import { ref, watch } from 'nativescript-vue'
+import { ApplicationSettings } from '@nativescript/core'
+
+function loadSaved(): string[] {
+  try {
+    const value: unknown = JSON.parse(ApplicationSettings.getString('saved', '[]'))
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : []
+  } catch {
+    return []
+  }
+}
+
+export const saved = ref(loadSaved())
+watch(saved, (ids) => ApplicationSettings.setString('saved', JSON.stringify(ids)))
+```
+
+Read `JSON.parse` into a local `const` in a `try` with a `catch`. Check a field with `typeof`, `Number.isFinite` or `Number.isInteger` before using it. For a string list, guard the array and filter by type first. A typed `Object.fromEntries(Object.entries(value).filter(...)) as Record<string, T>` decodes entries individually and drops values that fail decoding or the predicate. An optional `.slice(-n)` after the filter keeps the last `n` accepted entries.
+
+The watcher takes a ref declared in that module and one setter call. Pass the callback parameter directly to `setBoolean`, `setNumber` or `setString`, or wrap it in `JSON.stringify` for `setString`. The generated setter updates the settings value on assignment. You can specify `{ flush: 'sync' }`. Deep watchers, arbitrary callback bodies, general casts and unchecked JSON reads are unsupported.
+
 ## What is not supported yet
 
-vue-router-ns, `$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, as `Dialogs`, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).
+`$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, as `Dialogs`, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).

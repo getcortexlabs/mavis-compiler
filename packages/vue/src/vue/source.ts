@@ -35,9 +35,18 @@ export function readSource(
   const sheet = readSheet(sfc.styles, file, diagnostics, theme)
   if (!template || diagnostics.length > 0) return undefined
   const nativeScript = isNativeScript(path)
-  const module = buildVirtualModule(file, path, sfc.script, template, outline, nativeScript)
   const view = routerView(template)
   const router = view && { read: readRoutes(path), span: view.span }
+  const guarded = !!(router && 'guard' in router.read && router.read.guard)
+  const module = buildVirtualModule(
+    file,
+    path,
+    sfc.script,
+    template,
+    outline,
+    nativeScript,
+    guarded,
+  )
   return {
     file,
     path,

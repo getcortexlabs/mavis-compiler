@@ -135,6 +135,8 @@ export function typeName(type: Type): string {
       return identifier(type.name)
     case 'map':
       return `MvMap<${typeName(type.value)}>`
+    case 'json':
+      return 'MvJSON'
     case 'date':
       return 'MvDate'
     case 'optional':

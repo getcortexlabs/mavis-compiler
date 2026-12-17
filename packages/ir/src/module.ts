@@ -1,11 +1,11 @@
-import type { Expression } from './expression.js'
+import type { Expression, StateReference } from './expression.js'
 import type { NativeRequirements } from './requirements.js'
 import type { Span } from './span.js'
 import type { Statement } from './statement.js'
 import type { Type } from './type.js'
 import type { Handler, View } from './view.js'
 
-export const IR_VERSION = 23
+export const IR_VERSION = 27
 
 export interface Module {
   version: typeof IR_VERSION
@@ -24,18 +24,63 @@ export interface Module {
 /** What a module is made of, whatever version of the representation says it. */
 export type Parts = Omit<Module, 'version'>
 
+/** Independent bounds for navigation events and the optional checkpoint recording. */
+export interface RouteLimits {
+  maxEvents: number
+  maxRecords: number
+  maxBytes: number
+}
+
 /**
  * The refs and computed values of a `.ts` file, or the state of a React context, which every
  * component that reads them shares.
  */
 export interface Store {
+  routeResults?: { name: string; path: string }[]
+  routeRestore?: {
+    target: StateReference
+    maxAge: number
+    frames: { name: string; path: string; initial: string }[]
+    patterns: string[]
+    restricted: string[]
+    modals: string[]
+    allowed?: Expression
+  }
+  routeDiagnostics?: RouteLimits & {
+    patterns: string[]
+    frames: { name: string; path: string; tab?: string }[]
+    selection?: StateReference
+  }
   name: string
   state: State[]
   computed: Computed[]
+  /** Synchronous helpers called by shared initializers or getters. */
+  functions?: FunctionDeclaration[]
   span: Span
 }
 
+export interface RouteCatalog {
+  file: string
+  name: string
+  data: string
+  items: string
+  field: string
+  param: string
+  prefix?: string
+}
+export interface RouteLinks {
+  scheme: string
+  frames: string[]
+  fallback?: string
+}
+export interface PreloadBudget {
+  concurrency: number
+  maxEntries: number
+  ttl: number
+}
+
 export interface Component {
+  routeScheme?: string
   name: string
   props: Prop[]
   events: Event[]
@@ -81,6 +126,9 @@ export interface Prop {
   bound?: true
   /** Given by vue-router, from the param of the path that `useRoute().params` reads. */
   fromRoute?: true
+  routeEntry?: true
+  routeField?: 'path' | 'fullPath'
+  routeQuery?: string
   span: Span
 }
 
@@ -117,8 +165,11 @@ export interface Field {
 }
 
 export interface State {
+  pageState?: { key: string; field: string; limit: number; choices?: string[] }
   /** Stable app-scoped key used to restore and persist this state. */
   storageKey?: string
+  /** A module-level watch that writes the new ref value to ApplicationSettings. */
+  setting?: { target: StateReference; json: boolean }
   /** Kept in the Keychain, or sealed with a key of the Android Keystore, rather than in a plain file. */
   secure?: true
   name: string
@@ -203,6 +254,21 @@ export function asksForPhotos(natives: readonly Native[] | undefined): boolean {
 /** Whether a module asks for a token of push notifications. */
 export const ROUTE_MATCHES = 'routeMatches'
 export const ROUTE_PARAM = 'routeParam'
+export const ROUTE_PATH = 'routePath'
+export const ROUTE_CHECKPOINT = 'routeCheckpoint'
+export const ROUTE_METRIC = 'routeMetric'
+export type RouteResult = 'boolean' | 'double' | 'string'
+export const routeWait = (kind: RouteResult) => 'routeWait' + kind[0]!.toUpperCase() + kind.slice(1)
+export const routeReply = (kind: RouteResult) =>
+  'routeReply' + kind[0]!.toUpperCase() + kind.slice(1)
+export const ROUTE_PRELOAD = 'routePreload'
+export const ROUTE_PRELOAD_DATA = 'routePreloadData'
+export const ROUTE_LINK = 'routeLink'
+export const ROUTE_FRAME = 'routeFrame'
+export const ROUTE_QUERY = 'routeQuery'
+export const ROUTE_PRUNE = 'routePrune'
+export const ROUTE_NAVIGATE = 'routeNavigate'
+export const ROUTE_STACK = 'routeStack'
 /** The store of the path of vue-router, which its `<RouterView>` shows the screens of. */
 export const ROUTER_STORE = 'RouterStore'
 

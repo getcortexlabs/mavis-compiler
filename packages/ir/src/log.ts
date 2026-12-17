@@ -33,6 +33,8 @@ export function logText(
       case 'double':
       case 'boolean':
         return interpolate([value])
+      case 'json':
+        return { kind: 'json', operation: 'render', of: value, type: STRING }
       case 'date':
         return { kind: 'dateText', of: value, format: { kind: 'iso' }, type: STRING }
       case 'optional':

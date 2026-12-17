@@ -532,14 +532,26 @@ export function view(
       break
     }
     case 'tabs': {
-      const tabs = node.items.map(
-        (t) => `MvTab(${quote(t.id)}, ${read(t.title)}, ${t.icon ? quote(t.icon) : 'null'})`,
-      )
+      const tabs = node.items.map((t) => {
+        const extra: string[] = []
+        if (t.badge) extra.push(`badge = mvTabBadge(${read(t.badge)})`)
+        if (t.androidIcon) extra.push(`drawable = ${quote(t.androidIcon.slice(6))}`)
+        const patterns = node.routed?.visibility
+          .map(({ pattern, hidden }) => `${quote(pattern)} to ${hidden}`)
+          .join(', ')
+        const path = t.content.kind === 'navigation' && t.content.destination?.path
+        if (patterns && path)
+          extra.push(
+            `hidden = listOf(${patterns}).firstOrNull { routeMatches(${read(ir.controlRead(path))}.lastOrNull() ?: ${quote(t.initial ?? '/')}, it.first) }?.second ?: false`,
+          )
+        return `MvTab(${[quote(t.id), read(t.title), t.icon ? quote(t.icon) : 'null', ...extra].join(', ')})`
+      })
       let selection = node.selection ? control(node.selection, ctx) : 'null, null'
       let appearance = ''
-      if (node.indexed) {
-        const { initial, bar } = node.indexed
-        if (node.selection && node.selection.kind !== 'binding') {
+      if (node.indexed || node.routed) {
+        const initial = node.indexed?.initial ?? 0
+        const bar = (node.indexed ?? node.routed!).bar
+        if (node.indexed && node.selection && node.selection.kind !== 'binding') {
           const integer = node.selection.type.kind === 'integer'
           const toNumber = integer ? 'it.toLong()' : 'it.toDouble()'
           // Match only whole indices. Truncating a fraction would select an unrelated tab.
@@ -549,6 +561,7 @@ export function view(
         }
         const args = [
           `initial = ${initial}`,
+          ...(node.routed ? [`rail = ${node.routed.rail}.dp`] : []),
           ...(bar.selectedTabTextColor ? [`selected = ${color(bar.selectedTabTextColor)}`] : []),
           ...(bar.tabTextColor ? [`normal = ${color(bar.tabTextColor)}`] : []),
           ...(bar.tabBackgroundColor ? [`background = ${color(bar.tabBackgroundColor)}`] : []),
@@ -625,8 +638,37 @@ export function view(
       const route = node.destination
       if (!route) view(node.root, out, ctx, parent, base)
       else {
-        out.line(`MvNavigation(${control(route.path, ctx)}, ${base}, root = {`)
-        out.indent(() => view(node.root, out, ctx))
+        const stored = read(ir.controlRead(route.path))
+        if (node.routeModals) {
+          const routes = node.routeModals.map(
+            ({ pattern, modal }) =>
+              `${quote(pattern)} to ${modal ? quote(modal.sheet ? 'sheet' : 'dialog') : 'null'}`,
+          )
+          out.block(
+            `MvRouteHost(${stored}, { ${stored} = it }, ${base}, listOf(${routes.join(', ')})) { ${name(route.item)}, __mvRouteBack, ${node.routeFrame ? '__mvDepth' : '_'} ->`,
+            () => {
+              if (node.routeFrame)
+                out.line(
+                  `val mvPageKey = MvSavedStacks.key(${quote(node.routeFrame)}, __mvDepth, ${name(route.item)})`,
+                )
+              view(route.screen, out, ctx, undefined, 'Modifier', {
+                name: '__mvRouteBack',
+                optional: true,
+              })
+            },
+          )
+          break
+        }
+        const path = node.includesRoot
+          ? `${stored}.drop(1), { ${stored} = ${stored}.take(1) + it }`
+          : control(route.path, ctx)
+        out.line(`MvNavigation(${path}, ${base}, root = {`)
+        out.indent(() => {
+          if (!node.includesRoot) return view(node.root, out, ctx)
+          const entry = name(route.item)
+          out.line(`val ${entry} = ${stored}.first()`)
+          out.block(`key(${entry}) {`, () => view(route.screen, out, ctx))
+        })
         const backName = route.item === '__mvBack' ? '__mvGoBack' : '__mvBack'
         out.block(`}) { ${name(route.item)}, ${backName} ->`, () =>
           view(route.screen, out, ctx, undefined, 'Modifier', { name: backName }),

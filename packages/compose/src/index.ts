@@ -356,6 +356,22 @@ function component(
       out.line(
         `MvPersist(__mvStore, ${quote(s.storageKey!)}, ${codec(s.type, ctx)}) { __mvState.${name(s.name)} }`,
       )
+    for (const state of c.state) {
+      const draft = state.pageState
+      if (!draft) continue
+      const args = `mvRouteEntry, ${quote(draft.key)}, ${quote(draft.field)}`
+      const field = '__mvState.' + name(state.name)
+      const guard = draft.choices
+        ? '?.takeIf { it in listOf(' + draft.choices.map((c) => quote(c)).join(', ') + ') }'
+        : ''
+      out.block('LaunchedEffect(mvRouteEntry) {', () => {
+        out.line(`RouterStore.history.read(${args}, ${draft.limit})${guard}?.let { ${field} = it }`)
+        out.block(`snapshotFlow { ${field} }.collect { value ->`, () => {
+          out.line(`RouterStore.history.write(${args}, value)`)
+          out.line('RouterStore.persist()')
+        })
+      })
+    }
     for (const memo of c.computed.filter((p) => p.dependencies))
       out.line(`__mvState.${name(memo.name)}`)
     for (const capture of c.captures ?? [])
@@ -616,6 +632,7 @@ export const compose: ir.Backend = {
     let forms = false
     let hasDestinations = false
     let presentations = false
+    let routedModals = false
     const media = new Set<'web' | 'video' | 'map'>()
     for (const c of module.components)
       ir.visitViews([c.view], {
@@ -653,6 +670,7 @@ export const compose: ir.Backend = {
               networkImages = true
           }
           if (n.kind === 'navigation' && n.destination) hasDestinations = true
+          if (n.kind === 'navigation' && n.routeModals) routedModals = true
           if (n.kind === 'picker' || (n.kind === 'screen' && n.presentations?.length))
             presentations = true
         },
@@ -672,8 +690,10 @@ export const compose: ir.Backend = {
     if (forms) for (const n of ['MvForm', 'MvSection', 'MvProgress', 'MvFormInput']) reserved.add(n)
     if (storage.http)
       for (const n of ['MvRequest', 'MvRequestOwner', 'MvRefresh', 'MvSocket']) reserved.add(n)
-    if (storage.http || storage.enabled) for (const n of ['MvCodec', 'MvCodecs']) reserved.add(n)
+    if (storage.http || storage.enabled || storage.json)
+      for (const n of ['MvCodec', 'MvCodecs']) reserved.add(n)
     if (storage.enabled) for (const n of ['MvStore', 'MvPersist']) reserved.add(n)
+    if (routedModals) reserved.add('MvRouteHost')
     if (presentations) for (const n of ['MvPicker', 'MvSheet', 'MvAlert']) reserved.add(n)
     if (hasDestinations) reserved.add('MvNavigation')
     for (const d of [...module.components, ...module.models]) {
@@ -735,7 +755,7 @@ export const compose: ir.Backend = {
       store(s, out, { component, span: s.span, owner: s.name, diagnostics, helpers })
       return { s, body: out.toString() }
     })
-    const data = storage.http || storage.enabled
+    const data = storage.http || storage.enabled || storage.json
     const uses: Layer[] = [
       ...(module.models.length || stores.length ? (['model'] as const) : []),
       'designsystem',
@@ -845,7 +865,7 @@ export const compose: ir.Backend = {
         ? 'import androidx.compose.runtime.*\nimport kotlinx.coroutines.launch'
         : 'import androidx.compose.runtime.*'
       const layers: Layer[] = [
-        ...(s.state.some((state) => state.storageKey) ? (['data'] as const) : []),
+        ...(storage.json || s.state.some((state) => state.storageKey) ? (['data'] as const) : []),
         ...(helpers.size ? (['util'] as const) : []),
       ]
       files.push({
@@ -882,6 +902,39 @@ export const compose: ir.Backend = {
     )
     if (module.components.some((each) => each.links))
       own('designsystem', 'Links.kt', template('MavisLinks.kt'))
+    if (module.stores?.some((s) => s.routeResults))
+      own('model', 'RouteResults.kt', template('MavisRouteResults.kt'))
+    if (module.stores?.some((s) => s.routeRestore))
+      own(
+        'model',
+        'SavedStacks.kt',
+        template('MavisSavedStacks.kt').replace(
+          'mavis.generated.platform.routeMatches',
+          base + '.platform.routeMatches',
+        ),
+      )
+    if (module.stores?.some((s) => s.routeDiagnostics))
+      own(
+        'model',
+        'RouteDiagnostics.kt',
+        template('MavisRouteDiagnostics.kt').replace(
+          'mavis.generated.platform.routeMatches',
+          base + '.platform.routeMatches',
+        ),
+      )
+    if (routedModals) {
+      const android = platform === 'mobile'
+      own(
+        'designsystem',
+        'RouteHost.kt',
+        template('MavisRouteHost.kt')
+          .replace('mavis.generated.platform.routeMatches', base + '.platform.routeMatches')
+          .replace(
+            'androidx.compose.material3.*',
+            android ? 'androidx.compose.material3.*' : 'androidx.compose.material.*',
+          ) + template(android ? 'MavisRouteDialogAndroid.kt' : 'MavisRouteDialogDesktop.kt'),
+      )
+    }
     if (hasDestinations) {
       const androidBack =
         platform === 'mobile'
@@ -897,11 +950,20 @@ export const compose: ir.Backend = {
       own(
         'designsystem',
         'Tabs.kt',
-        template('MavisTabs.kt').replace(
-          '/* tab bar */',
-          platform === 'mobile' ? 'BottomTabs' : 'TopTabs',
-        ),
+        template('MavisTabs.kt')
+          .replace('/* tab bar */', platform === 'mobile' ? 'BottomTabs' : 'TopTabs')
+          .replace(
+            '/* android icon */',
+            platform === 'mobile'
+              ? `if (tab.drawable != null) {
+        MvTabIcon(tab.drawable, if (tab.id == current) bar.selected else bar.normal)
+        return
+    }`
+              : '',
+          ),
       )
+    if (tabs && platform === 'mobile')
+      own('designsystem', 'TabIcon.kt', template('MavisTabIconAndroid.kt'))
     if (advancedFields) own('designsystem', 'Fields.kt', template('MavisFields.kt'))
     if (pictures) {
       own('designsystem', 'Picture.kt', template('MavisPicture.kt'))
@@ -947,6 +1009,7 @@ export const compose: ir.Backend = {
     if (anchoredLists) own('designsystem', 'AnchoredList.kt', template('MavisAnchoredList.kt'))
     if (forms) own('designsystem', 'Forms.kt', template('MavisForms.kt'))
     if (data) own('data', 'Json.kt', template('MavisJSON.kt'))
+    if (storage.json) own('data', 'JsonValue.kt', template('MavisJSONValue.kt'))
     if (storage.http) own('data', 'Http.kt', template('MavisHTTP.kt'))
     if (files.some(({ contents }) => /\bMvSocket\(/.test(contents)))
       own('data', 'Socket.kt', template('MavisSocket.kt'))
@@ -1066,12 +1129,89 @@ function awaitableFunctions(c: ir.Component): Set<string> {
 /** A store is one object for the whole app, whose states Compose observes wherever they are read. */
 function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
   out.block(`object ${s.name} {`, () => {
+    const restore = s.routeRestore
+    if (restore) {
+      const list = (paths: string[]) => 'listOf(' + paths.map((p) => quote(p)).join(', ') + ')'
+      const { patterns, modals, restricted, maxAge, target, frames, allowed } = restore
+      out.line(
+        `internal val history = MvSavedStacks(${list(patterns)}, ${list(modals)}, ${list(restricted)}, ${maxAge}L)`,
+      )
+      out.line(
+        `private var saved = history.load(${expr(target, ctx)}, ${allowed ? expr(allowed, ctx) : 'true'})`,
+      )
+      out.block('internal fun persist() {', () => {
+        out.line(
+          `${expr(target, ctx)} = history.save(mapOf(${frames.map((f) => quote(f.name) + ' to ' + name(f.path)).join(', ')}))`,
+        )
+      })
+    }
+    const diagnostics = s.routeDiagnostics
+    if (diagnostics) {
+      const { patterns, maxEvents, maxRecords, maxBytes, frames, selection } = diagnostics
+      out.line(
+        `internal val diagnostics = MvRouteDiagnostics(listOf(${patterns.map((p) => quote(p)).join(', ')}), ${maxEvents}, ${maxRecords}, ${maxBytes})`,
+      )
+      out.block('internal fun capture(boundary: String) {', () => {
+        const stacks = frames.map(
+          (f) =>
+            `Triple(${quote(f.name)}, ${name(f.path)}, ${selection && f.tab ? (selection.store === s.name ? name(selection.name) : expr(selection, ctx)) + ' == ' + quote(f.tab) : 'true'})`,
+        )
+        out.line(`diagnostics.capture(boundary, listOf(${stacks.join(', ')}))`)
+      })
+    }
     for (const state of s.state) {
       const initial = expr(state.initial, { ...ctx, span: state.span })
       const seed = state.storageKey
         ? `mvAppStore().read(${quote(state.storageKey)}, ${codec(state.type, ctx)}${state.secure ? ', secure = true' : ''}) { ${initial} }`
         : initial
-      out.line(`var ${name(state.name)}: ${type(state.type, ctx)} by mutableStateOf(${seed})`)
+      const field = name(state.name)
+      const held = type(state.type, ctx)
+      const frame = (diagnostics?.frames ?? restore?.frames ?? s.routeResults)?.find(
+        (f) => f.path === state.name,
+      )
+      if (frame) {
+        const value = '__mv_' + state.name
+        const start = restore ? `saved[${quote(frame.name)}] ?: ${seed}` : seed
+        out.line(`private var ${value}: ${held} by mutableStateOf(${start})`)
+        out.line(`var ${field}: ${held}`)
+        out.indent(() => {
+          out.line(`get() = ${value}`)
+          out.block('set(next) {', () => {
+            out.line(`if (next == ${value}) return`)
+            out.line(`${value} = next`)
+            if (s.routeResults) out.line(`MvRouteResults.changed(${quote(frame.name)}, next)`)
+            if (restore) out.line('persist()')
+            if (!diagnostics) return
+            out.line(`diagnostics.event(${quote(frame.name)}, next.lastOrNull().orEmpty())`)
+            out.line('capture("navigation")')
+          })
+        })
+      } else if (!state.setting) out.line(`var ${field}: ${held} by mutableStateOf(${seed})`)
+      else {
+        const value = '__mv_' + state.name
+        const target = expr(state.setting.target, ctx)
+        out.line(`private var ${value}: ${held} by mutableStateOf(${seed})`)
+        out.line(`var ${field}: ${held}`)
+        out.indent(() => {
+          out.line(`get() = ${value}`)
+          out.block('set(next) {', () => {
+            if (!state.setting!.json) out.line(`if (next == ${value}) return`)
+            out.line(`${value} = next`)
+            if (state.setting!.json)
+              out.line(`MvJSON.encode(next, ${codec(state.type, ctx)})?.let { ${target} = it }`)
+            else out.line(`${target} = next`)
+          })
+        })
+      }
+    }
+    if (restore) out.line('init { saved = emptyMap() }')
+    if (diagnostics) out.line('init { capture("initial") }')
+    for (const fn of s.functions ?? []) {
+      const params = fn.parameters.map((p) => `${name(p.name)}: ${type(p.type, ctx)}`)
+      out.block(
+        `private fun ${name(fn.name)}(${params.join(', ')})${fn.result ? ': ' + type(fn.result, ctx) : ''} {`,
+        () => statements(fn.body, out, { ...ctx, builders: listBuilders(fn.body) }),
+      )
     }
     const stored = s.state.filter((state) => state.storageKey)
     if (stored.length)

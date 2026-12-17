@@ -3,6 +3,8 @@ import type { ArrayType, MapType, ObjectType, OptionalType, Type } from './type.
 
 export type Expression =
   | Literal
+  | JsonRead
+  | JsonEntries
   | FreshIdentity
   | StateReference
   | ComputedReference
@@ -76,6 +78,42 @@ export interface MakeDate {
     | { kind: 'text'; text: Expression; dart?: true }
     | { kind: 'parts'; parts: Expression[]; utc: boolean; exactYear?: true }
   type: { kind: 'date' } | { kind: 'optional'; of: { kind: 'date' } }
+}
+
+/** A JSON value stays opaque until a runtime check establishes its native type. */
+export interface JsonRead {
+  kind: 'json'
+  operation:
+    | 'whole'
+    | 'finiteNumber'
+    | 'render'
+    | 'parse'
+    | 'field'
+    | 'typeOf'
+    | 'isArray'
+    | 'finite'
+    | 'integer'
+    | 'strings'
+    | 'text'
+    | 'number'
+    | 'flag'
+    | 'truthy'
+  of: Expression
+  field?: string
+  type: Type
+}
+
+/** Object.fromEntries over parsed object entries. Decode and validate each entry separately
+ * so a malformed value cannot discard its valid siblings. */
+export interface JsonEntries {
+  kind: 'jsonEntries'
+  of: Expression
+  key: string
+  item: string
+  locals: { name: string; value: Expression }[]
+  predicate: Expression
+  limit?: number
+  type: MapType
 }
 
 export type DatePartName =
@@ -577,6 +615,8 @@ export interface Magnitude {
  * then.
  */
 export interface Find {
+  /** A route catalog can reuse the index of an explicitly prepared public entry. */
+  routePattern?: string
   kind: 'find'
   method: 'find' | 'findLast'
   of: Expression

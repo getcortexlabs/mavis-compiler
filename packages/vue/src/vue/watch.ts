@@ -45,7 +45,10 @@ export function lowerWatcher(
 
   const source = (node: ts.Expression): ir.Expression => {
     const getter = getterResult(node)
-    const read = bindings.ref(node) ?? (getter && lowerExpression(getter, context))
+    const read =
+      bindings.ref(node) ??
+      (ts.isIdentifier(node) ? context.stores?.of(node) : undefined) ??
+      (getter && lowerExpression(getter, context))
     if (!read) {
       throw unsupported(node, 'watch needs a ref, a computed value or a getter as its source')
     }
@@ -198,12 +201,21 @@ function readOptions(node: ts.Expression | undefined, context: Context): Options
   for (const property of node.properties) {
     const name = ts.isPropertyAssignment(property) ? property.name.getText() : undefined
     const flag = ts.isPropertyAssignment(property) ? property.initializer.kind : undefined
+    // Changes already run in SwiftUI onChange or Compose LaunchedEffect after the update.
+    // Vue's immediate invocation still runs on creation, even with flush: 'post'.
+    if (
+      name === 'flush' &&
+      ts.isPropertyAssignment(property) &&
+      ts.isStringLiteralLike(property.initializer) &&
+      property.initializer.text === 'post'
+    )
+      continue
     if ((name !== 'immediate' && name !== 'deep') || !flag || !FLAGS.has(flag)) {
       throw refuse(
         context,
         property,
         'unsupported-watch',
-        'Only immediate and deep, written as true or false, are supported among the options of watch',
+        'Use boolean immediate or deep, or flush: "post" in a component watch',
       )
     }
     options[name] = flag === ts.SyntaxKind.TrueKeyword

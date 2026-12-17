@@ -1,5 +1,7 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
+import { guarded, parsedLocal } from './json.js'
+import { routerAction, diagnosticCall } from './route.js'
 import { namedFunction, sharedCalled } from '../functions.js'
 import { isPromiseChain, nativeCalled } from '../native.js'
 import { recover } from '../refusal.js'
@@ -1127,6 +1129,8 @@ function lowerVariable(node: ts.VariableDeclaration, context: Context): ir.Let {
         : 'A variable is one name with a first value, for now',
     )
   }
+  const parsed = parsedLocal(node, context)
+  if (parsed) return parsed
   if (!node.type && isJsonAnswer(initializer, context)) {
     throw refuse(
       context,
@@ -1135,8 +1139,12 @@ function lowerVariable(node: ts.VariableDeclaration, context: Context): ir.Let {
       `Say what the answer holds, as in const ${name.text}: Task[] = await response.json()`,
     )
   }
+  const query =
+    !node.type && node.parent.flags & ts.NodeFlags.Const
+      ? context.bindings.routeQuery?.(initializer)
+      : undefined
   const value = () => lowerExpression(initializer, context)
-  return declareVariable(name, value, initializer, node, context)
+  return declareVariable(name, value, initializer, node, context, query?.type)
 }
 
 function declareVariable(
@@ -1145,8 +1153,9 @@ function declareVariable(
   written: ts.Node,
   node: ts.Node,
   context: Context,
+  inferred?: ir.Type,
 ): ir.Let {
-  const type = lowerType(context.checker.getTypeAtLocation(name), name, context)
+  const type = inferred ?? lowerType(context.checker.getTypeAtLocation(name), name, context)
   const declared: ir.Let = {
     kind: 'let',
     name: name.text,
@@ -1183,11 +1192,11 @@ function giveBack(value: ts.Expression, node: ts.Node, context: Context): ir.Ret
 }
 
 function lowerIf(node: ts.IfStatement, context: Context): ir.If {
-  const branch = (statement: ts.Statement | undefined) => {
+  const branch = (statement: ts.Statement | undefined, scope: Context = context) => {
     if (!statement) return []
-    return lowerStatements(ts.isBlock(statement) ? statement.statements : [statement], context)
+    return lowerStatements(ts.isBlock(statement) ? statement.statements : [statement], scope)
   }
-  const then = branch(node.thenStatement)
+  const then = branch(node.thenStatement, guarded(context, node.expression))
   const otherwise = branch(node.elseStatement)
   return {
     kind: 'if',
@@ -1254,6 +1263,11 @@ function lowerLog(node: ts.Expression, context: Context): ir.Log | undefined {
 
 function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
   if (ts.isParenthesizedExpression(node)) return lowerEffect(node.expression, context)
+  if (diagnosticCall(node, 'checkpoint', context)) {
+    const span = context.span(node)
+    context.natives!.ensure(ir.ROUTE_CHECKPOINT, span)
+    return { kind: 'call', native: true, function: ir.ROUTE_CHECKPOINT, arguments: [], span }
+  }
   const log = lowerLog(node, context)
   if (log) return log
   const timed =
@@ -1286,6 +1300,27 @@ function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
     }
     if (operator) {
       const place = lowerPlace(node.left, context)
+      if (context.stores?.token(node.left)) {
+        if (
+          operator !== '=' ||
+          !ts.isObjectLiteralExpression(node.right) ||
+          node.right.properties.length ||
+          place.type.kind !== 'object'
+        )
+          throw refuse(
+            context,
+            node,
+            'unsupported-store',
+            'An opaque identity can only be replaced with a fresh empty object',
+          )
+        return assign(
+          place,
+          operator,
+          { kind: 'object', fields: [], type: place.type },
+          node,
+          context,
+        )
+      }
       const value = lowerExpression(node.right, context)
       const given = operator === '=' ? conform(value, place.type, node.right, context) : value
       return assign(place, operator, given, node, context)
@@ -1298,6 +1333,15 @@ function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
     )
   }
   if (ts.isAwaitExpression(node)) {
+    const call = node.expression
+    if (
+      ts.isCallExpression(call) &&
+      ts.isPropertyAccessExpression(call.expression) &&
+      call.expression.name.text === 'back' &&
+      context.stores?.isRouter(call.expression.expression) &&
+      context.stores.routes.some((r) => r.native)
+    )
+      return routerAction(call, context)
     const calls = parallelCalls(node, context)
     if (calls) return lowerTogether(calls, undefined, node, context)
     return awaitedEffect(awaitedCall(node, context), node, context)
@@ -1326,6 +1370,7 @@ function lowerEffect(node: ts.Expression, context: Context): ir.Statement {
     const routed =
       ts.isPropertyAccessExpression(node.expression) &&
       context.stores?.isRouter(node.expression.expression) === true
+    if (routed && context.stores?.routes.some((r) => r.native)) return routerAction(node, context)
     const changed = routed ? undefined : lowerInPlace(node, context)
     if (changed) return changed
     const raised = context.bindings.emission(node)

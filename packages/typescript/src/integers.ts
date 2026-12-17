@@ -17,12 +17,16 @@ export function narrowIntegers({ stores = [], ...parts }: ir.Parts): ir.Parts {
     ...narrowed,
     components: narrowed.components.slice(0, count),
     ...(stores.length > 0 && {
-      stores: narrowed.components.slice(count).map(({ name, state, computed, span }) => ({
-        name,
-        state,
-        computed,
-        span,
-      })),
+      stores: narrowed.components
+        .slice(count)
+        .map(({ name, state, computed, functions, span }, index) => ({
+          ...stores[index]!,
+          ...(functions.length && { functions }),
+          name,
+          state,
+          computed,
+          span,
+        })),
     }),
   }
 }
@@ -34,6 +38,11 @@ function narrowParts({ models, components }: ir.Parts): ir.Parts {
   ])
   // Network responses are external inputs. A seed of 0 or [] says nothing about their precision.
   for (const component of components) {
+    // ApplicationSettings.setNumber writes a Double even when a counter starts at zero.
+    for (const state of component.state) {
+      if (state.setting && !state.setting.json && state.type.kind === 'double')
+        integers.delete(within(component.name, state.name))
+    }
     const external = (type: ir.Type) => {
       for (const model of ir.modelsForType(type, [...models, ...component.models])) {
         const scope = component.models.includes(model) ? component.name : MODULE
@@ -45,7 +54,7 @@ function narrowParts({ models, components }: ir.Parts): ir.Parts {
         if (n.kind === 'http' && n.result) external(n.result)
       },
       expression(n) {
-        if (n.kind === 'fetch') external(n.type)
+        if (n.kind === 'fetch' || n.kind === 'jsonEntries') external(n.type)
       },
       view(node) {
         if (node.kind !== 'screen') return
@@ -902,6 +911,8 @@ class Narrowing {
       case 'coalesce':
       case 'unwrap':
       case 'present':
+      case 'jsonEntries':
+      case 'json':
       case 'fetch':
       case 'record':
       case 'lookup':
@@ -1045,6 +1056,20 @@ class Narrowing {
           ...(node.fallback && { fallback: this.widen(node.fallback) }),
         }
       }
+      case 'jsonEntries': {
+        const inside = this.within([
+          bind(node.key, false),
+          bind(node.item, false),
+          ...node.locals.map((v) => bind(v.name, false)),
+        ])
+        return {
+          ...node,
+          of: this.retype(node.of),
+          locals: node.locals.map((v) => ({ ...v, value: inside.retype(v.value) })),
+          predicate: inside.retype(node.predicate),
+        }
+      }
+      case 'json':
       case 'member':
         return { ...node, of: this.retype(node.of) }
       case 'nothing':
@@ -1203,6 +1228,8 @@ class Narrowing {
       case 'present':
       case 'clockPart':
       case 'freshIdentity':
+      case 'jsonEntries':
+      case 'json':
       case 'fetch':
       case 'record':
       case 'lookup':

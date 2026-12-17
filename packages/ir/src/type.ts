@@ -8,6 +8,7 @@ export type Type =
   | OptionalType
   | MapType
   | { kind: 'date' }
+  | { kind: 'json' }
 
 /**
  * An object used as a dictionary, as `Record<string, T>` is: string keys, in the order each was
@@ -94,6 +95,8 @@ export function describeType(type: Type): string {
       return `${describeType(type.of)} or null`
     case 'map':
       return 'a record'
+    case 'json':
+      return 'an unchecked JSON value'
     case 'date':
       return 'a date'
   }

@@ -11,10 +11,34 @@ export interface Route {
   component: string
   file: string
   /** Whether the parameters of its path are given to the component as props. */
+  loader?: ir.RouteCatalog
   props: boolean
+  hideTabBar?: boolean
+  parent?: string
+  native?: boolean
+  modal?: ir.RouteModal
+  protected?: boolean
 }
 
-export type Routes = { routes: Route[] } | { problem: string }
+export interface RouteGuard {
+  file: string
+  ref: string
+  meta: string
+  redirect: string
+  query?: string
+}
+export type Routes = (
+  | {
+      routes: Route[]
+      native?: true
+      guard?: RouteGuard
+      restore?: { key: string; maxAge: number }
+      links?: ir.RouteLinks
+      preload?: ir.PreloadBudget
+      preloadData?: ir.PreloadBudget
+    }
+  | { problem: string }
+) & { limits?: ir.RouteLimits }
 
 /**
  * The view of a router: a Navigation bound to the path of `RouterStore`, which starts with the
@@ -26,13 +50,15 @@ export function routerNavigation(
   shownOf: (component: string) => Pick<ir.Component, 'name' | 'props'> | undefined,
   context: Context,
   span: ir.Span,
+  frame?: { path: ir.StateReference; initial: string },
 ): Node[] {
   const natives = context.natives
-  const path = context.stores?.routing(span)
+  const path = frame?.path ?? context.stores?.routing(span)
   if (!natives || !path) return []
   natives.ensure(ir.ROUTE_MATCHES, span)
+  if (frame) natives.ensure(ir.ROUTE_STACK, span)
   const entry: ir.Expression = { kind: 'local', name: 'route', type: { kind: 'string' } }
-  const show = (route: Route): Node[] => {
+  const show = (route: Route, location: ir.Expression = entry): Node[] => {
     const shown = shownOf(route.component)
     if (!shown) return []
     const params = route.path
@@ -40,6 +66,42 @@ export function routerNavigation(
       .filter((part) => part.startsWith(':'))
       .map((part) => part.slice(1))
     const props: ir.Argument[] = []
+    for (const prop of shown.props) {
+      if (prop.routeEntry) {
+        props.push({
+          name: prop.name,
+          value: { kind: 'local', name: 'mvPageKey', type: prop.type },
+        })
+        continue
+      }
+      if (prop.routeQuery) {
+        natives.ensure(ir.ROUTE_QUERY, span)
+        props.push({
+          name: prop.name,
+          value: {
+            kind: 'invoke',
+            native: true,
+            function: ir.ROUTE_QUERY,
+            arguments: [location, ir.text(prop.routeQuery)],
+            type: prop.type,
+          },
+        })
+        continue
+      }
+      if (!prop.routeField) continue
+      if (prop.routeField === 'path') natives.ensure(ir.ROUTE_PATH, span)
+      const value: ir.Expression =
+        prop.routeField === 'fullPath'
+          ? location
+          : {
+              kind: 'invoke',
+              function: ir.ROUTE_PATH,
+              native: true,
+              arguments: [location],
+              type: { kind: 'string' },
+            }
+      props.push({ name: prop.name, value })
+    }
     for (const name of params) {
       const prop = shown.props.find((each) => each.name === name)
       if (!prop || !(route.props || prop.fromRoute)) continue
@@ -58,7 +120,7 @@ export function routerNavigation(
           kind: 'invoke',
           function: ir.ROUTE_PARAM,
           native: true,
-          arguments: [entry, ir.text(route.path), ir.text(name)],
+          arguments: [location, ir.text(route.path), ir.text(name)],
           type: { kind: 'string' },
         },
       })
@@ -81,9 +143,37 @@ export function routerNavigation(
     }
     return [{ kind: 'instance', shown: shows, attributes: [], span }]
   }
-  const start = routes.find((route) => route.path === '/')!
+  const initial = frame?.initial ?? '/'
+  const parts = initial.split(/[?#]/)[0]!.split('/').filter(Boolean)
+  const start = routes.find((route) => {
+    const pattern = route.path.split('/').filter(Boolean)
+    return (
+      pattern.length === parts.length &&
+      pattern.every(
+        (part, i) => part.startsWith(':') || part.toLowerCase() === parts[i]!.toLowerCase(),
+      )
+    )
+  })
+  if (start?.modal || start?.protected) {
+    context.diagnostics.push({
+      code: 'unsupported-router',
+      message: 'The initial path must be a public, non-modal page',
+      span,
+    })
+    return []
+  }
+  if (routes.some((r) => r.protected)) natives.ensure(ir.ROUTE_PRUNE, span)
+  if (routes.some((r) => r.modal || r.protected)) natives.ensure(ir.ROUTE_NAVIGATE, span)
+  if (!start || !initial.startsWith('/')) {
+    context.diagnostics.push({
+      code: 'unsupported-router',
+      message: `No route matches the initial path ${initial}`,
+      span,
+    })
+    return []
+  }
   const destination = routes
-    .filter((route) => route !== start)
+    .filter((route) => (frame ? route !== routes.at(-1) : route !== start))
     .reduceRight<Node[]>(
       (otherwise, route) => [
         {
@@ -100,7 +190,7 @@ export function routerNavigation(
           span,
         },
       ],
-      show(start),
+      show(frame ? routes.at(-1)! : start),
     )
   return [
     {
@@ -110,7 +200,7 @@ export function routerNavigation(
       events: [],
       model: { place: path, span },
       children: [
-        ...show(start),
+        ...show(start, ir.text(initial)),
         {
           kind: 'each',
           items: path,

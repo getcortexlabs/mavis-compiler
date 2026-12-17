@@ -29,6 +29,20 @@ const SETTLED = new Set([
   ir.WINDOW_WIDTH,
   ir.ROUTE_MATCHES,
   ir.ROUTE_PARAM,
+  ir.ROUTE_PATH,
+  ir.ROUTE_STACK,
+  ir.ROUTE_QUERY,
+  ir.routeReply('boolean'),
+  ir.routeReply('double'),
+  ir.routeReply('string'),
+  ir.ROUTE_PRELOAD,
+  ir.ROUTE_PRELOAD_DATA,
+  ir.ROUTE_LINK,
+  ir.ROUTE_FRAME,
+  ir.ROUTE_METRIC,
+  ir.ROUTE_CHECKPOINT,
+  ir.ROUTE_NAVIGATE,
+  ir.ROUTE_PRUNE,
 ])
 
 /** What sells in an Android app: Google Play Billing. */
@@ -66,6 +80,119 @@ const BUILT_INS: Readonly<Record<string, Pick<ir.NativeFunction, 'parameters' | 
       { name: 'pattern', type: { kind: 'string' } },
     ],
     result: { kind: 'boolean' },
+  },
+  [ir.ROUTE_PATH]: {
+    parameters: [{ name: 'route', type: { kind: 'string' } }],
+    result: { kind: 'string' },
+  },
+  [ir.ROUTE_CHECKPOINT]: { parameters: [], result: undefined },
+  [ir.ROUTE_METRIC]: {
+    parameters: [{ name: 'metric', type: { kind: 'string' } }],
+    result: { kind: 'double' },
+  },
+  ...Object.fromEntries(
+    (['boolean', 'string', 'double'] as const).flatMap((kind) => {
+      const frame: ir.Parameter = { name: 'frame', type: { kind: 'string' } }
+      const stack: ir.Parameter = {
+        name: 'stack',
+        type: { kind: 'array', element: { kind: 'string' } },
+      }
+      return [
+        [
+          ir.routeWait(kind),
+          {
+            parameters: [
+              frame,
+              stack,
+              { ...stack, name: 'previous' },
+              { name: 'target', type: { kind: 'string' } },
+            ],
+            result: ir.optional({ kind }),
+          },
+        ],
+        [
+          ir.routeReply(kind),
+          { parameters: [frame, stack, { name: 'value', type: { kind } }], result: undefined },
+        ],
+      ]
+    }),
+  ),
+  [ir.ROUTE_PRELOAD]: {
+    parameters: [
+      { name: 'route', type: { kind: 'string' } },
+      { name: 'patterns', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'capacity', type: { kind: 'double' } },
+      { name: 'ttl', type: { kind: 'double' } },
+    ],
+    result: undefined,
+  },
+  [ir.ROUTE_PRELOAD_DATA]: {
+    parameters: [
+      ...['route', 'pattern', 'param', 'prefix'].map((name) => ({
+        name,
+        type: { kind: 'string' } as const,
+      })),
+      { name: 'keys', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'capacity', type: { kind: 'double' } },
+      { name: 'ttl', type: { kind: 'double' } },
+    ],
+    result: undefined,
+  },
+  [ir.ROUTE_LINK]: {
+    parameters: [
+      { name: 'url', type: { kind: 'string' } },
+      { name: 'scheme', type: { kind: 'string' } },
+      { name: 'patterns', type: { kind: 'array', element: { kind: 'string' } } },
+    ],
+    result: { kind: 'string' },
+  },
+  [ir.ROUTE_FRAME]: {
+    parameters: [
+      { name: 'route', type: { kind: 'string' } },
+      { name: 'frames', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'fallback', type: { kind: 'string' } },
+    ],
+    result: { kind: 'string' },
+  },
+  [ir.ROUTE_QUERY]: {
+    parameters: ['route', 'name'].map((name) => ({ name, type: { kind: 'string' } })),
+    result: ir.optional({ kind: 'string' }),
+  },
+  [ir.ROUTE_PRUNE]: {
+    parameters: [
+      { name: 'stack', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'patterns', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'restricted', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'initial', type: { kind: 'string' } },
+    ],
+    result: { kind: 'array', element: { kind: 'string' } },
+  },
+  [ir.ROUTE_NAVIGATE]: {
+    parameters: [
+      { name: 'stack', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'target', type: { kind: 'string' } },
+      { name: 'action', type: { kind: 'string' } },
+      { name: 'patterns', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'parents', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'clearHistory', type: { kind: 'boolean' } },
+      { name: 'modals', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'restricted', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'allowed', type: { kind: 'boolean' } },
+      { name: 'redirect', type: { kind: 'string' } },
+      { name: 'query', type: { kind: 'string' } },
+    ],
+    result: { kind: 'array', element: { kind: 'string' } },
+  },
+  [ir.ROUTE_STACK]: {
+    parameters: [
+      { name: 'stack', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'target', type: { kind: 'string' } },
+      { name: 'action', type: { kind: 'string' } },
+      { name: 'patterns', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'parents', type: { kind: 'array', element: { kind: 'string' } } },
+      { name: 'clearHistory', type: { kind: 'boolean' } },
+    ],
+    result: { kind: 'array', element: { kind: 'string' } },
   },
   [ir.ROUTE_PARAM]: {
     parameters: [

@@ -38,6 +38,7 @@ import ts from 'typescript'
 import type { ComponentBindings } from './bindings.js'
 import { importedFromVue, isVueModule } from './imports.js'
 import { NATIVESCRIPT_CORE } from './nativescript.js'
+import { pageDraft } from './route-adapters.js'
 import { macros } from './macros.js'
 import { lowerWatchEffect, lowerWatcher } from './watch.js'
 
@@ -110,6 +111,9 @@ export function lowerScript(
   const models: PendingModel[] = []
   const states: PendingValue[] = []
   const computed: PendingValue[] = []
+  const drafts = new Map<string, NonNullable<ir.State['pageState']>>()
+  const routeValues: ir.Computed[] = []
+  const dataBindings = new Map<ts.Symbol, { data: ir.Find; status: ir.Expression }>()
   const functions: PendingFunction[] = []
   const watchers: { call: ts.CallExpression; scope?: Scope }[] = []
   const effects: { call: ts.CallExpression; scope?: Scope }[] = []
@@ -282,8 +286,25 @@ export function lowerScript(
    */
   const declareRoute = (name: ts.Identifier) => {
     const read = new Map<string, ts.Node>()
+    const queries = new Set<string>()
+    const fields = new Set<'path' | 'fullPath'>()
     const visit = (node: ts.Node): void => {
       const params = ts.isPropertyAccessExpression(node) ? node.expression : undefined
+      if (
+        ts.isPropertyAccessExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === name.text &&
+        (node.name.text === 'path' || node.name.text === 'fullPath')
+      )
+        fields.add(node.name.text)
+      if (
+        params &&
+        ts.isPropertyAccessExpression(params) &&
+        params.name.text === 'query' &&
+        ts.isIdentifier(params.expression) &&
+        params.expression.text === name.text
+      )
+        queries.add((node as ts.PropertyAccessExpression).name.text)
       if (
         params &&
         ts.isPropertyAccessExpression(params) &&
@@ -296,6 +317,22 @@ export function lowerScript(
     }
     visit(name.getSourceFile())
     const declared: ir.Prop[] = []
+    for (const field of fields) {
+      declared.push({
+        name: field === 'path' ? 'mvRoutePath' : 'mvRouteFullPath',
+        routeField: field,
+        type: { kind: 'string' },
+        span: context.span(name),
+      })
+    }
+    for (const key of queries) {
+      declared.push({
+        name: 'mvRouteQuery_' + key,
+        routeQuery: key,
+        type: ir.optional({ kind: 'string' }),
+        span: context.span(name),
+      })
+    }
     for (const [param, at] of read) {
       if (props.some((prop) => prop.name === param)) continue
       declared.push({
@@ -393,6 +430,100 @@ export function lowerScript(
     if (!as && ts.isIdentifier(name) && context.stores?.isRouter(name)) return
     if (!as && ts.isIdentifier(name) && context.stores?.routerCall(name) === 'useRoute')
       return declareRoute(name)
+    if (!as && initializer && context.stores) {
+      const stores = context.stores
+      const symbol = checker.getSymbolAtLocation(initializer)
+      let values = symbol && dataBindings.get(symbol)
+      if (
+        ts.isCallExpression(initializer) &&
+        stores.imported(initializer.expression, 'vue-router-ns') === 'useRouteData'
+      ) {
+        const arg = initializer.arguments[0]
+        const route =
+          arg && ts.isIdentifier(arg) && initializer.arguments.length === 1
+            ? stores.routeLoader(arg)
+            : undefined
+        const page = name.getSourceFile().fileName.replace(/\.ts$/, '')
+        const loader = route?.loader
+        const catalog = loader && stores.catalog(loader)
+        if (
+          !route ||
+          !loader ||
+          !catalog ||
+          route.file !== page ||
+          stores.routes.some((r) => r.file === page && r.loader !== loader)
+        )
+          throw refuse(
+            context,
+            initializer,
+            'unsupported-route',
+            'useRouteData needs this page’s declared loader and a static catalog with a string key',
+          )
+        const { of, key, element, item } = catalog
+        const span = context.span(name)
+        const param = loader.param
+        const existing = props.find((p) => p.name === param)
+        if (existing && (!existing.fromRoute || existing.type.kind !== 'string'))
+          throw refuse(
+            context,
+            name,
+            'unsupported-route',
+            'The route loader needs an unambiguous path parameter',
+          )
+        if (!existing) props.push({ name: param, fromRoute: true, type: { kind: 'string' }, span })
+        const right: ir.PropReference = { kind: 'prop', name: param, type: { kind: 'string' } }
+        const data: ir.Find = {
+          kind: 'find',
+          method: 'find',
+          index: undefined,
+          of,
+          item,
+          type: ir.optional(element),
+          ...(loader.prefix && { routePattern: route.path }),
+          body: { kind: 'comparison', operator: '==', left: key, right, type: { kind: 'boolean' } },
+        }
+        values = { data, status: ir.text('success') }
+        if (ts.isIdentifier(name)) {
+          const binding = checker.getSymbolAtLocation(name)
+          if (binding) dataBindings.set(binding, values)
+          return
+        }
+      }
+      if (values) {
+        if (!ts.isObjectBindingPattern(name))
+          throw refuse(
+            context,
+            name,
+            'unsupported-route',
+            'Destructure data or status from useRouteData',
+          )
+        for (const part of name.elements) {
+          const field = part.propertyName ?? part.name
+          if (
+            !ts.isIdentifier(field) ||
+            !ts.isIdentifier(part.name) ||
+            part.initializer ||
+            part.dotDotDotToken ||
+            (field.text !== 'data' && field.text !== 'status')
+          )
+            throw refuse(
+              context,
+              part,
+              'unsupported-route',
+              'A local route loader exposes data and status',
+            )
+          const value = values[field.text]
+          bindings.declareComputed(part.name, value.type, part.name.text)
+          routeValues.push({
+            name: part.name.text,
+            type: value.type,
+            value,
+            span: context.span(part),
+          })
+        }
+        return
+      }
+    }
     const refs = !as && initializer ? context.stores?.refsOf(initializer) : undefined
     if (refs && ts.isObjectBindingPattern(name)) {
       for (const element of name.elements) {
@@ -619,6 +750,36 @@ export function lowerScript(
   const declareEffect = (statement: ts.ExpressionStatement) => {
     const call = statement.expression
     if (ts.isCallExpression(call) && declareMacro(call)) return
+    if (
+      ts.isCallExpression(call) &&
+      context.stores?.imported(call.expression, 'vue-router-ns') === 'usePageState'
+    ) {
+      const draft = pageDraft(call, context.stores)
+      const span = context.span(call)
+      const page = call.getSourceFile().fileName.replace(/\.ts$/, '')
+      const routes = context.stores.routes.filter((r) => r.file === page)
+      if (
+        !draft ||
+        scope ||
+        !routes.length ||
+        routes.some((r) => r.modal) ||
+        drafts.has(draft.ref) ||
+        [...drafts.values()].some((d) => d.key === draft.key) ||
+        !states.some((s) => s.name.text === draft.ref && s.type.kind === 'string')
+      )
+        throw refuse(
+          context,
+          call,
+          'unsupported-route',
+          'usePageState needs a unique key and a string ref with a guarded text restore on a non-modal page',
+        )
+      const { ref, ...options } = draft
+      if (!drafts.size)
+        props.push({ name: 'mvRouteEntry', routeEntry: true, type: { kind: 'string' }, span })
+      drafts.set(ref, options)
+      context.stores.pageState = span
+      return
+    }
     if (isOnLink(call, context)) {
       if (link) throw refuse(context, statement, 'unsupported-link', ONCE)
       link = { call, scope }
@@ -662,6 +823,7 @@ export function lowerScript(
     if (ts.isImportDeclaration(statement)) {
       const named = statement.importClause?.namedBindings
       for (const element of named && ts.isNamedImports(named) ? named.elements : []) {
+        if (context.stores?.routeLoader(element.name)) continue
         const kept = element.isTypeOnly ? undefined : context.stores?.of(element.name)
         if (kept === null) {
           context.diagnostics.push({
@@ -687,6 +849,7 @@ export function lowerScript(
             AXIOS_MODULE,
             'pinia',
             'vue-router',
+            'vue-router-ns',
             ...NATIVESCRIPT_CORE,
           ].includes(statement.moduleSpecifier.text))
       if (isKnown || importsTypes(statement, checker)) return
@@ -815,21 +978,27 @@ export function lowerScript(
             name: pending.as ?? pending.name.text,
             type: pending.type,
             ...inScope(pending.scope, () => initial(pending)),
+            ...(drafts.has(pending.as ?? pending.name.text) && {
+              pageState: drafts.get(pending.as ?? pending.name.text),
+            }),
             span: context.span(pending.declaration),
           },
         ]) ?? [],
     ),
-    computed: computed.flatMap(
-      (pending) =>
-        recover(context.diagnostics, () => [
-          {
-            name: pending.as ?? pending.name.text,
-            type: pending.type,
-            value: inScope(pending.scope, () => derived(pending)),
-            span: context.span(pending.declaration),
-          },
-        ]) ?? [],
-    ),
+    computed: [
+      ...routeValues,
+      ...computed.flatMap(
+        (pending) =>
+          recover(context.diagnostics, () => [
+            {
+              name: pending.as ?? pending.name.text,
+              type: pending.type,
+              value: inScope(pending.scope, () => derived(pending)),
+              span: context.span(pending.declaration),
+            },
+          ]) ?? [],
+      ),
+    ],
     functions: [
       ...functions.map((pending) => inScope(pending.scope, () => declared(pending))),
       ...(refreshed ? [refreshed.declaration] : []),
@@ -927,11 +1096,15 @@ function importsNatives({ importClause }: ts.ImportDeclaration, context: Context
     values.length > 0 &&
     values.every(
       (element) =>
+        context.stores?.routeLoader(element.name) !== undefined ||
+        context.stores?.read(element.name)?.kind === 'computed' ||
         context.natives?.of(element.name) !== undefined ||
         context.shared?.of(element.name) !== undefined ||
         context.shared?.composable(element.name) !== undefined ||
         context.stores?.of(element.name) !== undefined ||
+        context.stores?.tokenGetter(element.name) !== undefined ||
         context.stores?.hook(element.name) !== undefined ||
+        context.stores?.isRouter(element.name) ||
         importsAxios(element.name, context.checker),
     )
   )

@@ -1,13 +1,14 @@
 import { basename, relative, sep } from 'node:path'
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
+import { staticData } from './constants.js'
 import type { SharedFunctions } from './functions.js'
 import { AuthoredFile } from './origin.js'
 import { recover } from './refusal.js'
 import { storedInitial } from './storage.js'
 import { declaredSymbol, scriptDeclaration } from './symbols.js'
 import { refuse, type Context } from './lower/context.js'
-import { settingsMethod } from './lower/settings.js'
+import { settingsMethod, watchSetting } from './lower/settings.js'
 import { lowerExpression } from './lower/expression.js'
 
 /** The store of the path of the Frame of a NativeScript app, and the model of each of its screens. */
@@ -63,10 +64,79 @@ interface Parts {
  */
 export class Stores {
   readonly diagnostics: ir.Diagnostic[] = []
-  /** The functions of the `.ts` files, which the computed values of a store may call. */
+  private readonly tokens = new Map<ts.Declaration, ir.StateReference>()
+  private readonly tokenGetters = new Map<ts.Declaration, ir.ComputedReference>()
+
+  /** A fresh, empty object used solely for its identity, e.g. the lifetime of a session. */
+  token(node: ts.Expression): ir.StateReference | undefined {
+    if (!ts.isIdentifier(node)) return
+    const declaration = scriptDeclaration(node, this.checker)
+    return declaration && this.tokens.get(declaration)
+  }
+
+  tokenGetter(node: ts.Expression): ir.ComputedReference | undefined {
+    if (!ts.isIdentifier(node)) return
+    const declaration = scriptDeclaration(node, this.checker)
+    return declaration && this.tokenGetters.get(declaration)
+  }
+
+  private readonly constants = new Map<ts.VariableDeclaration, ir.ComputedReference | undefined>()
+  private readonly data = new Map<ts.SourceFile, ir.Store>()
+
+  /** Keep static data separate from the store it seeds, so a helper can consult it before
+   * the first ref has been constructed. A computed reference prevents reassigning a const. */
+  private constant(declaration: ts.VariableDeclaration): ir.ComputedReference | undefined {
+    if (this.constants.has(declaration)) return this.constants.get(declaration)
+    const file = declaration.getSourceFile()
+    if (
+      file.isDeclarationFile ||
+      !/\.m?ts$/.test(file.fileName) ||
+      file.fileName.includes('/node_modules/')
+    )
+      return
+    const name = storeName(file.fileName) + 'Data'
+    const state = staticData(declaration, this.context(file), name)
+    if (!state) {
+      this.constants.set(declaration, undefined)
+      return
+    }
+    let data = this.data.get(file)
+    if (!data) {
+      data = { name, span: state.span, state: [], computed: [] }
+      this.data.set(file, data)
+      this.adopt(data)
+    }
+    data.state.push(state)
+    const held: ir.ComputedReference = {
+      kind: 'computed',
+      store: name,
+      name: state.name,
+      type: state.type,
+    }
+    this.constants.set(declaration, held)
+    return held
+  }
+
+  /** The helpers called by initial values and getters. */
   shared: SharedFunctions | undefined
   /** The routes of vue-router, which `router.push({ name, params })` opens by their names. */
-  routes: readonly { name?: string; path: string }[] = []
+  pageState?: ir.Span
+  routeRestore?: { target: ir.StateReference; maxAge: number }
+  routeLinks?: ir.RouteLinks
+  routeBudgets?: { preload?: ir.PreloadBudget; preloadData?: ir.PreloadBudget }
+  routeLimits?: ir.RouteLimits
+  routerGuard?: { allowed: Kept; redirect: string; query?: string }
+  routes: readonly {
+    file?: string
+    loader?: ir.RouteCatalog
+    name?: string
+    path: string
+    hideTabBar?: boolean
+    modal?: ir.RouteModal
+    protected?: boolean
+    parent?: string
+    native?: boolean
+  }[] = []
   private readonly files = new Map<ts.SourceFile, ir.Store | null>()
   private readonly kept = new Map<ts.Declaration, Kept>()
   private readonly options = new Map<Options, Parts>()
@@ -105,6 +175,18 @@ export class Stores {
    * one of a Pinia store.
    */
   read(node: ts.Node): Kept | null | undefined {
+    if (ts.isCallExpression(node) && !node.arguments.length)
+      return this.tokenGetter(node.expression)
+    if (ts.isIdentifier(node)) {
+      const decl = scriptDeclaration(node, this.checker)
+      if (
+        decl &&
+        ts.isVariableDeclaration(decl) &&
+        decl.initializer &&
+        ts.isSourceFile(decl.parent.parent.parent)
+      )
+        return this.tokens.get(decl) ?? this.constant(decl)
+    }
     if (!ts.isPropertyAccessExpression(node)) return undefined
     if (node.name.text === 'value') return this.of(node.expression)
     const member = this.member(node)
@@ -271,16 +353,31 @@ export class Stores {
   }
 
   /** The path of vue-router, a store of its own that the app shows the screens of. */
-  routing(span: ir.Span): ir.StateReference {
-    const type: ir.Type = { kind: 'array', element: { kind: 'string' } }
-    if (!this.adopted.some(({ name }) => name === ir.ROUTER_STORE))
-      this.adopted.push({
-        name: ir.ROUTER_STORE,
-        state: [{ name: 'path', type, initial: { kind: 'array', elements: [], type }, span }],
-        computed: [],
+  readonly routerViews = new Map<
+    string,
+    { name: string; path: ir.StateReference; reset: boolean; initial: string }
+  >()
+
+  routing(span: ir.Span, name = 'path', initial?: string): ir.StateReference {
+    const type: ir.ArrayType = { kind: 'array', element: { kind: 'string' } }
+    const store = this.routerStore(span)
+    if (!store.state.some((s) => s.name === name))
+      store.state.push({
+        name,
+        type,
+        initial: { kind: 'array', elements: initial ? [ir.text(initial)] : [], type },
         span,
       })
-    return { kind: 'state', name: 'path', store: ir.ROUTER_STORE, type }
+    return { kind: 'state', name, store: ir.ROUTER_STORE, type }
+  }
+
+  routerStore(span: ir.Span): ir.Store {
+    let store = this.adopted.find((s) => s.name === ir.ROUTER_STORE)
+    if (!store) {
+      store = { name: ir.ROUTER_STORE, state: [], computed: [], span }
+      this.adopted.push(store)
+    }
+    return store
   }
 
   /**
@@ -376,7 +473,7 @@ export class Stores {
 
   /** Whether a name holds the router, as `router` does after `const router = useRouter()`. */
   isRouter(node: ts.Node): boolean {
-    return this.routerCall(node) === 'useRouter'
+    return ['useRouter', 'createRouter'].includes(this.routerCall(node) ?? '')
   }
 
   /** `useRouter` or `useRoute` of vue-router, when a name holds what one gave. */
@@ -384,9 +481,22 @@ export class Stores {
     if (!ts.isIdentifier(node)) return undefined
     const declaration = scriptDeclaration(node, this.checker)
     const call = declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
-    return call && ts.isCallExpression(call) && call.arguments.length === 0
-      ? this.imported(call.expression, 'vue-router')
-      : undefined
+    if (!call || !ts.isCallExpression(call)) return
+    const ns = this.imported(call.expression, 'vue-router-ns')
+    if (
+      ns === 'createRouter' &&
+      call.arguments.length === 1 &&
+      /[\/]router(?:[\/]index)?\.ts$/.test(call.getSourceFile().fileName)
+    )
+      return ns
+    if (
+      ns === 'useRoute' &&
+      call.arguments.length === 1 &&
+      ts.isStringLiteralLike(call.arguments[0]!)
+    )
+      return ns
+    if (call.arguments.length) return
+    return ns ?? this.imported(call.expression, 'vue-router')
   }
 
   /** `storeToRefs(cart)`, as Pinia gives the refs of a store. */
@@ -487,7 +597,62 @@ export class Stores {
   }
 
   /** `defineStore` and `storeToRefs` from `pinia`, or what else a module gives. */
-  private imported(callee: ts.Expression, module: string): string | undefined {
+  routeLoader(node: ts.Node) {
+    const d = scriptDeclaration(node, this.checker)
+    if (!d || !ts.isVariableDeclaration(d) || !ts.isIdentifier(d.name)) return
+    const name = d.name.text
+    return this.routes.find(
+      (r) => r.loader?.file === d.getSourceFile().fileName && r.loader?.name === name,
+    )
+  }
+
+  /** The allowed keys of a literal catalog used to validate a restored selection. */
+  catalogChoices(node: ts.Identifier, field: string): string[] | undefined {
+    const declared = scriptDeclaration(node, this.checker)
+    if (!declared || !ts.isVariableDeclaration(declared)) return
+    const held = this.constant(declared)
+    const initial =
+      held &&
+      this.data.get(declared.getSourceFile())?.state.find((s) => s.name === held.name)?.initial
+    if (initial?.kind !== 'array' || !initial.elements.length) return
+    const choices: string[] = []
+    for (const row of initial.elements) {
+      const value = row.kind === 'object' && row.fields.find((f) => f.name === field)?.value
+      if (!value || value.kind !== 'literal' || typeof value.value !== 'string') return
+      choices.push(value.value)
+    }
+    return choices
+  }
+
+  catalog(loader: ir.RouteCatalog) {
+    const file = this.program.getSourceFile(loader.data)
+    if (!file) return
+    for (const s of file.statements) {
+      if (
+        !ts.isVariableStatement(s) ||
+        !s.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+      )
+        continue
+      const decl = s.declarationList.declarations.find(
+        (d) => ts.isIdentifier(d.name) && d.name.text === loader.items,
+      )
+      const of = decl && this.constant(decl)
+      if (!of || of.type.kind !== 'array' || of.type.element.kind !== 'object') continue
+      const element = of.type.element
+      const field = this.models.named(element.name)?.fields.find((f) => f.name === loader.field)
+      if (field?.type.kind !== 'string') return
+      const item = 'mvEntry'
+      const key: ir.Member = {
+        kind: 'member',
+        name: field.name,
+        of: { kind: 'local', name: item, type: element },
+        type: field.type,
+      }
+      return { of, element, item, key }
+    }
+  }
+
+  imported(callee: ts.Expression, module: string): string | undefined {
     const specifier = this.checker.getSymbolAtLocation(callee)?.declarations?.[0]
     if (!specifier || !ts.isImportSpecifier(specifier)) return undefined
     const from = specifier.parent.parent.parent.moduleSpecifier
@@ -521,6 +686,9 @@ export class Stores {
 
   /** Whether a `.ts` file of the app declares a ref or a computed value at its top. */
   private holdsState(source: ts.SourceFile): boolean {
+    // A Vue virtual module includes compiler-generated template locals. Those
+    // are never module stores, even when a failed declaration is read again.
+    if (source.fileName.endsWith('.vue.ts')) return false
     if (source.isDeclarationFile || this.program.isSourceFileDefaultLibrary(source)) return false
     if (!/\.m?ts$/.test(source.fileName) || source.fileName.includes('/node_modules/')) return false
     if (this.definesStore(source)) return true
@@ -667,6 +835,8 @@ export class Stores {
     // Only substitute these while building the initial values. A later read of a saved
     // value must not turn a module-level snapshot into a live settings lookup.
     const seeds = new Map<ts.Symbol, ir.Expression>()
+    const watchers: ts.CallExpression[] = []
+    const tokens: ir.State[] = []
     for (const statement of body) {
       if (pinia && statement === body.at(-1) && ts.isReturnStatement(statement)) continue
       const isAside =
@@ -675,10 +845,52 @@ export class Stores {
         ts.isInterfaceDeclaration(statement) ||
         ts.isTypeAliasDeclaration(statement)
       if (isAside) continue
+      if (
+        !pinia &&
+        ts.isExpressionStatement(statement) &&
+        ts.isCallExpression(statement.expression)
+      ) {
+        const call = statement.expression
+        if ([...VUE_MODULES].some((module) => this.imported(call.expression, module) === 'watch')) {
+          watchers.push(call)
+          continue
+        }
+      }
       const isConstant =
         ts.isVariableStatement(statement) &&
         (statement.declarationList.flags & ts.NodeFlags.Const) !== 0
       if (!isConstant) {
+        if (
+          !pinia &&
+          ts.isVariableStatement(statement) &&
+          statement.declarationList.flags & ts.NodeFlags.Let &&
+          statement.declarationList.declarations.length === 1
+        ) {
+          const d = statement.declarationList.declarations[0]!
+          if (
+            ts.isIdentifier(d.name) &&
+            d.type?.kind === ts.SyntaxKind.ObjectKeyword &&
+            d.initializer &&
+            ts.isObjectLiteralExpression(d.initializer) &&
+            !d.initializer.properties.length
+          ) {
+            const key = d.name.text
+            const span = context.span(d)
+            const model = name + key[0]!.toUpperCase() + key.slice(1) + 'Token'
+            if (this.models.named(model)) {
+              fail(d, 'A store identity conflicts with model ' + model)
+              continue
+            }
+            this.models.root.addInstance({
+              model: { name: model, fields: [], span },
+              diagnostics: [],
+            })
+            const type: ir.ObjectType = { kind: 'object', name: model }
+            this.tokens.set(d, { kind: 'state', name: key, store: name, type })
+            tokens.push({ name: key, type, initial: { kind: 'object', fields: [], type }, span })
+            continue
+          }
+        }
         fail(statement, refusal)
         continue
       }
@@ -701,6 +913,20 @@ export class Stores {
           )
           if (symbol && value) seeds.set(symbol, value)
           continue
+        }
+        if (!pinia && call && !ts.isCallExpression(call)) {
+          const body = getterResult(call)
+          const token = body && this.token(body)
+          if (token && ts.isIdentifier(declaration.name)) {
+            this.tokenGetters.set(declaration, { ...token, kind: 'computed' })
+            continue
+          }
+          const constant = this.constant(declaration)
+          if (constant) {
+            const symbol = this.checker.getSymbolAtLocation(declaration.name)
+            if (symbol) seeds.set(symbol, constant)
+            continue
+          }
         }
         const made = call && ts.isCallExpression(call) ? this.maker(call.expression) : undefined
         if (!made || !call || !ts.isCallExpression(call) || !ts.isIdentifier(declaration.name)) {
@@ -734,7 +960,7 @@ export class Stores {
         })
       }
     }
-    const store: ir.Store = { name, state: [], computed: [], span: context.span(source) }
+    const store: ir.Store = { name, state: tokens, computed: [], span: context.span(source) }
     for (const { at, whole, written, kept, refusal } of pending) {
       recover(context.diagnostics, () => {
         const span = context.span(at)
@@ -765,6 +991,23 @@ export class Stores {
           context,
         )
         store.computed.push({ name: kept.name, type: kept.type, value, span })
+      })
+    }
+    for (const watch of watchers)
+      recover(context.diagnostics, () => watchSetting(watch, store, context))
+    const shared = this.shared
+    const helpers = shared?.reachedFrom(ir.storeComponent(store)).functions
+    if (shared && helpers?.length) {
+      const initial = ir.storeComponent({ ...store, computed: [] })
+      initial.functions = store.computed.length ? shared.reachedFrom(initial).functions : helpers
+      store.functions = helpers
+      if (helpers.some((fn) => fn.async))
+        fail(source, 'Store initializers must use synchronous helpers')
+      ir.visit(initial, {
+        expression(value) {
+          if ((value.kind === 'state' || value.kind === 'computed') && value.store === name)
+            fail(source, 'A store initializer cannot read its own store before initialization')
+        },
       })
     }
     this.lowering.delete(source)

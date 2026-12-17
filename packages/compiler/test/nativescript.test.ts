@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -224,6 +225,87 @@ function more() {
   </Page>
 </template>
 `,
+}
+
+const guardedSettings = {
+  'src/catalog.ts': `export interface City { id: string; title: string; rating: number }
+const label = (id:string) => \`Stay \${id}\`
+function city(value: Pick<City, 'id' | 'title'> & Partial<City>): City {
+  return { rating: 4, ...value }
+}
+export const cities: City[] = [
+  city({id: 'a', title: label('A')}),
+  city({id: 'b', title: label('B'), rating: 5}),
+]`,
+  'src/filters.ts': `import { ApplicationSettings as settings } from '@nativescript/core'
+import { ref, watch as observe, computed } from 'nativescript-vue'
+import { cities } from './catalog'
+
+export interface Search { city:string; price:number }
+export const defaults: Readonly<Search> = { city:'', price:100 }
+function loadSearch(): Search {
+  try {
+    const value = JSON.parse(settings.getString('search','null'))
+    if (typeof value?.city === 'string' && Number.isFinite(value.price)) {
+      return { city:value.city, price:Math.min(value.price,defaults.price) }
+    }
+  } catch {}
+  return { ...defaults }
+}
+function loadSaved(): string[] {
+  try {
+    const value: unknown = JSON.parse(settings.getString('saved','[]'))
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === 'string' && cities.some(city => city.id === id))
+      : []
+  } catch { return [] }
+}
+function loadThreads(): Record<string,string[]> {
+  try {
+    const value = JSON.parse(settings.getString('threads','{}'))
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key,items]) => key.length > 0 && Array.isArray(items) && items.every(item => typeof item === 'string' && item.length <= 5))
+      .slice(-2)) as Record<string,string[]>
+  } catch { return {} }
+}
+const flags = [{price:5}, {price:8}] as const
+function loadOffers():Record<string, Search> {
+  try {
+    const value=JSON.parse(settings.getString('offers','{}'))
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    return Object.fromEntries(Object.entries(value).filter(([key,entry])=>{
+      const offer=entry as Search
+      const city=cities.find(c=>c.id === key)
+      return city && offer?.city === key && Number.isInteger(offer.price) && flags.some(f=>f.price===offer.price) && offer.price<=city.rating
+    })) as Record<string, Search>
+  } catch { return {} }
+}
+export const saved=ref(loadSaved())
+observe(saved, v=>settings.setString('saved', JSON.stringify(v)))
+export const search=ref<Search>(loadSearch())
+observe(search, v=>settings.setString('search', JSON.stringify(v)))
+export const threads=ref(loadThreads())
+observe(threads, v=>settings.setString('threads',JSON.stringify(v)), {flush:'sync'})
+export const offers=ref(loadOffers())
+export const count=computed(()=>saved.value.length || undefined)
+export const score=ref(0)
+observe(score, n=>settings.setNumber('score',n))
+export const selected=ref(settings.getString('tab','home'))
+observe(selected, v=>settings.setString('tab',v))
+let token: object = {}
+export const currentToken=()=>token
+export function reset(){ token={} }
+`,
+  'src/App.vue': `<script setup lang="ts">
+import { saved, search, selected, reset, currentToken } from './filters'
+</script>
+<template><Page><StackLayout>
+  <Label :text="saved.join(',')" />
+  <Label :text="search.city" />
+  <Label :text="selected" />
+  <Button text="Reset" @tap="reset" />
+</StackLayout></Page></template>`,
 }
 
 const settings: Record<string, string> = {
@@ -585,6 +667,7 @@ createApp(App).start()
   )
 
   it.skipIf(!hasSwift).each([
+    ['the guarded settings', guardedSettings, 'src/App.vue'],
     ['the restored tab', savedSelection, 'src/App.vue'],
     ['indexed tabs and grids', tabbed, 'src/App.vue'],
     ['the tasks', tasks, 'src/App.vue'],
@@ -688,6 +771,133 @@ ${body}
     expect(messages(build(dynamic, 'src/App.vue', 'swiftui'))).toContain(
       'setString takes a string literal or a const initialized with one',
     )
+  })
+
+  it.skipIf(!hasSwift)(
+    'runs guarded store restoration and serialization in Swift',
+    { timeout: 60000 },
+    () => {
+      const dir = project(guardedSettings)
+      const result = build(dir, 'src/App.vue', 'swiftui')
+      expect(messages(result)).toEqual([])
+      const sources = result.files
+        .filter(
+          ({ path }) =>
+            /\/(Models|Stores)\/|\/(MvJSON(Field|Record)?|MvMap)\.swift$/.test(path) &&
+            path.endsWith('.swift'),
+        )
+        .map(({ path, contents }) => {
+          const filename = join(dir, path.split('/').at(-1)!)
+          writeFileSync(filename, contents)
+          return filename
+        })
+      const main = join(dir, 'Validate.swift')
+      writeFileSync(
+        main,
+        `import Foundation
+
+enum MavisStorage {
+  static func read<T>(_ key:String, default initial:T) -> T { initial }
+  static func track<T>(_ key:String, _ value:()->T) {}
+}
+
+@main struct Validate {
+  @MainActor static func main() throws {
+    let settings=SettingsStore.shared
+    settings.saved = #"["bad", "a", 10, true, "b"]"#
+    settings.search = #"{"city":"Porto","price":true}"#
+    settings.threads = #"{"q":["first"],"bad":[false],"z":["good"],"bad2":["too long"],"a":["last"]}"#
+    settings.offers = #"{"a":{"city":"a","price":5},"b":{"city":"b","price":5},"c":false}"#
+    let data=FiltersStore.shared
+    precondition(data.saved == ["a","b"] && data.count == 2)
+    precondition(data.search.price == 100 && data.search.city.isEmpty)
+    precondition(data.threads.keys == ["z","a"] && data.offers.keys == ["b"])
+    data.score = 4
+    precondition(settings.score == 4)
+    data.selected = "away"
+    data.saved = []
+    precondition(data.count == nil && settings.saved == "[]" && settings.tab == "away")
+    data.threads = MvMap([("z",["one"]),("a",["two"])])
+    precondition(settings.threads == #"{"z":["one"],"a":["two"]}"#)
+    let raw = try MvJSON.parse(#"{"z":1,"11":2,"3":3,"a":{"key":true}}"#)
+    precondition(raw.keys == ["3","11","z","a"])
+    precondition((try? MvJSON.parse("[")) == nil)
+    print("Restored")
+  }
+}`,
+      )
+      const binary = join(dir, 'Validate')
+      const compiled = spawnSync(
+        'xcrun',
+        ['swiftc', '-parse-as-library', ...sources, main, '-o', binary],
+        { encoding: 'utf8' },
+      )
+      expect(compiled.status, compiled.stderr).toBe(0)
+      const run = spawnSync(binary, [], { encoding: 'utf8' })
+      expect(run.status, run.stderr).toBe(0)
+      expect(run.stdout.trim()).toBe('Restored')
+    },
+  )
+
+  it('compiles the persisted list from both editions of the guide', () => {
+    for (const locale of ['', 'pt']) {
+      const guide = readFileSync(join(root, 'docs', locale, 'guide/nativescript.md'), 'utf8')
+      const dir = project({
+        'src/saved.ts': guide.split('```ts [src/saved.ts]')[1]!.split('```')[0]!,
+        'src/App.vue': `<script setup lang="ts">
+import { saved } from './saved'
+</script>
+<template><Page><Label :text="saved.join(',')" /></Page></template>`,
+      })
+      for (const target of ['swiftui', 'compose'] as const)
+        expect(messages(build(dir, 'src/App.vue', target))).toEqual([])
+    }
+  })
+
+  it('attaches module settings watchers once and emits the helpers that initialize the store', () => {
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(project(guardedSettings), 'src/App.vue', target)
+      expect(messages(result)).toEqual([])
+      const source = file(result, target === 'swiftui' ? 'FiltersStore.swift' : 'FiltersStore.kt')
+      expect(source).toContain('MvJSON.parse(')
+      expect(source).toContain('MvJSON.encode(')
+      expect(source).toContain('loadThreads()')
+      expect(source).toContain('loadOffers()')
+      expect(source).toContain('SettingsStore')
+      expect(source).toContain(
+        target === 'swiftui' ? 'MvJSON.encodeRecord(threads)' : 'MvCodecs.record(',
+      )
+      expect(file(result, target === 'swiftui' ? 'App.swift' : 'App.kt')).not.toContain(
+        'loadThreads',
+      )
+    }
+  })
+
+  it.each([
+    ["typeof value?.city === 'string' && ", '', 'Check a parsed JSON value'],
+    [
+      "typeof value?.city === 'string' && Number.isFinite(value.price)",
+      "typeof value?.city === 'string' || Number.isFinite(value.price)",
+      'Check a parsed JSON value',
+    ],
+    ["{flush:'sync'}", '{immediate:true}', 'A module watch'],
+    ["settings.setString('tab',v)", "settings.setString('tab','other')", 'A module watch'],
+    [
+      "settings.getString('saved','[]')",
+      "settings.getString('saved','[]'), customReviver",
+      'Read JSON.parse',
+    ],
+    ['let token: object = {}', 'let token: object = { owner: 1 }', 'A .ts file that holds state'],
+    ['token={} }', 'token={ owner: 1 } }', 'An opaque identity'],
+  ])('refuses unsafe settings change from %s to %s', (before, after, reason) => {
+    expect(guardedSettings['src/filters.ts']).toContain(before)
+    const dir = project({
+      ...guardedSettings,
+      'src/filters.ts': guardedSettings['src/filters.ts'].replace(before, after),
+    })
+    const result = build(dir, 'src/App.vue', 'compose')
+    expect(messages(result).join(' ')).toContain(reason)
+    expect(result.files).toEqual([])
   })
 
   it('keeps on the device what ApplicationSettings keeps', { timeout: 60_000 }, () => {

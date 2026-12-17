@@ -3,13 +3,14 @@ import type { Component, Model, Module } from './module.js'
 import type { Span } from './span.js'
 import type { Type } from './type.js'
 import { controlRead } from './view.js'
-import { visit, visitViews } from './visit.js'
+import { storeComponent, visit, visitViews } from './visit.js'
 
 /** Models needed to encode or decode a type, including nested lists and model fields. */
 export function modelsForType(type: Type, declarations: Model[]): Set<Model> {
   const names = new Map(declarations.map((m) => [m.name, m]))
   const found = new Set<Model>()
   function include(t: Type): void {
+    if (t.kind === 'optional') return include(t.of)
     if (t.kind === 'array') return include(t.element)
     if (t.kind === 'map') return include(t.value)
     if (t.kind !== 'object') return
@@ -77,11 +78,19 @@ export function serializationPlan(module: Module) {
   const storage = storagePlan(module)
   const models = new Set(storage.models)
   let http = false
-  for (const c of module.components) {
+  let json = false
+  let jsonRecords = false
+  for (const c of [...module.components, ...(module.stores ?? []).map(storeComponent)]) {
     const include = (type: Type | undefined) => {
       if (type)
         for (const model of modelsForType(type, [...module.models, ...c.models])) models.add(model)
     }
+    for (const state of c.state)
+      if (state.setting?.json) {
+        json = true
+        if (state.type.kind === 'map') jsonRecords = true
+        include(state.type)
+      }
     visit(c, {
       statement(n) {
         if (n.kind === 'http') {
@@ -95,6 +104,11 @@ export function serializationPlan(module: Module) {
         }
       },
       expression(n) {
+        if (n.kind === 'json') json = true
+        if (n.kind === 'jsonEntries') {
+          jsonRecords = true
+          include(n.type)
+        }
         if (n.kind !== 'fetch') return
         http = true
         include(n.body?.type)
@@ -111,7 +125,7 @@ export function serializationPlan(module: Module) {
       },
     })
   }
-  return { ...storage, models, http }
+  return { ...storage, models, http, json, jsonRecords }
 }
 
 export function httpSlot(span: Span): string {

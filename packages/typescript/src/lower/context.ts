@@ -19,6 +19,7 @@ export interface Emission {
 /** How the authoring framework spells what a component holds in TypeScript. */
 export interface Bindings {
   read(node: ts.Node): Held | undefined
+  routeQuery?(node: ts.Node): ir.PropReference | undefined
   /** The bound prop that assigning the node assigns, when it names one. */
   bound?(node: ts.Node): ir.PropReference | undefined
   function(node: ts.Node): Signature | undefined
@@ -31,6 +32,9 @@ export interface Bindings {
 }
 
 export interface Context {
+  /** Inside a record predicate whose values have been decoded against the record type. */
+  jsonEntry?: boolean
+  jsonGuards?: Map<ts.Symbol, Map<string | undefined, import('./json.js').Guard>>
   checkedIndex?: { index: ts.Symbol; array: ts.Symbol }
   program: ts.Program
   checker: ts.TypeChecker

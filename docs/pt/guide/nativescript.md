@@ -113,7 +113,90 @@ TabView {
 }
 ```
 
-`RouterTabs` do vue-router-ns usa rotas e histórico por aba e continua sem suporte.
+## Navegação com vue-router-ns {#vue-router-ns}
+
+Cada `RouterView` tem seu próprio histórico. Abra Kyoto em Explore, mude para Saved e abra Lisboa. Ao voltar para Explore, você verá Kyoto de novo. Com `backToRootOnReselect`, um segundo toque em Explore volta à primeira página da aba.
+
+```vue
+<template>
+  <RouterTabs>
+    <RouterTab name="explore" title="Explore">
+      <RouterView name="explore" initial="/" backToRootOnReselect />
+    </RouterTab>
+    <RouterTab name="saved" title="Saved" :badge="2">
+      <RouterView name="saved" initial="/saved" backToRootOnReselect />
+    </RouterTab>
+  </RouterTabs>
+</template>
+```
+
+Importe `createRouter` de `vue-router-ns` em `router.ts` ou `router/index.ts` ao lado do componente raiz. Registre o roteador com `createApp(App).use(router).start()`. Declare um array estático de rotas com componentes importados ou `() => import('./Place.vue')`. Uma rota filha com `path: ':id'` dentro de `/saved` reconhece `/saved/Lisbon`. Leia `route.params.id`, `route.path` ou `route.fullPath` com `useRoute()`, ou use `props: true` e uma prop do tipo string.
+
+- Use `useRouter()` ou importe o roteador. Chame `router.push({ name: 'place', params: { id: 'Kyoto' } })`, `replace`, `back` ou `backToRoot`. O `RouterLink` pode envolver um elemento, como em `<RouterLink to="/saved/Lisbon"><Button text="Visitar Lisboa" /></RouterLink>`.
+- As ações usam a aba selecionada. Para escolher outra, passe o nome literal do `RouterView` em `frame`. No exemplo, `router.push('/saved/Porto/map', { frame: 'saved', withParents: true, clearHistory: true })` substitui o histórico de Saved pela lista, pela página de Porto e pelo mapa. Ao voltar, você verá a página de Porto.
+- Use um ref de texto em `v-model:selected` ou omita o atributo para começar na primeira aba. Use `icon` para um SF Symbol, `androidIcon="sys://ic_menu_search"` para um ícone do Android e `badge` para um número ou texto. No Android, `:rail="600"` move a barra para a lateral a partir de 600 dp. Use `meta: { tabBarVisibility: 'hidden' }` para esconder a barra nessa rota e nas filhas. Uma filha pode voltar a mostrá-la com `'visible'`.
+
+### Login antes de abrir uma página protegida
+
+Em `examples/routes/nativescript`, toque em **My trip**. Cancele para ficar onde estava ou toque em **Continue as demo guest** para abrir a viagem. O exemplo usa um ref booleano compartilhado em `session.ts`. Um único `beforeEach` declarado no módulo pode redirecionar com base em um campo booleano de `meta` e no valor de um ref ou computed importado.
+
+```ts
+import { createRouter } from 'vue-router-ns'
+import { signedIn } from './session'
+
+export const router = createRouter({
+  diagnostics: { maxEvents: 50, recording: { maxRecords: 100, maxBytes: 128 * 1024 } },
+  routes: [
+    { path: '/', component: () => import('./Explore.vue') },
+    { path: '/login', modal: true, component: () => import('./SignIn.vue') },
+    {
+      path: '/trips/:id',
+      meta: { requiresSession: true },
+      children: [{ path: 'plan', component: () => import('./TripPage.vue') }],
+    },
+  ],
+})
+
+router.beforeEach((to) => {
+  if (to.meta.requiresSession && !signedIn.value)
+    return { path: '/login', query: { next: to.fullPath } }
+})
+```
+
+A página inicial precisa ser pública e ficar fora de um modal. As filhas herdam a proteção. Quando o ref passa a ser falso, cada aba mantém o histórico anterior à primeira página protegida. O redirecionamento preserva a query e o fragmento da URL original em `next`. Na tela de login, leia `const next = route.query.next` antes de chamar `router.back()`. Depois de entrar, chame `router.push(next)` se `typeof next === 'string'`. Uma chave ausente, repetida ou escrita sem `=` fica sem valor na leitura de texto.
+
+Use `modal: true` numa rota sem filhas para abrir um modal nativo. O exemplo também mostra como usar `ios: { detents: ['large'], grabber: true }` e `android: { sheet: { state: 'expanded', skipCollapsed: true } }` dentro de `modal`. Fechar o modal mantém o histórico da página que o abriu.
+
+### Registros de navegação
+
+Um componente pode usar `watch(tab, () => router.diagnostics?.checkpoint(), { flush: 'post' })` para registrar a troca de aba. Com a gravação ativa, **Trip notes → Capture navigation** lê `router.diagnostics?.recording()?.records.length`. As outras métricas disponíveis são `retainedBytes` e `droppedRecords`. O registro nativo guarda padrões de rota, nomes dos frames e quais estão selecionados. Valores de parâmetros, conteúdo da query e dados das páginas ficam de fora. Uma captura maior que o limite de bytes vira uma lacuna. Ao atingir o limite de registros ou de bytes, os registros mais antigos saem primeiro.
+
+### Links, páginas salvas e respostas
+
+O [exemplo Routes](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/routes/nativescript/src) registra um único esquema de URL em `router.ts`. Abra `mavisroutes://saved/Lisbon/map` para selecionar Saved e montar a pilha de páginas. Voltar mostra Lisboa. Abrir `mavisroutes://trips/Rio/plan` sem uma sessão ativa mostra a tela de login. O compilador aceita um frame fixo ou uma lista de segmentos iniciais do caminho e um frame padrão. Links malformados e rotas desconhecidas mantêm a tela atual.
+
+O adaptador de `restore` em `history.ts` salva o histórico na versão 2 com `ApplicationSettings`. Ele usa uma chave e valida a versão, a data e os caminhos em texto. Cada frame recupera a própria pilha. O app descarta históricos vencidos, modais e páginas que exigem uma sessão ausente. A seleção da aba continua sob controle do app. Evite incluir segredos nas URLs e nos rascunhos.
+
+Em `Place.vue`, digite uma nota de viagem e reinicie o app. A nota pertence àquela página naquela aba. Remover a página da pilha descarta a nota. O formato aceito de `usePageState` salva um ref de texto por chave e confere o tipo ao restaurá-lo. Você pode limitar o texto com `.slice(0, limite)` usando um número literal. Também é possível validar uma seleção com `destinations.some((row) => row.id === value.selection)` em um catálogo estático. Cada página pode guardar até 8 KiB. Rascunhos com objetos, migrações e funções de restauração arbitrárias ficam de fora.
+
+```ts
+const confirmed = await router.pushForResult<boolean>('/notes')
+```
+
+O destino pode chamar `router.back({ result: true })`. Fechar sem responder deixa o resultado vazio. A resposta pode ser um booleano, texto ou número. Objetos como resposta e opções de modal ou props por chamada ainda ficam de fora.
+
+### Dados locais da rota
+
+O exemplo declara `meta: { loaders: placeData }`. O carregador importa um catálogo estático e procura a primeira linha cuja chave de texto coincide com o parâmetro da rota. Desestruture `data` e `status` de `useRouteData(placeData)`. A busca nativa é síncrona e termina com status `success`, inclusive quando não encontra a linha e devolve dados nulos.
+
+O binário inclui as telas e o catálogo. As chamadas explícitas `router.preload(to)` e `router.preloadData(to, placeData)` preparam índices na thread de quem chamou, uma operação por vez. Cada cache respeita seus próprios limites de `maxEntries` e `ttl` em milissegundos. Um limite positivo de `concurrency` permite essa operação única. Preparar dados antes da navegação exige rota pública, escopo estável e autorização explícita pelo prefixo do caminho, como em `place-data.ts`. Carregadores de rede, recarga, cancelamento do preparo, outros guards e a exportação completa de diagnósticos ainda ficam de fora.
+
+Para compilar o exemplo, rode os comandos na raiz do repositório depois de `npm run build`.
+
+```sh
+npm ci --ignore-scripts --prefix examples/routes/nativescript
+node packages/compiler/bin/mavis-compiler.js build examples/routes/nativescript/src/app.ts --target compose --platform desktop --app Routes --out out
+```
 
 ## Fontes e imagens do app {#app-assets}
 
@@ -189,6 +272,33 @@ const restored = ApplicationSettings.getString(key, 'home')
 export const current = ref(tabs.includes(restored) ? restored : 'home')
 ```
 
+### Restaurar e salvar um ref em um módulo TypeScript
+
+O store executa a inicialização uma vez. Um `watch` no nível do módulo pode gravar um ref em `ApplicationSettings` quando você substitui o valor. Por exemplo, `saved.value = [...saved.value, id]` salva a nova lista. Outras páginas que importam o store compartilham a lista e o código que faz a gravação.
+
+```ts [src/saved.ts]
+import { ref, watch } from 'nativescript-vue'
+import { ApplicationSettings } from '@nativescript/core'
+
+function loadSaved(): string[] {
+  try {
+    const value: unknown = JSON.parse(ApplicationSettings.getString('saved', '[]'))
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : []
+  } catch {
+    return []
+  }
+}
+
+export const saved = ref(loadSaved())
+watch(saved, (ids) => ApplicationSettings.setString('saved', JSON.stringify(ids)))
+```
+
+Guarde o resultado de `JSON.parse` em uma `const` local dentro de um `try` com `catch`. Confira o tipo de cada campo com `typeof`, `Number.isFinite` ou `Number.isInteger` antes de usá-lo. Para uma lista de textos, confirme que o valor é um array e filtre primeiro pelo tipo. Com `Object.fromEntries(Object.entries(value).filter(...)) as Record<string, T>`, cada entrada é decodificada separadamente. O store descarta as entradas que falham na decodificação ou no filtro. Um `.slice(-n)` depois do filtro mantém as últimas `n` entradas aceitas.
+
+O `watch` recebe um ref declarado no mesmo módulo e uma função com uma única chamada de gravação. Passe o parâmetro da função diretamente para `setBoolean`, `setNumber` ou `setString`, ou use `JSON.stringify` com `setString`. O código gerado atualiza o valor na atribuição. Você pode especificar `{ flush: 'sync' }`. Observação profunda, funções de gravação arbitrárias, conversões de tipo genéricas e leituras de JSON sem validação continuam sem suporte.
+
 ## O que ainda não tem suporte {#what-is-not-supported-yet}
 
-O vue-router-ns, o `$showModal`, as opções do `$navigateTo` além de `props`, como `transition`, `clearHistory` e `frame`, os outros módulos do `@nativescript/core`, como `Dialogs`, `Utils`, `Http` e `Screen`, o `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, o `DatePicker` e o `TimePicker` do NativeScript, um `Progress` com valor, um `Span` com estilo próprio, `visibility`, regras com `>`, `+` ou `~`, chamadas às APIs do iOS e do Android e plugins são recusados. Um alerta é mostrado com um [`<Alert>`](/pt/guide/native-components) na `Page`. Uma view ou função que precisa das APIs de uma plataforma pode ser escrita em [Swift e Kotlin](/pt/guide/native-code).
+O `$showModal`, as opções do `$navigateTo` além de `props`, como `transition`, `clearHistory` e `frame`, os outros módulos do `@nativescript/core`, como `Dialogs`, `Utils`, `Http` e `Screen`, o `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, o `DatePicker` e o `TimePicker` do NativeScript, um `Progress` com valor, um `Span` com estilo próprio, `visibility`, regras com `>`, `+` ou `~`, chamadas às APIs do iOS e do Android e plugins são recusados. Um alerta é mostrado com um [`<Alert>`](/pt/guide/native-components) na `Page`. Uma view ou função que precisa das APIs de uma plataforma pode ser escrita em [Swift e Kotlin](/pt/guide/native-code).

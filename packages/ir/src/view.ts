@@ -270,9 +270,20 @@ export interface TabBar {
 export interface Tabs {
   /** A NativeScript TabView uses zero-based indices instead of string IDs. */
   indexed?: { initial: number; bar: TabBar }
+  /** Named stacks of vue-router-ns. The selection is the tab name. */
+  routed?: { bar: TabBar; rail: number; visibility: { pattern: string; hidden: boolean }[] }
   kind: 'tabs'
   selection?: ControlValue
-  items: { id: string; title: Expression; icon?: SymbolName; content: Navigation | ScreenView }[]
+  items: {
+    id: string
+    title: Expression
+    icon?: SymbolName
+    content: Navigation | ScreenView
+    initial?: string
+    systemIcon?: string
+    androidIcon?: string
+    badge?: Expression
+  }[]
   span: Span
 }
 
@@ -383,11 +394,22 @@ export interface Toggle {
  * shows the screen it starts with, and it is the root of its component.
  */
 export interface Navigation {
+  /** The first route can itself change on replace or clearHistory. */
+  includesRoot?: true
+  /** First matching route decides where to start a new modal stack. */
+  routeFrame?: string
+  routeModals?: { pattern: string; modal?: RouteModal }[]
   kind: 'navigation'
   root: ScreenView
   /** The screen shown for each value pushed onto the two-way path. */
   destination?: { path: ControlValue; item: string; screen: Destination }
   span: Span
+}
+
+export interface RouteModal {
+  sheet?: true
+  grabber?: boolean
+  large?: true
 }
 
 /** A navigation entry owns a screen, either inline or through an app component. */
