@@ -323,6 +323,14 @@ function lowerStringMethod(
   }
   if (method === 'slice') return lowerSlice(of, node, context)
   if (method === 'split') return lowerSplit(of, node, context)
+  if (
+    method === 'replace' &&
+    node.arguments.length === 2 &&
+    node.arguments[0]!.getText() === String.raw`/\B(?=(\d{3})+(?!\d))/g` &&
+    ts.isStringLiteral(node.arguments[1]!) &&
+    node.arguments[1].text === '.'
+  )
+    return { kind: 'rewrite', method: 'groupThousands', type: STRING, of }
   if (method === 'replace' || method === 'replaceAll') {
     const [pattern, replacement] = given(node, 2, method, context)
     if (pattern?.type.kind !== 'string' || replacement?.type.kind !== 'string') {

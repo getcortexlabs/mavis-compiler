@@ -75,7 +75,15 @@ export function gridLayout(element: ElementReader): ir.Stack | ir.Layers | undef
     element.report({ code: CODE, message, span: child.span })
     return true
   }
-  const isRefused = nodes.map((child) => {
+  const isRefused = nodes.map((node) => {
+    // Keep fixed and proportional tracks in place when their only child is hidden.
+    const child =
+      element.writtenTag === 'GridLayout' &&
+      node.kind === 'when' &&
+      node.then.length === 1 &&
+      node.else.length === 0
+        ? node.then[0]!
+        : node
     if (child.kind === 'when' || child.kind === 'each') {
       return misplaced(
         child,
@@ -97,7 +105,8 @@ export function gridLayout(element: ElementReader): ir.Stack | ir.Layers | undef
         `Two children in ${track} ${position}: one on top of another is not supported yet`,
       )
     }
-    held[position] = { ...child, attributes: child.attributes.filter((other) => other !== cell) }
+    const content = { ...child, attributes: child.attributes.filter((other) => other !== cell) }
+    held[position] = node.kind === 'when' ? { ...node, then: [content] } : content
     return false
   })
   const children = held.flatMap((child, position) => {

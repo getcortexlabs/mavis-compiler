@@ -423,6 +423,8 @@ export interface ArrayLiteral {
 /** Arrays put end to end into a new one. */
 export interface Concatenation {
   kind: 'concat'
+  /** A spread of one Set of strings, keeping first occurrences in insertion order. */
+  distinct?: true
   parts: Expression[]
   type: ArrayType
 }
@@ -434,7 +436,8 @@ export interface Sequence {
   type: ArrayType
 }
 
-export type TraversalMethod = 'filter' | 'map' | 'some' | 'every' | 'findIndex'
+export type TraversalMethod =
+  'indexBy' | 'compactMap' | 'filter' | 'map' | 'some' | 'every' | 'findIndex'
 
 /**
  * One of JavaScript's array methods that hand every element, in order, to a function: the
@@ -553,7 +556,8 @@ export interface Conversion {
  */
 export interface Rewriting {
   kind: 'rewrite'
-  method: 'trim' | 'toUpperCase' | 'toLowerCase' | 'encodeURIComponent'
+  method:
+    'searchFold' | 'groupThousands' | 'trim' | 'toUpperCase' | 'toLowerCase' | 'encodeURIComponent'
   of: Expression
   type: { kind: 'string' }
 }

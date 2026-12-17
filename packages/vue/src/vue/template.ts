@@ -18,6 +18,7 @@ import {
   namedFunction,
 } from '@rafaelaugusto/mavis-compiler-typescript'
 import ts from 'typescript'
+import { shape } from './route-adapters.js'
 import { eventParameters, SENDING } from '@rafaelaugusto/mavis-compiler-ui'
 import type {
   Attribute,
@@ -894,6 +895,48 @@ export function lowerTemplate(
   }
 
   const pageScrolls = (context.bindings as ComponentBindings).pageScrolls
+  const historyBinding = (node: TemplateElement) => {
+    const bindings = context.bindings as ComponentBindings
+    if (!nativeScript || node.tag !== 'Button' || !bindings.historyActions.size) return
+    const hooks = node.props.filter(
+      (p): p is WrittenProp =>
+        p.kind === 'event' && ['tap', 'longPress'].includes(camelize(p.name)),
+    )
+    const handler = (name: string) => {
+      const prop = hooks.find((p) => camelize(p.name) === name)
+      if (!prop) return
+      const block = scope.handler(embedded(prop.written, prop.span))
+      const first = block?.statements[0]
+      return first && block!.statements.length === 1 && ts.isExpressionStatement(first)
+        ? first.expression
+        : undefined
+    }
+    const tap = handler('tap'),
+      long = handler('longPress')
+    const action = long ?? tap
+    if (
+      !tap ||
+      !action ||
+      !ts.isIdentifier(action) ||
+      repeated.includes(action.text) ||
+      hooks.length !== (long ? 2 : 1)
+    )
+      return
+    const menu = bindings.historyActions.get(action.text)
+    const config = menu && bindings.historyMenus.get(menu)
+    if (!config || !menu || repeated.includes(menu)) return
+    if (long) {
+      if (
+        !shape(tap, '!$menu.active.value && $router.back()', new Map([['$menu', menu]])) ||
+        !ts.isBinaryExpression(tap) ||
+        !ts.isCallExpression(tap.right) ||
+        !ts.isPropertyAccessExpression(tap.right.expression) ||
+        !context.stores?.isRouter(tap.right.expression.expression)
+      )
+        return
+    }
+    return { hooks, history: { ...config, hold: !!long } }
+  }
   const scrollBinding = (node: TemplateElement) => {
     if (!pageScrolls.size || node.tag !== 'ScrollView') return
     const hooks = node.props.filter(
@@ -952,9 +995,14 @@ export function lowerTemplate(
       })
     }
     const savedScroll = scrollBinding(node)
+    const history = historyBinding(node)
     let model: Model | undefined
     for (const prop of node.props) {
-      if (prop.kind === 'event' && savedScroll?.hooks.includes(prop)) continue
+      if (
+        prop.kind === 'event' &&
+        (savedScroll?.hooks.includes(prop) || history?.hooks.includes(prop))
+      )
+        continue
       const { span } = prop
       const name = camelize(prop.name)
       recover(context.diagnostics, () => {
@@ -1010,9 +1058,24 @@ export function lowerTemplate(
         }
       })
     }
+    if (nativeScript && node.tag === 'Image' && !attributes.some((a) => a.name === 'assets')) {
+      const src = attributes.find((a) => a.name === 'src')
+      const paths = src && context.stores?.catalogImages(src.value)
+      if (paths && src)
+        attributes.push({
+          name: 'assets',
+          span: src.span,
+          value: {
+            kind: 'array',
+            elements: paths.map(ir.text),
+            type: { kind: 'array', element: { kind: 'string' } },
+          },
+        })
+    }
     return {
       kind: 'element',
       tag: node.tag,
+      ...(history && { history: history.history }),
       ...(savedScroll && { pageScroll: savedScroll.key }),
       attributes,
       events,

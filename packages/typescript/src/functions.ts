@@ -8,6 +8,7 @@ import { connectRoutes, type RouteAction, type RouteOperation } from './routing.
 import type { Stores } from './stores.js'
 import { declareLocal, refuse, type Context, type Signature } from './lower/context.js'
 import type { Models } from './lower/models.js'
+import { lowerIntent } from './intent.js'
 import { lowerBody } from './lower/statement.js'
 import { lowerType } from './lower/type.js'
 import { isAsyncFunction, type Natives } from './native.js'
@@ -34,7 +35,14 @@ interface Read {
  * functions that it calls in turn: they read nothing of a component, so the copy is the same.
  */
 /** A function of a `.ts` file, or an action of a Pinia options store, written as a method. */
-type Shared = (ts.FunctionDeclaration | ts.MethodDeclaration) & { name: ts.Identifier }
+type Shared =
+  ((ts.FunctionDeclaration | ts.MethodDeclaration) & { name: ts.Identifier }) | ts.ArrowFunction
+
+function sharedName(node: Shared): ts.Identifier {
+  return ts.isArrowFunction(node)
+    ? ((node.parent as ts.VariableDeclaration).name as ts.Identifier)
+    : node.name
+}
 
 export class SharedFunctions {
   readonly diagnostics: ir.Diagnostic[] = []
@@ -184,7 +192,16 @@ export class SharedFunctions {
     const member = ts.isPropertyAccessExpression(node) ? this.stores?.member(node) : undefined
     const declaration = member ?? declaredSymbol(node, this.checker)?.valueDeclaration
     const isAction = declaration !== undefined && this.stores?.isAction(declaration) === true
-    if (!declaration || !(ts.isFunctionDeclaration(declaration) || isAction)) return undefined
+    if (!declaration) return undefined
+    const arrow =
+      ts.isVariableDeclaration(declaration) &&
+      ts.isVariableDeclarationList(declaration.parent) &&
+      declaration.parent.flags & ts.NodeFlags.Const &&
+      ts.isSourceFile(declaration.parent.parent.parent) &&
+      declaration.initializer &&
+      ts.isArrowFunction(declaration.initializer) &&
+      declaration.initializer
+    if (!(ts.isFunctionDeclaration(declaration) || isAction || arrow)) return undefined
     if (!declaration.name || !ts.isIdentifier(declaration.name)) return undefined
     const source = declaration.getSourceFile()
     if (this.program.isSourceFileDefaultLibrary(source) || source.isDeclarationFile)
@@ -192,7 +209,7 @@ export class SharedFunctions {
     if (!/\.m?ts$/.test(source.fileName) || source.fileName.includes('/node_modules/')) {
       return undefined
     }
-    return declaration as Shared
+    return arrow || (declaration as Shared)
   }
 
   private context(source: ts.SourceFile): Context {
@@ -230,7 +247,7 @@ export class SharedFunctions {
       this.diagnostics.push({
         code: 'duplicate-function',
         message: `${known.getSourceFile().fileName.split('/').pop()} already has a function named ${signature.name} that a component calls: rename one`,
-        span: context.span(node.name!),
+        span: context.span(sharedName(node)),
       })
       return
     }
@@ -239,12 +256,18 @@ export class SharedFunctions {
       const type = signature.parameters[position]?.type
       if (type && ts.isIdentifier(parameter.name)) declareLocal(context, parameter.name, type)
     })
-    const body = lowerBody(node.body!, {
-      ...context,
-      result: signature.result,
-      async: signature.async,
-      throws: signature.throws,
-    })
+    const intent =
+      ts.isFunctionDeclaration(node) && signature.parameters.every((p) => p.type.kind === 'string')
+        ? lowerIntent(node, context)
+        : undefined
+    const body =
+      intent ??
+      lowerBody(node.body!, {
+        ...context,
+        result: signature.result,
+        async: signature.async,
+        throws: signature.throws,
+      })
     if (context.diagnostics.length > 0) {
       read.isRefused = true
       this.diagnostics.push(...context.diagnostics)
@@ -254,7 +277,7 @@ export class SharedFunctions {
   }
 
   private signature(node: Shared, context: Context): Signature {
-    const name = node.name
+    const name = sharedName(node)
     const unsupported = (at: ts.Node, message: string) =>
       refuse(context, at, 'unsupported-function', message)
     if (!node.body || node.asteriskToken || node.typeParameters) {
@@ -264,7 +287,9 @@ export class SharedFunctions {
       const written = parameter.name
       const isLast = position === node.parameters.length - 1
       const isPlain =
-        !parameter.initializer && !parameter.questionToken && (!parameter.dotDotDotToken || isLast)
+        (!parameter.initializer || (isLast && ts.isStringLiteral(parameter.initializer))) &&
+        !parameter.questionToken &&
+        (!parameter.dotDotDotToken || isLast)
       if (!ts.isIdentifier(written) || !isPlain) {
         throw unsupported(parameter, 'A parameter is a name with a type, always given, for now')
       }
@@ -307,7 +332,7 @@ function escapes(node: ts.Node): boolean {
 }
 
 function isComposable(declaration: Shared): boolean {
-  return /^use[A-Z0-9]/.test(declaration.name?.text ?? '')
+  return /^use[A-Z0-9]/.test(sharedName(declaration).text)
 }
 
 /** What an async function gives back once it finishes, when it gives anything. */

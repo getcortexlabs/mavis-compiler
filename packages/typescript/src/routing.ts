@@ -115,7 +115,28 @@ export function connectRoutes(
       span,
     )
   }
-  for (const component of components) {
+  const views = [...components]
+  const headers = new Set<string>()
+  if (stores.routeHistory)
+    for (const c of views)
+      ir.visit(c, {
+        view(node) {
+          if (node.kind === 'button' && node.history?.hold) headers.add(c.name)
+        },
+      })
+  for (const component of views) {
+    const screen = component.view
+    if (headers.size && screen.kind === 'screen' && !screen.bar) {
+      ir.visit(component, {
+        view(node) {
+          if (
+            (node.kind === 'instance' && headers.has(node.component)) ||
+            (node.kind === 'button' && node.history?.hold)
+          )
+            screen.backButtonHidden = true
+        },
+      })
+    }
     let host = false
     if (frames.length)
       ir.visit(component, {
@@ -360,6 +381,54 @@ export function connectRoutes(
       restricted: stores.routes.filter((r) => r.protected).map((r) => r.path),
       modals: stores.routes.filter((r) => r.modal).map((r) => r.path),
       allowed: stores.routerGuard?.allowed,
+    }
+  }
+  const historySpan = stores.routeHistory ?? stores.routeIntent?.span
+  if (historySpan) {
+    if (!frames.length) {
+      // A refused page also prevents its host from being placed. Report the
+      // original page error once, but diagnose an actually missing frame.
+      if (!stores.routes.some((r) => r.native && r.file && stores.shownAt(r.file) === null))
+        diagnostics.push({
+          code: 'unsupported-router',
+          message: 'Navigation history needs a NativeScript RouterView',
+          span: historySpan,
+        })
+    } else
+      stores.routerStore(historySpan).routeHistory = {
+        patterns: stores.routes.map((r) => r.path),
+        selection,
+        frames: frames.map((f) => ({ name: f.name, path: f.path.name, tab: f.tab })),
+      }
+  }
+  if (stores.routeIntent && frames.length) {
+    const { span, value } = stores.routeIntent
+    const login = stores.routes.find((r) => r.path === value.login)
+    const tabs = hostComponent?.view
+    if (
+      !login?.modal ||
+      !selection ||
+      selection.store !== value.selected.store ||
+      selection.name !== value.selected.name ||
+      tabs?.kind !== 'tabs' ||
+      ![value.primary.frame, value.other.frame].every((name) =>
+        frames.some((f) => f.name === name && f.tab === name),
+      ) ||
+      (stores.routerGuard &&
+        (stores.routerGuard.allowed.name !== value.session.name ||
+          stores.routerGuard.allowed.store !== value.session.store))
+    ) {
+      diagnostics.push({
+        code: 'unsupported-router',
+        message:
+          'A suspended intent needs its login modal, session guard and target tabs with a shared selection',
+        span,
+      })
+    } else {
+      tabs.intentAlert = { title: value.alert.title, ok: value.alert.ok }
+      const store = stores.routerStore(span)
+      store.routeIntent = { ...value, parents: stores.routes.map((r) => r.parent ?? '') }
+      store.routeResults = frames.map((f) => ({ name: f.name, path: f.path.name }))
     }
   }
   if (stores.routeLimits && frames.length) {

@@ -648,6 +648,31 @@ export function componentFrontend(adapter: Adapter): ir.Frontend {
         isWhole && !refused.has(component.span.file) ? [component] : [],
       )
       const models = used.flatMap((model) => (model.diagnostics.length > 0 ? [] : [model.model]))
+      // A routed page and its domain model often share a file stem. Keep the
+      // model's public name and use a fresh native name for the page and its uses.
+      const pages = new Set(stores.routes.filter((r) => r.native && r.file).map((r) => r.file))
+      if (pages.size) {
+        const reserved = new Set([...all, ...models, ...kept, ...natives.all].map((c) => c.name))
+        const renamed = new Map<string, string>()
+        for (const c of components) {
+          if (!pages.has(resolve(root, c.span.file)) || !models.some((m) => m.name === c.name))
+            continue
+          const base = c.name + 'Page'
+          let name = base
+          for (let n = 2; reserved.has(name); n++) name = base + n
+          reserved.add(name)
+          renamed.set(c.name, name)
+          c.name = name
+        }
+        if (renamed.size)
+          for (const c of components)
+            ir.visit(c, {
+              view(node) {
+                if (node.kind === 'instance')
+                  node.component = renamed.get(node.component) ?? node.component
+              },
+            })
+      }
       const reachedNatives = natives.all
       const requirements = natives.requirements
       return {

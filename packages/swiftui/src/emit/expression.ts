@@ -73,6 +73,8 @@ export function expression(node: ir.Expression, site: Site): string {
     case 'array':
       return `[${node.elements.map((element) => expression(element, site)).join(', ')}]`
     case 'concat':
+      if (node.distinct)
+        return `({ (items: [String]) -> [String] in var seen = Set<[UInt8]>(); return items.filter { seen.insert(Array($0.utf8)).inserted } })(${expression(node.parts[0]!, site)})`
       return node.parts.length === 1
         ? node.parts.map((part) => expression(part, site)).join()
         : node.parts.map((part) => primary(part, site)).join(' + ')
@@ -454,6 +456,10 @@ export function comparing(method: string, compare: ir.Comparator | undefined, si
 
 /** Without a locale, a case is the one that Unicode gives every language, as in JavaScript. */
 const REWRITINGS: Record<ir.Rewriting['method'], string> = {
+  searchFold:
+    'decomposedStringWithCanonicalMapping.replacingOccurrences(of: "[\\u{0300}-\\u{036f}]", with: "", options: .regularExpression).lowercased()',
+  groupThousands:
+    'replacingOccurrences(of: #"\\B(?=(\\d{3})+(?!\\d))"#, with: ".", options: .regularExpression)',
   trim: 'trimmed',
   toUpperCase: 'uppercased(with: nil)',
   toLowerCase: 'lowercased(with: nil)',
@@ -545,6 +551,10 @@ function traversal(node: ir.Traversal, site: Site): string {
       ? `${elements}.${method}(${label}${closure})`
       : `${elements}.${method} ${closure}`
   switch (node.method) {
+    case 'indexBy':
+      return `${typeName(node.type)}(${elements}.map { ${names[0]} in (${expression(node.body, inside)}, ${names[0]}) })`
+    case 'compactMap':
+      return call('compactMap')
     case 'filter':
       return isCounted ? `${call('filter')}.map(\\.element)` : call('filter')
     case 'map':

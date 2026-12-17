@@ -1,3 +1,4 @@
+import { intent } from './intent.js'
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import { listBuilders } from './kotlin.js'
 import { readFileSync } from 'node:fs'
@@ -867,6 +868,7 @@ export const compose: ir.Backend = {
         ? 'import androidx.compose.runtime.*\nimport kotlinx.coroutines.launch'
         : 'import androidx.compose.runtime.*'
       const layers: Layer[] = [
+        ...(s.routeIntent ? (['platform'] as const) : []),
         ...(storage.json || s.state.some((state) => state.storageKey) ? (['data'] as const) : []),
         ...(helpers.size ? (['util'] as const) : []),
       ]
@@ -905,6 +907,15 @@ export const compose: ir.Backend = {
     if (module.components.some((each) => each.links))
       own('designsystem', 'Links.kt', template('MavisLinks.kt'))
     if (trackedScroll) own('designsystem', 'Scroll.kt', template('MavisScroll.kt'))
+    if (module.stores?.some((s) => s.routeHistory))
+      own(
+        'designsystem',
+        'HistoryButton.kt',
+        template('MavisHistoryButton.kt').replace(
+          'mavis.generated.platform.*',
+          base + '.platform.*',
+        ),
+      )
     if (module.stores?.some((s) => s.routeResults))
       own('model', 'RouteResults.kt', template('MavisRouteResults.kt'))
     if (module.stores?.some((s) => s.routeRestore))
@@ -1135,6 +1146,44 @@ function awaitableFunctions(c: ir.Component): Set<string> {
 /** A store is one object for the whole app, whose states Compose observes wherever they are read. */
 function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
   out.block(`object ${s.name} {`, () => {
+    if (s.routeHistory) {
+      const { frames, selection, patterns } = s.routeHistory
+      out.line(`val mvPatterns = listOf(${patterns.map((p) => quote(p)).join(', ')})`)
+      if (s.routeIntent && selection) {
+        out.block('val mvFrame: String get() {', () => {
+          for (const f of frames.slice(1))
+            if (f.tab)
+              out.line(`if (${expr(selection, ctx)} == ${quote(f.tab)}) return ${quote(f.name)}`)
+          out.line(`return ${quote(frames[0]!.name)}`)
+        })
+        out.line('var mvIntentReason: String? by mutableStateOf(null)')
+        out.line('var mvMessage: String? by mutableStateOf(null)')
+        out.line('private var mvAck: kotlinx.coroutines.CompletableDeferred<Unit>? = null')
+        out.block('suspend fun mvReport(message: String) {', () => {
+          out.line('val ack = kotlinx.coroutines.CompletableDeferred<Unit>()')
+          out.line('mvAck = ack')
+          out.line('mvMessage = message')
+          out.line('try { ack.await() } finally { mvMessage = null; mvAck = null }')
+        })
+        out.line('fun mvDismiss() { mvAck?.complete(Unit) }')
+      }
+      out.line('val mvCanGoBack: Boolean get() = mvStack.size > 1')
+      out.line('var mvStack: List<String>')
+      out.indent(() => {
+        for (const write of [false, true]) {
+          out.block(write ? 'set(value) {' : 'get() {', () => {
+            const use = (path: string) => (write ? `${name(path)} = value` : `return ${name(path)}`)
+            if (selection)
+              for (const f of frames.slice(1))
+                if (f.tab)
+                  out.line(
+                    `if (${expr(selection, ctx)} == ${quote(f.tab)}) { ${use(f.path)}${write ? '; return' : ''} }`,
+                  )
+            out.line(use(frames[0]!.path))
+          })
+        }
+      })
+    }
     const restore = s.routeRestore
     if (restore) {
       const list = (paths: string[]) => 'listOf(' + paths.map((p) => quote(p)).join(', ') + ')'
@@ -1232,6 +1281,7 @@ function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
       out.line(`val ${name(computed.name)}: ${type(computed.type, ctx)} get() = ${value}`)
     }
   })
+  if (s.routeIntent) out.line(intent(s.routeIntent, ctx))
 }
 
 /** The texts of every language, which `MvI18n` reads the language of the person from. */

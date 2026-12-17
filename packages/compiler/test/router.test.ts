@@ -567,7 +567,7 @@ describe('vue-router-ns', () => {
       ...sources,
       'node_modules/nativescript-vue/index.d.ts': "export * from 'vue'\n",
       'node_modules/@nativescript/core/index.d.ts':
-        'export interface ScrollView {scrollableHeight:number;verticalOffset:number;scrollToVerticalOffset(y:number,animated:boolean):void};export interface EventData {object:unknown;eventName:string};export const ApplicationSettings: {getString(key:string,fallback:string):string;setString(key:string,value:string):void;remove(key:string):void}',
+        'export const Dialogs:{alert(options:unknown):Promise<void>}; export interface View {}; export interface ScrollView {scrollableHeight:number;verticalOffset:number;scrollToVerticalOffset(y:number,animated:boolean):void};export interface EventData {object:unknown;eventName:string};export const ApplicationSettings: {getString(key:string,fallback:string):string;setString(key:string,value:string):void;remove(key:string):void}',
       'node_modules/vue-router-ns/index.d.ts': `export type SavedStacks = {version:2, savedAt:number, stacks:Record<string,string[]>}
 type Entry={to:{path:string;params:Record<string,string>}}
 type Loader<T>={load:(context:Entry)=>Promise<T>}
@@ -577,7 +577,13 @@ export function useRouteData<T>(loader:Loader<T>):{data:import('vue').ComputedRe
 export function useRouter(): Router
 export function useRoute(): {params:Record<string,string>; path:string; fullPath:string; query:Record<string,string|null|string[]|undefined>}
 export function createRouter(options:unknown): Router
+export type NavigationIntent={version:1;source:string;destination:{route:string};target:{frame:string};delivery:{scope:string;id:string};options:{withParents:boolean}}
+export function notificationIntent(data:unknown,options:unknown):NavigationIntent|{status:string}
+export function useBackHistoryMenu(options:{title:string;cancelTitle:string;label:(item:{route:{path:string;params:Record<string,string>}})=>string}):{active:{value:boolean};show(view:unknown):void}
 interface Router {
+  history:{value?:{entries:unknown[]}}
+  openIntent(input:unknown):Promise<{status:string;failure?:unknown}>
+  suspendIntent(input:unknown,options:unknown):{status:string;resume:()=>Promise<{status:string;failure?:unknown}>;cancel():void}
   diagnostics?: {checkpoint():void;recording():{records:unknown[];retainedBytes:number;droppedRecords:number}|undefined}
   pushForResult<T=unknown>(value:string,options?:unknown):Promise<T|undefined>
   preload(value:string):unknown
@@ -596,6 +602,150 @@ interface Router {
     return { [file]: source.replace(before, after) }
   }
 
+  it('avoids a name collision between a route component and a shared model', () => {
+    const dir = directory({
+      'src/catalog.ts': sample('src/catalog.ts').replaceAll('Destination', 'Saved'),
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const ext = target === 'swiftui' ? 'swift' : 'kt'
+      expect(file(result, 'SavedPage.' + ext)).toContain('Saved places')
+      expect(file(result, 'App.' + ext)).toContain('SavedPage(')
+    }
+  })
+
+  const historyPage = `<script setup lang="ts">
+import { computed } from 'nativescript-vue'
+import type { EventData, View } from '@nativescript/core'
+import {useBackHistoryMenu, useRouter} from 'vue-router-ns'
+import {destinations} from './catalog'
+const router=useRouter()
+const back=computed(()=>(router.history.value?.entries.length??0)>1)
+const menu=useBackHistoryMenu({title:'Previous',cancelTitle:'Stay here',label:({route})=>{
+  if(route.path.endsWith('/edit'))return 'Editing'
+  if(route.path==='/saved')return 'Saved places'
+  return destinations.find(d=>d.id===route.params.id)?.landmark??'Destination'
+}})
+function show(e:EventData){menu.show(e.object as View)}
+</script>
+<template><Page><GridLayout columns="44, *, 44">
+<Button v-if="back" text="Back" @tap="!menu.active.value && router.back()" @longPress="show"/>
+<Label col="1" text="Saved"/>
+<Button col="2" v-if="back" text="More" @tap="show"/>
+</GridLayout></Page></template>`
+  it('keeps both grid tracks and selects a previous entry in the active frame', () => {
+    const dir = directory({ 'src/Saved.vue': historyPage })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const ext = target === 'swiftui' ? 'swift' : 'kt'
+      const button = file(result, 'Saved.' + ext)
+      expect(button.match(/MvHistoryButton\(/g)).toHaveLength(2)
+      expect(button).toContain('Belém Tower')
+      expect(button).toContain('mvCanGoBack')
+      expect(button).not.toContain('MvAction("Back"')
+      expect(file(result, 'RouterStore.' + ext)).toContain('mvStack')
+      expect(file(result, ext === 'kt' ? 'HistoryButton.kt' : 'MvHistoryButton.swift')).toContain(
+        ext === 'kt' ? 'combinedClickable' : 'contextMenu',
+      )
+    }
+  })
+  it('refuses extra label side effects rather than dropping them', () => {
+    const result = build(
+      directory({
+        'src/Saved.vue': historyPage.replace(
+          'return destinations',
+          'console.log(route.path); return destinations',
+        ),
+      }),
+      entry,
+      'compose',
+    )
+    expect(result.diagnostics.some((d) => d.code === 'unsupported-declaration')).toBe(true)
+    expect(result.files).toHaveLength(0)
+  })
+
+  const delivery = `import {ref} from 'nativescript-vue'
+import {Dialogs} from '@nativescript/core'
+import {notificationIntent,type NavigationIntent} from 'vue-router-ns'
+import {router} from './router'
+import {signedIn,selected,scope,read} from './session'
+export const busy = ref(false)
+let serial = 0
+export async function visit(to:string,source='app'){
+  if(busy.value)return
+  busy.value=true
+  try{
+    const frame=to.startsWith('/saved')?'saved':'explore'
+    const request:NavigationIntent={version:1,source,destination:{route:to},target:{frame},
+      delivery:{scope:'routes',id:\`\${Date.now()}-\${++serial}\`},options:{withParents:true}}
+    const input=source==='notification'?notificationIntent({version:1,destination:request.destination},
+      {target:request.target,delivery:request.delivery,options:request.options}):request
+    if('status' in input)throw new Error('Invalid')
+    let outcome
+    if(!signedIn.value){
+      const job=router.suspendIntent(input,{scope:scope,authorize:()=>signedIn.value,maxAge:12_345})
+      if(job.status!=='suspended')throw new Error('Unavailable')
+      try {
+        const ok=await router.pushForResult<boolean>('/login',{frame:selected.value,
+          props:{reason:to.startsWith('/saved')?'Open bookmark':'Explore'}})
+        if(!ok||!signedIn.value)return
+        outcome=await job.resume()
+      }finally{job.cancel()}
+    }else outcome=await router.openIntent(input)
+    if(outcome.status==='ignored')throw new Error('Expired')
+    if(!outcome.failure&&source==='notification')read.value=true
+  }catch(err){
+    await Dialogs.alert({title:'Navigation',message:err instanceof Error?err.message:'Retry',okButtonText:'OK'})
+  }finally{busy.value=false}
+}`
+  const withIntent = (source: string) =>
+    directory({
+      'src/deliver.ts': source,
+      'src/session.ts':
+        sample('src/session.ts') +
+        `
+export const selected=ref('explore')
+export const read=ref(false)
+let identity:object={}
+export const scope=()=>identity`,
+      ...changed(
+        'src/App.vue',
+        "const tab = ref('explore')",
+        "import {selected as tab} from './session'",
+      ),
+      'src/Saved.vue': `<script setup lang="ts">
+import {visit,busy} from './deliver'
+</script><template><Page><Button text="Visit" :isEnabled="!busy" @tap="visit('/saved/Lima')"/></Page></template>`,
+      'src/SignIn.vue': `<script setup lang="ts">
+withDefaults(defineProps<{reason?:string}>(),{reason:'Sign in'})
+</script><template><Page><Label :text="reason"/></Page></template>`,
+    })
+  it('keeps the session scope and expiry of a suspended delivery', () => {
+    const dir = withIntent(delivery)
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const ext = target === 'swiftui' ? 'swift' : 'kt'
+      const store = file(result, 'RouterStore.' + ext)
+      expect(store).toContain('routeWaitBoolean')
+      expect(store).toContain('12345')
+      expect(store).toContain(ext === 'kt' ? 'identity !==' : 'identity ===')
+      expect(store).toContain('Open bookmark')
+      expect(file(result, 'App.' + ext)).toContain('mvIntentReason')
+      expect(file(result, 'Saved.' + ext)).toContain('"/saved/Lima", "app"')
+    }
+  })
+  it('refuses a delivery with a different authorizer', () => {
+    const result = build(
+      withIntent(delivery.replace('authorize:()=>signedIn.value', 'authorize:()=>true')),
+      entry,
+      'compose',
+    )
+    expect(result.diagnostics.length).toBeGreaterThan(0)
+    expect(result.files).toHaveLength(0)
+  })
   it('builds a distinct native stack per named frame and sends page actions to the selected one', () => {
     const dir = directory()
     for (const target of ['swiftui', 'compose'] as const) {

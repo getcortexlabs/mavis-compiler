@@ -582,6 +582,13 @@ export function view(
           })
         },
       )
+      if (node.intentAlert) {
+        out.block('RouterStore.mvMessage?.let { message ->', () => {
+          out.line(
+            `androidx.compose.material3.AlertDialog(onDismissRequest = { RouterStore.mvDismiss() }, title = { androidx.compose.material3.Text(${quote(node.intentAlert!.title)}) }, text = { androidx.compose.material3.Text(message) }, confirmButton = { androidx.compose.material3.TextButton(onClick = { RouterStore.mvDismiss() }) { androidx.compose.material3.Text(${quote(node.intentAlert!.ok)}) } })`,
+          )
+        })
+      }
       break
     }
     case 'picture': {
@@ -878,6 +885,17 @@ export function view(
       break
     }
     case 'button':
+      if (node.history) {
+        const h = node.history
+        const rules = h.rules.map(
+          (r) => `Triple(${r.match === 'suffix'}, ${quote(r.value)}, ${quote(r.label)})`,
+        )
+        const labels = h.catalog?.entries.map(([k, v]) => `${quote(k)} to ${quote(v)}`) ?? []
+        out.line(
+          `MvHistoryButton(${cased(read(node.label), node.style)}, ${m}, ${textStyle(node.style, ctx)}, ${node.disabled ? `!(${read(node.disabled)})` : 'true'}, ${node.access?.hint ? read(node.access.hint) : 'null'}, ${h.hold}, ${quote(h.title)}, ${quote(h.cancel)}, listOf(${rules.join(', ')}), ${quote(h.catalog?.param ?? '')}, listOf(${labels.join(', ')}), ${quote(h.fallback)}, RouterStore.mvStack, RouterStore.mvPatterns) { RouterStore.mvStack = it }`,
+        )
+        break
+      }
       out.block(
         `MvButton(${cased(read(node.label), node.style)}, ${m}, ${textStyle(node.style, ctx)}${node.disabled ? `, enabled = !(${read(node.disabled)})` : ''}${node.access?.hint ? `, hint = ${read(node.access.hint)}` : ''}) mvClick@{`,
         () => statements(node.action, out, ctx, 'mvClick'),

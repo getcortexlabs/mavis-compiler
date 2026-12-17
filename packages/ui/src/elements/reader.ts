@@ -146,6 +146,9 @@ export class ElementReader {
     return this.element.tag
   }
 
+  get history() {
+    return this.element.history
+  }
   get pageScroll() {
     return this.element.pageScroll
   }

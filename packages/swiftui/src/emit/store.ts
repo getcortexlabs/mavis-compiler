@@ -4,6 +4,7 @@ import { at, start, type Whole } from '../site.js'
 import { escaped, identifier, typeName } from '../swift.js'
 import { declared } from './component.js'
 import { expression } from './expression.js'
+import { intent } from './intent.js'
 import { support } from './support.js'
 
 /** A store is one object for the whole app, which SwiftUI observes wherever a view reads it. */
@@ -36,6 +37,48 @@ export function store(node: ir.Store, whole: Whole): string {
             `(${quote(f.name)}, ${identifier(f.path)}, ${selection && f.tab ? (selection.store === node.name ? identifier(selection.name) : expression(selection, site)) + ' == ' + quote(f.tab) : 'true'})`,
         )
         out.line(`diagnostics.capture(boundary, [${stacks.join(', ')}])`)
+      })
+    }
+    if (node.routeHistory) {
+      const { frames, selection, patterns } = node.routeHistory
+      out.line(`let mvPatterns = [${patterns.map(quote).join(', ')}]`)
+      if (node.routeIntent && selection) {
+        out.block('var mvFrame: String {', () => {
+          for (const f of frames.slice(1))
+            if (f.tab)
+              out.line(
+                `if ${expression(selection, site)} == ${quote(f.tab)} { return ${quote(f.name)} }`,
+              )
+          out.line(`return ${quote(frames[0]!.name)}`)
+        })
+        out.line('var mvIntentReason: String?')
+        out.line('var mvMessage: String?')
+        out.line('@ObservationIgnored private var mvAck: CheckedContinuation<Void, Never>?')
+        out.block('func mvReport(_ message: String) async {', () => {
+          out.line('mvMessage = message')
+          out.line('await withCheckedContinuation { mvAck = $0 }')
+        })
+        out.block('func mvDismiss() {', () => {
+          out.line('mvMessage = nil')
+          out.line('mvAck?.resume()')
+          out.line('mvAck = nil')
+        })
+      }
+      out.line('var mvCanGoBack: Bool { mvStack.count > 1 }')
+      out.block('var mvStack: [String] {', () => {
+        for (const write of [false, true]) {
+          out.block(write ? 'set {' : 'get {', () => {
+            const use = (path: string) =>
+              write ? `${identifier(path)} = newValue` : `return ${identifier(path)}`
+            if (selection)
+              for (const f of frames.slice(1))
+                if (f.tab)
+                  out.line(
+                    `if ${expression(selection, site)} == ${quote(f.tab)} { ${use(f.path)}${write ? '; return' : ''} }`,
+                  )
+            out.line(use(frames[0]!.path))
+          })
+        }
       })
     }
     const restore = node.routeRestore
@@ -134,6 +177,7 @@ export function store(node: ir.Store, whole: Whole): string {
     out.line('@MainActor')
     declared(fn, out, site)
   }
+  if (node.routeIntent) out.line(intent(node.routeIntent, site))
   support(site.needs, out)
   return out.toString()
 }

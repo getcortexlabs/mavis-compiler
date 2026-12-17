@@ -1,6 +1,7 @@
 import { basename, relative, sep } from 'node:path'
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import ts from 'typescript'
+import { intentCounter } from './intent.js'
 import { staticData } from './constants.js'
 import type { SharedFunctions } from './functions.js'
 import { AuthoredFile } from './origin.js'
@@ -124,6 +125,8 @@ export class Stores {
   routeRestore?: { target: ir.StateReference; maxAge: number }
   routeLinks?: ir.RouteLinks
   routeBudgets?: { preload?: ir.PreloadBudget; preloadData?: ir.PreloadBudget }
+  routeIntent?: { value: ir.RouteIntent; span: ir.Span }
+  routeHistory?: ir.Span
   routeLimits?: ir.RouteLimits
   routerGuard?: { allowed: Kept; redirect: string; query?: string }
   nativeScript = false
@@ -624,6 +627,37 @@ export class Stores {
     return initial?.kind === 'array' ? initial.elements.length : undefined
   }
 
+  /** Local files that a string field of a static catalog can give an Image.
+   * Leave URL-valued fields and non-catalog models to the URI renderer. */
+  catalogImages(source: ir.Expression): string[] | undefined {
+    if (source.kind !== 'member') return
+    const model = ir.present(source.of.type)
+    if (model.kind !== 'object') return
+    const paths = new Set<string>()
+    for (const data of this.data.values())
+      for (const { initial } of data.state) {
+        if (
+          initial.kind !== 'array' ||
+          initial.type.element.kind !== 'object' ||
+          initial.type.element.name !== model.name
+        )
+          continue
+        for (const row of initial.elements) {
+          const field =
+            row.kind === 'object' && row.fields.find((f) => f.name === source.name)?.value
+          if (
+            !field ||
+            field.kind !== 'literal' ||
+            typeof field.value !== 'string' ||
+            !field.value.startsWith('~/')
+          )
+            return
+          paths.add(field.value)
+        }
+      }
+    return paths.size ? [...paths] : undefined
+  }
+
   /** The allowed keys of a literal catalog used to validate a restored selection. */
   catalogChoices(node: ts.Identifier, field: string): string[] | undefined {
     const declared = scriptDeclaration(node, this.checker)
@@ -885,6 +919,7 @@ export class Stores {
           statement.declarationList.declarations.length === 1
         ) {
           const d = statement.declarationList.declarations[0]!
+          if (intentCounter(d, this.checker)) continue
           if (
             ts.isIdentifier(d.name) &&
             d.type?.kind === ts.SyntaxKind.ObjectKeyword &&
