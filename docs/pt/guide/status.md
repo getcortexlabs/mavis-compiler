@@ -69,7 +69,15 @@ Vue, React e Dart compilam para SwiftUI no iOS e no macOS e para Compose no Andr
 | Glass                        | `Glass` e `GlassGroup` com um material nativo da Apple e um fallback translúcido no Compose                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Estilos                      | `<style scoped>` com regras para classes e tags, [umas dentro das outras e juntas](/pt/guide/layout-and-style#selectors), e as mesmas propriedades como atributos: tamanho, alinhamento, margem, padding, cores, cantos, fonte, [bordas, sombras e texto](/pt/guide/layout-and-style#borders-shadows-and-text); [classes e valores que mudam com uma condição](/pt/guide/layout-and-style#styles-that-change)                                                                                   |
 
-O site acompanha o repositório, e a última versão no npm é a `0.8.0`. A barra lateral marca o que ela trouxe como Atualizado: apps Vue e React mantêm as bibliotecas que já usam, com as chamadas do [axios](/pt/guide/http#with-axios), os stores de opções do [Pinia](/pt/guide/stores#an-options-store) com `$reset` e `$patch`, o `RouterLink`, as rotas por nome e o `useRoute` do [vue-router](/pt/guide/screens#with-vue-router), e um native stack do [React Navigation](/pt/guide/screens#with-react-navigation). O guia também está em [inglês](/guide/). O [início rápido](/pt/guide/quick-start) usa a versão pública.
+## Novidades da versão 0.9.0 {#release}
+
+A versão `0.9.0` compila [apps NativeScript-Vue](/pt/guide/nativescript) a partir de `app.ts`. Siga o [início rápido](/pt/guide/quick-start#existing-nativescript-app) ou gere os projetos de iOS e Android do [Expenses](/pt/guide/example#nativescript).
+
+- Use layouts, listas, abas, fontes e imagens do projeto. O `ApplicationSettings` guarda os valores no aparelho.
+- Com o [vue-router-ns](/pt/guide/nativescript#vue-router-ns), cada aba pode manter sua pilha e restaurar a posição da rolagem. Links diretos, respostas de formulários e zoom nativo entre páginas seguem os padrões descritos no guia.
+- O compilador também aceita [texto e números em condições](/pt/guide/conditions-and-lists#a-condition-is-a-boolean), [validação em funções síncronas](/pt/guide/async-and-errors#shared-validation) e [seletores CSS compostos](/pt/guide/layout-and-style#selectors).
+
+Os adaptadores reconhecem estruturas de código em tempo de compilação. Os catálogos locais são consultados de forma síncrona. Abra uma instância de cada formulário por vez. Consulte os [limites do NativeScript](/pt/guide/nativescript#what-is-not-supported-yet) antes de migrar um app.
 
 ## Recusado {#refused}
 

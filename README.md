@@ -5,7 +5,7 @@
 <h1 align="center">Mavis Compiler</h1>
 
 <p align="center">
-  An experimental UI compiler that turns components written in Vue, React, or Dart into native SwiftUI and Jetpack Compose code.
+  An experimental UI compiler that turns Vue, NativeScript-Vue, React and Dart components into native SwiftUI and Jetpack Compose code.
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-f2b84b" alt="MIT license"></a>
 </p>
 
-Write a native screen as a Vue single-file component, a React function component in TSX or a Dart component class. Mavis Compiler type-checks the source and its imports, and generates SwiftUI or Jetpack Compose code that you build with Xcode or Gradle. The app has no JavaScript or Dart runtime: what runs is the platform's own UI toolkit. Code that Mavis Compiler does not translate stops the build at its file, line and column instead of being approximated.
+Write a screen in Vue, React or Dart, or point the compiler at the `app.ts` entry of a NativeScript-Vue project. Mavis Compiler checks the source and its imports and generates code you can build with Xcode or Gradle. The app uses the platform's UI toolkit without a JavaScript or Dart runtime. If the compiler encounters an unsupported construct, it stops and reports the file, line and column.
 
 ## Example
 
@@ -59,6 +59,13 @@ pnpm ios
 ```sh
 pnpm dlx @rafaelaugusto/mavis-compiler build src/Hello.vue --app Hello --out ios
 pnpm dlx @rafaelaugusto/mavis-compiler build src/Hello.vue --app Hello --target compose --out android
+```
+
+For an existing [NativeScript-Vue app](https://mavis-compiler.rafaelaugusto.dev/guide/nativescript), install the app's dependencies and run these commands from its root. Adjust the entry path and app name to match your project.
+
+```sh
+pnpm dlx @rafaelaugusto/mavis-compiler build src/app.ts --app Tasks --target swiftui --out ios
+pnpm dlx @rafaelaugusto/mavis-compiler build src/app.ts --app Tasks --target compose --out android
 ```
 
 [Quick start](https://mavis-compiler.rafaelaugusto.dev/guide/quick-start) · [React](https://mavis-compiler.rafaelaugusto.dev/guide/react) · [Dart](https://mavis-compiler.rafaelaugusto.dev/guide/dart) · [NativeScript](https://mavis-compiler.rafaelaugusto.dev/guide/nativescript)

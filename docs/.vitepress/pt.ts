@@ -117,7 +117,7 @@ export function portuguese(english: {
     lang: 'pt-BR',
     link: '/pt/',
     description:
-      'Compile componentes Vue, React e Dart para SwiftUI na Apple e Compose no Android e no desktop.',
+      'Compile componentes Vue, NativeScript-Vue, React e Dart para SwiftUI na Apple e Compose no Android e no desktop.',
     themeConfig: {
       nav: [
         { text: 'Guia', link: '/pt/guide/', activeMatch: `^/pt/guide/(?!${notGuide})` },

@@ -1,6 +1,6 @@
 # Início rápido
 
-Instale o Node.js 22 ou mais recente e o pnpm. Você escreve as telas em Vue, React ou Dart. O Mavis Compiler lê um arquivo de entrada e seus imports e gera um projeto nativo para cada destino que você escolher.
+Instale o Node.js 22 ou mais recente e o pnpm. Você escreve as telas em Vue, NativeScript-Vue, React ou Dart. O Mavis Compiler lê um arquivo de entrada e seus imports e gera um projeto nativo para cada destino que você escolher.
 
 ## Comece um app Vue novo {#start-a-new-vue-app}
 
@@ -24,6 +24,17 @@ pnpm ios
 O script de iOS gera `ios/MyApp.swiftpm`, compila e abre em um simulador de iPhone. Edite **`src/App.vue`**. Use `pnpm ios` para compilar e abrir de novo, ou `pnpm android` para instalar e abrir a versão Android em um dispositivo ou emulador conectado. `pnpm build` gera projetos para todos os destinos que você selecionou. Enquanto trabalha, deixe `pnpm dev` rodando: ele escreve o projeto de novo a cada salvamento, só com os arquivos que mudaram, depois compila o app e o abre de novo no simulador ou dispositivo. Com vários destinos, `pnpm dev:ios`, `pnpm dev:android` e os outros observam um destino cada.
 
 Para usar outro gerenciador de pacotes, passe `--package-manager npm`, `yarn` ou `bun`. Sem o pnpm, inicie o criador com `npm create @rafaelaugusto/mavis-compiler@latest my-app -- --package-manager npm`. O criador também aceita `--framework react` (entrada `src/App.tsx`) e `--framework dart` (entrada `lib/app.dart`). O Dart precisa do Dart SDK 3.10 ou mais recente da série 3.x e de `dart pub get` no projeto.
+
+## Compile um app NativeScript-Vue existente {#existing-nativescript-app}
+
+Se o `package.json` do projeto declara `nativescript-vue`, instale as dependências do app e execute os comandos na raiz dele. Use o arquivo que chama `createApp(App).start()` e ajuste o nome do app.
+
+```sh
+pnpm dlx @rafaelaugusto/mavis-compiler build src/app.ts --app Tasks --target swiftui --out ios
+pnpm dlx @rafaelaugusto/mavis-compiler build src/app.ts --app Tasks --target compose --out android
+```
+
+Adicione `--run` para abrir o app em um simulador ou aparelho. Confira os [elementos e recursos de navegação aceitos](/pt/guide/nativescript) ou experimente o [Expenses](/pt/guide/example#nativescript).
 
 ## Adicione uma tela nativa a um projeto Vue existente {#add-a-native-screen-to-an-existing-vue-project}
 

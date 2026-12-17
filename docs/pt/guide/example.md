@@ -1,6 +1,6 @@
 ---
 title: 'O app de exemplo'
-description: 'Explore as telas de lista, detalhe e edição do Expenses em Vue, React e Dart e os projetos nativos gerados a partir delas.'
+description: 'Explore as telas de lista, detalhe e edição do Expenses em Vue, NativeScript-Vue, React e Dart e os projetos nativos gerados a partir delas.'
 ---
 
 # O app de exemplo
@@ -14,6 +14,18 @@ open examples/expenses/ios/Expenses.swiftpm
 ```
 
 O Xcode abre o pacote como um app. Ele exige iOS 17 e mostra o Liquid Glass a partir do iOS 26.
+
+## Expenses em NativeScript-Vue {#nativescript}
+
+A [versão em NativeScript-Vue](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/expenses/nativescript) tem `package.json`, `src/app.ts` e `src/app.css` próprios. Na raiz do repositório, instale as dependências desse exemplo e gere os dois projetos em pastas separadas.
+
+```sh
+npm ci --ignore-scripts --prefix examples/expenses/nativescript
+npx @rafaelaugusto/mavis-compiler@0.9.0 build examples/expenses/nativescript/src/app.ts --app Expenses --target swiftui --out out/ios
+npx @rafaelaugusto/mavis-compiler@0.9.0 build examples/expenses/nativescript/src/app.ts --app Expenses --target compose --out out/android
+```
+
+Para testar uma pilha por aba, links diretos e retorno após o login, use o [exemplo Routes](/pt/guide/nativescript#vue-router-ns).
 
 ## Compose Desktop {#compose-desktop}
 
@@ -85,7 +97,7 @@ Uma linha, como ela é escrita e como é gerada para cada destino.
 
 ## Gerando de novo {#building-it-again}
 
-A partir de `examples/expenses` em um checkout com build feito, estes comandos regeneram os quatro projetos nativos versionados a partir do código Vue. Use `react/Expenses.tsx` ou `dart/expenses.dart` para as outras duas linguagens.
+A partir de `examples/expenses` em um checkout com build feito, estes comandos regeneram os quatro projetos nativos versionados a partir do código Vue. As outras entradas são `react/Expenses.tsx`, `dart/expenses.dart` e `nativescript/src/app.ts`.
 
 ```sh
 node ../../packages/compiler/dist/cli.js build src/Expenses.vue --app Expenses --out ios
@@ -94,4 +106,4 @@ node ../../packages/compiler/dist/cli.js build src/Expenses.vue --app Expenses -
 node ../../packages/compiler/dist/cli.js build src/Expenses.vue --app Expenses --target compose --platform desktop --out desktop
 ```
 
-Os testes do compilador comparam a saída do Vue com esses arquivos. As três versões de código rodam o mesmo teste de interação no desktop, que inclui adicionar, pagar, filtrar e remover uma despesa.
+Os testes do compilador comparam a saída do Vue com esses arquivos. As quatro versões rodam o mesmo teste de interação no desktop, que inclui adicionar, pagar, filtrar e remover uma despesa.

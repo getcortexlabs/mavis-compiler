@@ -69,7 +69,15 @@ Vue, React and Dart compile to SwiftUI for iOS and macOS and to Compose for Andr
 | Glass                       | `Glass` and `GlassGroup` with a native Apple material and a Compose translucent fallback                                                                                                                                                                                                                                                                                                                                                                 |
 | Styles                      | `<style scoped>` with rules for classes and tags, [inside one another and together](/guide/layout-and-style#selectors), and the same properties as attributes: size, alignment, margin, padding, colors, corners, font, [borders, shadows and text](/guide/layout-and-style#borders-shadows-and-text); [classes and values that change with a condition](/guide/layout-and-style#styles-that-change)                                                     |
 
-The website tracks the repository, and the latest release on npm is `0.8.0`. The sidebar marks what it brought as Updated: Vue and React apps keep the libraries they already use, with the calls of [axios](/guide/http#with-axios), the options stores of [Pinia](/guide/stores#an-options-store) with `$reset` and `$patch`, `RouterLink`, routes by name and `useRoute` of [vue-router](/guide/screens#with-vue-router), and a native stack of [React Navigation](/guide/screens#with-react-navigation). The guide is also in [Brazilian Portuguese](/pt/guide/). The [quick start](/guide/quick-start) uses the public release.
+## New in 0.9.0 {#release}
+
+Version `0.9.0` builds [NativeScript-Vue apps](/guide/nativescript) from `app.ts`. Follow the [quick start](/guide/quick-start#existing-nativescript-app) or generate the iOS and Android projects for [Expenses](/guide/example#nativescript).
+
+- Use layouts, lists, tabs, fonts and images from your project. `ApplicationSettings` saves values on the device.
+- With [vue-router-ns](/guide/nativescript#vue-router-ns), each tab can keep its own stack and restore its scroll position. The guide covers deep links, form replies and native zoom between pages.
+- The compiler also supports [text and numbers in conditions](/guide/conditions-and-lists#a-condition-is-a-boolean), [validation in synchronous functions](/guide/async-and-errors#shared-validation) and [compound CSS selectors](/guide/layout-and-style#selectors).
+
+The adapters recognize code patterns at compile time. Local catalog lookups run synchronously. Open one instance of each form at a time. Check the [NativeScript limits](/guide/nativescript#what-is-not-supported-yet) before migrating an app.
 
 ## Refused
 
