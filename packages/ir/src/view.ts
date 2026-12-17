@@ -428,6 +428,7 @@ export interface Navigation {
   includesRoot?: true
   /** First matching route decides where to start a new modal stack. */
   routeFrame?: string
+  formFrame?: { name: string; fields: string[] }
   routeModals?: { pattern: string; modal?: RouteModal }[]
   kind: 'navigation'
   root: ScreenView

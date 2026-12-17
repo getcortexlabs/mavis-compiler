@@ -5,7 +5,7 @@ import type { Statement } from './statement.js'
 import type { Type } from './type.js'
 import type { Handler, View } from './view.js'
 
-export const IR_VERSION = 30
+export const IR_VERSION = 31
 
 export interface Module {
   version: typeof IR_VERSION
@@ -60,7 +60,13 @@ export interface Store {
     frames: { name: string; path: string; tab?: string }[]
     selection?: StateReference
   }
+  /** Transient scalar inputs, scoped by the native frame and presentation depth. */
+  routeInputs?: { source: StateReference; pattern: string; initial: Expression }[]
   routeResults?: { name: string; path: string }[]
+  routeHooks?: {
+    frames: { name: string; path: string }[]
+    writes: { target: StateReference; from: boolean; full: boolean }[]
+  }
   routeRestore?: {
     target: StateReference
     maxAge: number
@@ -113,6 +119,7 @@ export interface Component {
     cancel: string
   }
   routeScheme?: string
+  pageEvents?: { enter?: string; leave?: string }
   name: string
   props: Prop[]
   events: Event[]
@@ -159,6 +166,7 @@ export interface Prop {
   /** Given by vue-router, from the param of the path that `useRoute().params` reads. */
   fromRoute?: true
   routeEntry?: true
+  routeInput?: { source: StateReference; pattern: string }
   routeField?: 'path' | 'fullPath'
   routeQuery?: string
   span: Span
@@ -298,6 +306,7 @@ export const ROUTE_PARAM = 'routeParam'
 export const ROUTE_PATH = 'routePath'
 export const ROUTE_CHECKPOINT = 'routeCheckpoint'
 export const ROUTE_METRIC = 'routeMetric'
+export const ROUTE_SNAPSHOT = 'routeSnapshot'
 export const ROUTE_RECORDS = 'routeRecords'
 export const ROUTE_CLEAR = 'routeClearPreloads'
 export type RouteResult = 'boolean' | 'double' | 'string'

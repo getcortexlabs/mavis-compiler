@@ -165,7 +165,33 @@ router.beforeEach((to) => {
 })
 ```
 
-A página inicial precisa ser pública e ficar fora de um modal. As filhas herdam a proteção. Quando o ref passa a ser falso, cada aba mantém o histórico anterior à primeira página protegida. O redirecionamento preserva a query e o fragmento da URL original em `next`. Na tela de login, leia `const next = route.query.next` antes de chamar `router.back()`. Depois de entrar, chame `router.push(next)` se `typeof next === 'string'`. Uma chave ausente, repetida ou escrita sem `=` fica sem valor na leitura de texto.
+A página inicial precisa ser pública e ficar fora de um modal. As filhas herdam a proteção. Quando o ref passa a ser falso, cada aba mantém o histórico anterior à primeira página protegida. O redirecionamento preserva a query e o fragmento da URL original em `next`. Na tela de login, leia `const next = route.query.next` antes de chamar `router.back()`. Depois de entrar, chame `router.push(next)` se `typeof next === 'string'`. Uma chave ausente, repetida ou escrita sem `=` fica sem valor na leitura de texto. O guard pode retornar `false` para manter a página atual. Aceita uma função local nomeada, uma função inline ou uma arrow function atribuída a uma constante. A condição pode testar primeiro a permissão e pode usar `signedIn.value === false`.
+
+Para proteger uma rota sem usar `meta`, declare `beforeEnter` no registro. Os guards precisam usar a mesma permissão e a mesma resposta quando o acesso é negado. O exemplo abaixo impede a entrada. A função pode ser `async` se a decisão for imediata. O compilador recusa `await`, várias políticas e efeitos adicionais.
+
+```ts
+const router = createRouter({
+  routes: [
+    { path: '/', component: Home },
+    {
+      path: '/trip',
+      component: Trip,
+      beforeEnter: () => {
+        if (!signedIn.value) return false
+      },
+    },
+  ],
+})
+```
+
+Depois de uma alteração aceita na pilha, `afterEach` pode gravar `path` ou `fullPath` em refs de texto importados de um módulo de estado. O código abaixo guarda o caminho atual e a URL anterior. Uma navegação recusada mantém os dois valores.
+
+```ts
+router.afterEach((to, from) => {
+  last.value = to.path
+  prior.value = from.fullPath
+})
+```
 
 Use `modal: true` numa rota sem filhas para abrir um modal nativo. O exemplo também mostra como usar `ios: { detents: ['large'], grabber: true }` e `android: { sheet: { state: 'expanded', skipCollapsed: true } }` dentro de `modal`. Fechar o modal mantém o histórico da página que o abriu.
 
@@ -205,7 +231,7 @@ const position = useTravelScroll()
 const confirmed = await router.pushForResult<boolean>('/notes')
 ```
 
-O destino pode chamar `router.back({ result: true })`. Fechar sem responder deixa o resultado vazio. A resposta pode ser um booleano, texto ou número. Um formulário também pode enviar props escalares opcionais para uma rota modal sem filhos e receber um escalar ou um objeto simples com os mesmos campos. O ref ou computed local pode ter outro nome. Em cada chamada, as props omitidas voltam ao padrão literal ou a `undefined`. Confira a resposta com `typeof` ou `!== undefined` para distinguir o cancelamento de uma resposta com `false`, zero ou texto vazio. O app mantém esses valores em memória, fora da URL e do histórico salvo. Abra uma instância por formulário de cada vez.
+O destino pode chamar `router.back({ result: true })`. Fechar sem responder deixa o resultado vazio. A resposta pode ser um booleano, texto ou número. Um formulário também pode enviar props escalares opcionais para uma rota modal sem filhos e receber um escalar ou um objeto simples com os mesmos campos. O ref ou computed local pode ter outro nome. Em cada chamada, as props omitidas voltam ao padrão literal ou a `undefined`. Confira a resposta com `typeof` ou `!== undefined` para distinguir o cancelamento de uma resposta com `false`, zero ou texto vazio. O app mantém esses valores em memória, fora da URL e do histórico salvo. Cada chamada a `pushForResult` preserva as entradas do formulário naquela posição e aba. É possível abrir o mesmo formulário por cima dele e fechar apenas a instância interna.
 
 Use as mesmas opções literais de apresentação em todas as chamadas de uma rota. O iOS aceita `detents: ['large']` e `detents: ['medium', 'large']` com alça opcional. O Android aceita `sheet: { state: 'expanded', skipCollapsed: true }`.
 
@@ -213,7 +239,7 @@ Use as mesmas opções literais de apresentação em todas as chamadas de uma ro
 
 - Um catálogo pode oferecer uma ação por `usePageActions` e uma chave de injeção compartilhada. O padrão aceito define o título pela presença de um ID na lista e permite adicioná-lo ou removê-lo. Todos os caminhos até o componente que usa a ação precisam de um provedor. Um toque longo no cartão abre a prévia com as ações. Arrastar além do limite do gesto cancela o preparo.
 - A consulta a um catálogo local é síncrona, então `Deferred` mostra o conteúdo de imediato. Uma galeria pode guardar o índice em `usePageState`. Um editor pode guardar um rascunho tipado e pedir confirmação antes de voltar com alterações pendentes.
-- Uma tela de diagnóstico pode atualizar a captura limitada e usar `Utils.copyToClipboard` para copiar o texto. O JSON nativo inclui eventos, pontos de controle e lacunas, sem valores de parâmetros. Os campos dos eventos diferem dos do router em JavaScript.
+- `Utils.copyToClipboard` copia a captura que a tela de diagnóstico mostrou na última atualização. O visualizador do vue-router-ns lê a gravação v2, com eventos de navegação, pilhas lógicas, pontos de controle, seleção de aba e lacunas. Cada mudança da pilha gera um evento instantâneo. A gravação não mede fases internas de execução do JavaScript nem inspeciona a pilha do sistema.
 - O layout aceita medidas a partir de `Screen.mainScreen.widthDIPs`, raios de canto individuais, trechos em negrito e indicação de seleção para acessibilidade. O adaptador de rolagem pode mudar os ícones da barra de status de claros para escuros quando o cabeçalho sai de vista. Em páginas curtas, o limite de troca vai até o último ponto de rolagem.
 - Quando um registro tipado tem `title` de texto e um campo `image`, a imagem vinculada a esse campo pode usar o título como nome acessível. Use `accessibilityLabel` para fornecer uma descrição mais específica.
 
@@ -231,11 +257,13 @@ Coloque uma única imagem identificada dentro do link com zoom e repita a mesma 
 
 A partir do iOS 18, o SwiftUI amplia a página a partir da imagem de origem. Versões anteriores do iOS e a opção Reduzir Movimento usam a navegação padrão. O Compose associa as imagens por destino, profundidade e etiqueta na pilha atual. A animação nativa não executa callbacks de transição em JavaScript.
 
+Use `<Page @navigatedTo="arrive" @navigatedFrom="leave">` para executar funções locais síncronas sem argumentos quando a página aparece e desaparece. Os eventos seguem o ciclo de vida da interface nativa. Uma animação pode continuar depois de a página aparecer.
+
 ### Dados locais da rota
 
 O exemplo declara `meta: { loaders: placeData }`. O carregador importa um catálogo estático e procura a primeira linha cuja chave de texto coincide com o parâmetro da rota. Desestruture `data` e `status` de `useRouteData(placeData)`. A busca nativa é síncrona e termina com status `success`, inclusive quando não encontra a linha e devolve dados nulos.
 
-O binário inclui as telas e o catálogo. As chamadas explícitas `router.preload(to)` e `router.preloadData(to, placeData)` preparam índices na thread de quem chamou, uma operação por vez. Cada cache respeita seus próprios limites de `maxEntries` e `ttl` em milissegundos. Um limite positivo de `concurrency` permite essa operação única. Preparar dados antes da navegação exige rota pública, escopo estável e autorização explícita pelo prefixo do caminho, como em `place-data.ts`. Carregadores de rede, recarga, controle arbitrário do tempo de preparo e guards genéricos ainda ficam de fora.
+As telas e o catálogo já vêm no binário. `router.preload(to)` e `router.preloadData(to, placeData)` preparam índices em segundo plano. Chamadas para a mesma chave compartilham o trabalho em andamento. Cada cache limita os trabalhos pendentes por `maxEntries` e executa até `concurrency` por vez, com teto de 32. O `ttl` em milissegundos começa ao terminar a consulta. Limpar o cache descarta resultados atrasados. Se o índice ainda estiver indisponível, a navegação faz a consulta local imediatamente. A preparação dos dados exige rota pública, escopo estável e autorização pelo prefixo do caminho, como em `place-data.ts`. Carregadores de rede, recarga e políticas arbitrárias de execução ainda ficam de fora.
 
 Para compilar o exemplo, rode os comandos na raiz do repositório depois de `npm run build`.
 

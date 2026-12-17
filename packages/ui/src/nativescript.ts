@@ -195,8 +195,28 @@ function element(
       String(value.value) === 'false' &&
       (name === 'iosOverflowSafeArea' ||
         (name === 'isUserInteractionEnabled' && node.tag === 'Label' && !node.events.length))
-    )
+    ) {
+      // A non-interactive private-use glyph is often the decorative layer of
+      // an icon button. Preserve ordinary text and explicit accessibility.
+      if (
+        name === 'isUserInteractionEnabled' &&
+        !node.attributes.some((a) => a.name.startsWith('accessib')) &&
+        node.attributes.some(
+          (a) =>
+            a.name === 'text' &&
+            a.value.kind === 'literal' &&
+            typeof a.value.value === 'string' &&
+            /^\p{Co}$/u.test(a.value.value),
+        )
+      ) {
+        attributes.push({
+          ...attribute,
+          name: 'accessibilityHidden',
+          value: { kind: 'literal', value: true, type: { kind: 'boolean' } },
+        })
+      }
       continue
+    }
     if (
       name === 'accessibilityState' &&
       value.kind === 'conditional' &&

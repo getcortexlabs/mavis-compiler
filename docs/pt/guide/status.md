@@ -69,6 +69,10 @@ Vue, React e Dart compilam para SwiftUI no iOS e no macOS e para Compose no Andr
 | Glass                        | `Glass` e `GlassGroup` com um material nativo da Apple e um fallback translúcido no Compose                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Estilos                      | `<style scoped>` com regras para classes e tags, [umas dentro das outras e juntas](/pt/guide/layout-and-style#selectors), e as mesmas propriedades como atributos: tamanho, alinhamento, margem, padding, cores, cantos, fonte, [bordas, sombras e texto](/pt/guide/layout-and-style#borders-shadows-and-text); [classes e valores que mudam com uma condição](/pt/guide/layout-and-style#styles-that-change)                                                                                   |
 
+## Em desenvolvimento para a versão 0.10.0
+
+O [roteador nativo](/pt/guide/nativescript#vue-router-ns) aceita formulários modais empilhados, guards de entrada simples e atualizações de refs após a navegação. O preparo de índices locais roda em segundo plano e o visualizador lê as gravações de diagnóstico v2.
+
 ## Novidades da versão 0.9.0 {#release}
 
 A versão `0.9.0` compila [apps NativeScript-Vue](/pt/guide/nativescript) a partir de `app.ts`. Siga o [início rápido](/pt/guide/quick-start#existing-nativescript-app) ou gere os projetos de iOS e Android do [Expenses](/pt/guide/example#nativescript).
@@ -77,7 +81,7 @@ A versão `0.9.0` compila [apps NativeScript-Vue](/pt/guide/nativescript) a part
 - Com o [vue-router-ns](/pt/guide/nativescript#vue-router-ns), cada aba pode manter sua pilha e restaurar a posição da rolagem. Links diretos, respostas de formulários e zoom nativo entre páginas seguem os padrões descritos no guia.
 - O compilador também aceita [texto e números em condições](/pt/guide/conditions-and-lists#a-condition-is-a-boolean), [validação em funções síncronas](/pt/guide/async-and-errors#shared-validation) e [seletores CSS compostos](/pt/guide/layout-and-style#selectors).
 
-Os adaptadores reconhecem estruturas de código em tempo de compilação. Os catálogos locais são consultados de forma síncrona. Abra uma instância de cada formulário por vez. Consulte os [limites do NativeScript](/pt/guide/nativescript#what-is-not-supported-yet) antes de migrar um app.
+Os adaptadores reconhecem estruturas de código em tempo de compilação. Os catálogos locais são consultados de forma síncrona. Consulte os [limites do NativeScript](/pt/guide/nativescript#what-is-not-supported-yet) antes de migrar um app.
 
 ## Recusado {#refused}
 

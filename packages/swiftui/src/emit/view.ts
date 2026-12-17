@@ -250,8 +250,13 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         )
         const item = local(route.item, site)
         out.block(
-          `MvRouteHost(stack: Binding(get: { ${stored} }, set: { ${stored} = $0 }), routes: [${routes.join(', ')}]) { ${item}, __mvRoutePushed, ${node.routeFrame ? '__mvDepth' : '_'} in`,
+          `MvRouteHost(stack: Binding(get: { ${stored} }, set: { ${stored} = $0 }), routes: [${routes.join(', ')}]) { ${item}, __mvRoutePushed, ${node.routeFrame || node.formFrame ? '__mvDepth' : '_'} in`,
           () => {
+            if (node.formFrame)
+              for (const field of node.formFrame.fields)
+                out.line(
+                  `let ${identifier(field)} = RouterStore.shared.${identifier(field)}.read(${quoted(node.formFrame.name)}, __mvDepth)`,
+                )
             if (node.routeFrame)
               out.line(
                 `let mvPageKey = MvSavedStacks.key(${quoted(node.routeFrame)}, __mvDepth, ${item})`,
@@ -505,6 +510,7 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
               out.line(
                 `${node.submitLabel === 'done' ? 'MvDoneEditor' : 'TextEditor'}(text: ${input})`,
               )
+              if (node.style.background) out.line('.scrollContentBackground(.hidden)')
               focus()
             },
           )

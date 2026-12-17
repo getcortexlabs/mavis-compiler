@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@rafaelaugusto/mavis-compiler-ir'
 import {
   Models,
   typeErrors,
@@ -63,6 +63,35 @@ export function lowerSource(
     bindings,
     context,
   )
+  // Staging refs only transport arguments to the router. A mounted form reads
+  // immutable props, even when another instance opens on top of it.
+  const inputs = source.setup?.formInputs
+  if (inputs)
+    for (const field of [...script.state, ...script.computed]) {
+      // State references may be interned and shared with the presenting component.
+      if ('initial' in field) field.initial = structuredClone(field.initial)
+      else {
+        field.value = structuredClone(field.value)
+        if (field.dependencies) field.dependencies = structuredClone(field.dependencies)
+      }
+      const expressions =
+        'initial' in field ? [field.initial] : [field.value, ...(field.dependencies ?? [])]
+      for (const value of expressions)
+        ir.visitExpression(value, field.span, {
+          expression(e) {
+            if (e.kind !== 'state' || !e.store || !inputs.names.includes(e.name)) return
+            if (!script.props.some((p) => p.name === e.name))
+              script.props.push({
+                name: e.name,
+                type: e.type,
+                span: field.span,
+                routeInput: { source: { ...e }, pattern: inputs.pattern },
+              })
+            delete e.store
+            Object.assign(e, { kind: 'prop' })
+          },
+        })
+    }
   const draft = source.setup?.draft
   if (draft && project.stores) {
     const state = script.state.find((s) => s.name === draft.ref)

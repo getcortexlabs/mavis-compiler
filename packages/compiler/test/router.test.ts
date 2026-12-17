@@ -582,6 +582,8 @@ export type NavigationIntent={version:1;source:string;destination:{route:string}
 export function notificationIntent(data:unknown,options:unknown):NavigationIntent|{status:string}
 export function useBackHistoryMenu(options:{title:string;cancelTitle:string;label:(item:{route:{path:string;params:Record<string,string>}})=>string}):{active:{value:boolean};show(view:unknown):void}
 interface Router {
+  afterEach(hook:(to:{path:string;fullPath:string}, from:{path:string;fullPath:string})=>void):void
+  beforeEach(hook:(to:any)=>unknown):void
   history:{value?:{entries:unknown[]}}
   openIntent(input:unknown):Promise<{status:string;failure?:unknown}>
   suspendIntent(input:unknown,options:unknown):{status:string;resume:()=>Promise<{status:string;failure?:unknown}>;cancel():void}
@@ -745,6 +747,153 @@ const router=useRouter()
       expect(caller).not.toContain('/notes?')
       expect(file(result, 'Notes' + ext)).toContain('mvNotesIn_maximum')
       expect(file(result, 'App' + ext)).toContain(swift ? 'medium: true' : '"/notes" to "sheet"')
+    }
+  })
+
+  it('associates each flat reply with its own waiter and consumes it once', () => {
+    const dir = directory({
+      'src/filter.ts': `import {ref} from 'nativescript-vue'
+export interface Filter { text:string; active:boolean }
+export const filters=ref<Filter>({text:'',active:false})`,
+      'src/Explore.vue': `<script setup lang="ts">
+import {useRouter} from 'vue-router-ns'
+import {filters,type Filter} from './filter'
+const router=useRouter()
+async function edit(){
+ const answer=await router.pushForResult<Filter>('/notes',{props:{...filters.value}})
+ if(answer){filters.value=answer}
+}
+</script><template><Page><Button text="Edit" @tap="edit"/></Page></template>`,
+      'src/Notes.vue': `<script setup lang="ts">
+import {ref} from 'nativescript-vue'
+import {useRouter} from 'vue-router-ns'
+const router=useRouter()
+const props=withDefaults(defineProps<{text?:string;active?:boolean}>(),{text:'',active:false})
+const note=ref(props.text)
+const active=ref(props.active)
+function save(){router.back({result:{text:note.value,active:active.value}})}
+</script><template><Page><Button text="Done" @tap="save"/></Page></template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const ext = target === 'swiftui' ? '.swift' : '.kt'
+      const caller = file(result, 'Explore' + ext)
+      expect(caller).toContain('mvNotesReplies.filter')
+      expect(caller).toContain('mvNotesToken')
+      expect(caller).not.toContain('/notes?')
+      expect(file(result, 'Notes' + ext)).toContain('routeReplyString(')
+    }
+  })
+
+  it('keeps independent inputs for nested instances of the same modal with a result', () => {
+    const dir = directory({
+      'src/Notes.vue': `<script setup lang="ts">
+import {ref,computed} from 'nativescript-vue'
+import {useRouter} from 'vue-router-ns'
+const router=useRouter()
+const props=withDefaults(defineProps<{text?:string}>(),{text:'outer'})
+const label=computed(()=>props.text)
+const note=ref(label.value)
+async function nest(){
+ const answer=await router.pushForResult<string>('/notes',{props:{text:note.value}})
+ if(typeof answer==='string')note.value=answer
+}
+</script><template><Page actionBarHidden="true"><StackLayout>
+<Button :text="label" @tap="nest" /><Button text="Done" @tap="router.back({result:note})"/>
+<Button text="Close" @tap="router.back()"/>
+</StackLayout></Page></template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const ext = target === 'swiftui' ? '.swift' : '.kt'
+      const host = file(result, 'App' + ext)
+      expect(host).toContain('mvNotesIn_text.read("explore", __mvDepth)')
+      expect(host).toContain('mvNotesIn_text.read("saved", __mvDepth)')
+      const store = file(result, 'RouterStore' + ext)
+      expect(store).toContain('mvNotesIn_text.update("explore"')
+      const form = file(result, 'Notes' + ext)
+      expect(form).toContain('"pushForResult"')
+      expect(form).not.toContain('MvAction("Back"')
+      expect(form).not.toContain('/notes?')
+    }
+  })
+
+  it('projects committed locations to imported refs and mounts page hooks', () => {
+    const dir = directory({
+      'src/trace.ts': `import {ref} from 'nativescript-vue'
+export const last=ref('')
+export const prior=ref('')`,
+      'src/router.ts':
+        `import {last,prior} from './trace'
+` +
+        sample('src/router.ts') +
+        `
+router.afterEach((to, from)=>{last.value=to.path; prior.value=from.fullPath})`,
+      'src/Notes.vue': `<script setup lang="ts">
+import {ref} from 'nativescript-vue'
+const visible=ref(false)
+function arrive(){visible.value=true}
+function leave(){visible.value=false}
+</script><template><Page @navigatedTo="arrive" @navigatedFrom="leave"><Label :text="visible?'Shown':'Hidden'"/></Page></template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const swift = target === 'swiftui'
+      const ext = swift ? '.swift' : '.kt'
+      const store = file(result, 'RouterStore' + ext)
+      expect(store).toContain('last = routePath(')
+      expect(store).toContain(swift ? 'prior = (oldValue.last' : 'prior = previous.lastOrNull')
+      const form = file(result, 'Notes' + ext)
+      expect(form).toContain(swift ? '.onAppear' : 'DisposableEffect')
+      expect(form).toContain(swift ? 'func arrive()' : 'fun arrive()')
+      expect(form).toContain(swift ? 'func leave()' : 'fun leave()')
+    }
+  })
+
+  it('applies a named guard with reversed conditions and a per-route refusal', () => {
+    const main = sample('src/router.ts').split('router.beforeEach')[0]!
+    const global =
+      main +
+      `async function check(to:any){
+      if(signedIn.value===false && to.meta.requiresSession) return false
+      return true
+    }
+    router.beforeEach(check)`
+    const local = main
+      .replace('requiresSession: true, ', '')
+      .replace(
+        "path: '/trips/:id',",
+        "path: '/trips/:id', beforeEnter: () => { if(!signedIn.value)return false },",
+      )
+    for (const source of [global, local]) {
+      const dir = directory({ 'src/router.ts': source })
+      for (const target of ['swiftui', 'compose'] as const) {
+        const result = build(dir, entry, target)
+        expect(result.diagnostics).toEqual([])
+        const code = result.files.map((f) => f.contents).join('\n')
+        expect(code).toContain(
+          target === 'swiftui'
+            ? 'allowed: SessionStore.shared.signedIn, redirect: ""'
+            : 'SessionStore.signedIn, "", ""',
+        )
+      }
+    }
+  })
+
+  it('rejects unsupported side effects and guards instead of omitting them', () => {
+    for (const extra of [
+      'router.afterEach((to)=>{ console.log(to.path) })',
+      'router.beforeEach((to)=>{if(!signedIn.value)return false})',
+    ]) {
+      const result = build(
+        directory({ 'src/router.ts': sample('src/router.ts') + '\n' + extra }),
+        entry,
+        'swiftui',
+      )
+      expect(result.diagnostics.map((d) => d.message).join(' ')).toContain(extra.split('(')[0])
     }
   })
 
@@ -1003,6 +1152,12 @@ MainActor.assumeIsolated {
     precondition(routeMetric(metric:"records") == 4)
     let data = store.diagnostics.records.map { String(decoding:$0, as: UTF8.self) }.joined()
     precondition(data.contains("manual") && !data.contains("day=") && !data.contains("next="))
+    let json = try! JSONSerialization.jsonObject(with:Data(routeSnapshot().utf8)) as! [String:Any]
+    let rows = json["records"] as! [[String:Any]]
+    precondition(json["version"] as? Int == 2 && json["clock"] as? String == "monotonic")
+    let event = rows[1]["event"] as! [String:Any]
+    precondition(event["status"] as? String == "event" && event["id"] as? Int == rows[2]["eventId"] as? Int)
+    precondition(rows[2]["observations"] != nil && rows[2]["snapshot"] != nil)
     let buffer = MvRouteDiagnostics(patterns:["/trip/:id"],maxEvents:1,maxRecords:2,maxBytes:1024)
     for _ in 0..<3 { buffer.event("main","/trip/private") }
     buffer.capture("manual",[("main",Array(repeating:"/trip/private",count:200),true)])
@@ -1042,6 +1197,39 @@ let indices = MvRouteIndices()
 indices.put(["a"], 0, capacity:1, ttl:100, now:1)
 indices.put(["b"], 1, capacity:1, ttl:100, now:1)
 precondition(indices.get(["a"],now:1)==nil && indices.get(["b"],now:1)==1 && indices.get(["b"],now:2)==nil)
+let form = MvRouteInputs<String>("/notes","default")
+var value="outer"
+form.update("main",["/"],["/","/notes"],&value)
+precondition(value=="default")
+value="inner"
+form.update("main",["/","/notes"],["/","/notes","/notes"],&value)
+value="other"
+form.update("second",["/"],["/","/notes"],&value)
+precondition(form.read("main",1)=="outer" && form.read("main",2)=="inner" && form.read("second",1)=="other")
+form.update("main",["/","/notes","/notes"],["/","/notes"],&value)
+precondition(form.read("main",1)=="outer" && form.read("main",2)=="default")
+func openNote(_ action:String) -> [String] {
+    routeNavigate(stack:["/","/notes"], target:"/notes", action:action, patterns:["/notes"],parents:[],clearHistory:false,modals:["/notes"],restricted:[],allowed:true,redirect:"",query:"")
+}
+precondition(openNote("push").count==2 && openNote("pushForResult").count==3)
+let started=DispatchSemaphore(value:0)
+let finish=DispatchSemaphore(value:0)
+let ended=DispatchSemaphore(value:0)
+for key in ["first","first","second"] {
+    indices.prepare([key],capacity:3,ttl:10000,concurrency:2) {
+        started.signal()
+        _ = finish.wait(timeout:.now()+4)
+        ended.signal()
+        return 42
+    }
+}
+for _ in 0..<2 { precondition(started.wait(timeout:.now()+2) == .success) }
+indices.clear()
+for _ in 0..<2 { finish.signal() }
+for _ in 0..<2 { precondition(ended.wait(timeout:.now()+2) == .success) }
+indices.prepare(["fresh"],capacity:1,ttl:10000,concurrency:1) { 7 }
+for _ in 0..<200 where indices.get(["fresh"])==nil { Thread.sleep(forTimeInterval:0.005) }
+precondition(indices.get(["fresh"])==7 && indices.get(["first"])==nil && indices.get(["second"])==nil)
 let parents = ["", "/saved", "/saved/:id"]
 let stack = routeStack(stack: ["/saved"], target: target, action: "push", patterns: patterns, parents: parents, clearHistory: false)
 precondition(stack == ["/saved", "/saved/A%2FB+C", target])

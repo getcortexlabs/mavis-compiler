@@ -4,6 +4,8 @@ import { basename, dirname, join, resolve } from 'node:path'
 import {
   modalOptions,
   readGuard,
+  afterHook,
+  guardPolicy,
   diagnosticsOptions,
   linkOptions,
   preloadOptions,
@@ -79,6 +81,7 @@ export function readRoutes(componentPath: string): Routes {
   const routes: Route[] = []
   const problems = new Set<string>()
   let guard: RouteGuard | undefined
+  const after: NonNullable<ReturnType<typeof afterHook>> = []
   let limits: ReturnType<typeof diagnosticsOptions>
   let restore: ReturnType<typeof restoreOptions>
   let links: ReturnType<typeof linkOptions>
@@ -114,6 +117,11 @@ export function readRoutes(componentPath: string): Routes {
         node.arguments[0] !== options &&
         node.expression.kind !== ts.SyntaxKind.ImportKeyword
       ) {
+        const effects = afterHook(node, options!)
+        if (effects) {
+          after.push(...effects)
+          return
+        }
         const parsed = readGuard(node, options!)
         if (parsed && !guard) guard = parsed
         else problems.add(node.expression.getText(source))
@@ -233,8 +241,9 @@ export function readRoutes(componentPath: string): Routes {
                     (field.initializer.kind === ts.SyntaxKind.TrueKeyword ||
                       field.initializer.kind === ts.SyntaxKind.FalseKeyword)
                   ) {
-                    route.protected = field.initializer.kind === ts.SyntaxKind.TrueKeyword
-                    if (restricted && !route.protected)
+                    route.protected =
+                      route.protected || field.initializer.kind === ts.SyntaxKind.TrueKeyword
+                    if (restricted && field.initializer.kind === ts.SyntaxKind.FalseKeyword)
                       problems.add('unguarded child of a protected route')
                   } else problems.add('meta.' + field.name.text)
                 }
@@ -245,6 +254,22 @@ export function readRoutes(componentPath: string): Routes {
               return { problem: 'children requires a static array of vue-router-ns routes' }
             children = value
             break
+          case 'beforeEnter': {
+            const policy = nsFactory && guardPolicy(value, false)
+            if (
+              !policy ||
+              (guard &&
+                (guard.ref !== policy.ref ||
+                  guard.redirect !== policy.redirect ||
+                  guard.query !== policy.query))
+            ) {
+              problems.add('beforeEnter')
+            } else {
+              guard ??= policy
+              route.protected = true
+            }
+            break
+          }
           case 'modal':
             if (!nsFactory) problems.add('modal')
             else if (value.kind !== ts.SyntaxKind.FalseKeyword) {
@@ -308,9 +333,21 @@ export function readRoutes(componentPath: string): Routes {
       }
       return a.length - b.length
     })
-    if (guard && !routes.some((route) => route.path === guard!.redirect && !route.protected))
+    if (
+      guard?.redirect &&
+      !routes.some((route) => route.path === guard!.redirect && !route.protected)
+    )
       return { problem: 'router.beforeEach must redirect to a declared public path' }
-    return { routes, native: true, guard, limits, links, restore, ...budgets }
+    return {
+      routes,
+      native: true,
+      guard,
+      limits,
+      links,
+      restore,
+      ...budgets,
+      ...(after.length && { after }),
+    }
   }
   if (!routes.some(({ path }) => path === '/'))
     return { problem: "The routes of the app start with the one of '/'" }

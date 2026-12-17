@@ -2,6 +2,7 @@ package mavis.generated
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -42,20 +43,35 @@ internal fun MvProgress(label: String, modifier: Modifier) {
 @Composable
 internal fun MvFormInput(value: String, change: (String) -> Unit, hint: String, modifier: Modifier,
                          style: TextStyle, secure: Boolean, keyboard: KeyboardType, action: ImeAction,
-                         errorText: String, hintColor: Color, submit: (() -> Unit)?) {
+                         errorText: String, hintColor: Color, styled: Boolean, submit: (() -> Unit)?) {
     val keys = if (submit == null) modifier else modifier.onPreviewKeyEvent {
         if (it.key == Key.Enter || it.key == Key.NumPadEnter) {
             if (it.type == KeyEventType.KeyUp) submit()
             true
         } else false
     }
+    val transformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None
+    val options = KeyboardOptions(keyboardType = keyboard, imeAction = action,
+        autoCorrectEnabled = if (secure || keyboard == KeyboardType.Email) false else null)
+    val actions = if (submit == null) KeyboardActions.Default else KeyboardActions { submit() }
+    // An authored border and padding already frame the editor. Keep the IME
+    // and password behavior without nesting another Material outline inside it.
+    if (styled && errorText.isEmpty()) {
+        BasicTextField(value, change, modifier = keys.semantics {
+            if (hint.isNotEmpty()) contentDescription = hint
+        }, singleLine = true, textStyle = style, visualTransformation = transformation,
+            keyboardOptions = options, keyboardActions = actions, decorationBox = { field ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(hint, style = style, color = hintColor)
+                    field()
+                }
+            })
+        return
+    }
     OutlinedTextField(value, change, modifier = keys.semantics {
         if (errorText.isNotEmpty()) error(errorText)
     }, singleLine = true, textStyle = style, label = { Text(hint, color = hintColor) },
-        visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = action,
-            autoCorrectEnabled = if (secure || keyboard == KeyboardType.Email) false else null),
-        keyboardActions = if (submit == null) KeyboardActions.Default else KeyboardActions { submit() },
+        visualTransformation = transformation, keyboardOptions = options, keyboardActions = actions,
         isError = errorText.isNotEmpty(),
         supportingText = if (errorText.isEmpty()) null else ({ Text(errorText) }))
 }

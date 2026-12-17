@@ -159,29 +159,34 @@ export function modalValues(setup: NativeSetup) {
     if (existsSync(modulePath)) continue
     const prefix = 'mv' + route.component
     const input = (key: string) => prefix + 'In_' + key
-    const output = (key: string) => prefix + 'Out_' + key
+    const replies = prefix + 'Replies'
+    const sequence = prefix + 'Sequence'
+    const model = 'Mv' + route.component + 'Reply'
+    const token = prefix + 'Token'
     const spec = relative(dirname(source.fileName), modulePath.slice(0, -3))
     const connect = () => {
       if (setup.modules.has(modulePath)) return
       setup.modules.set(
         modulePath,
-        `import { ref } from 'nativescript-vue'\n` +
+        `import { ref } from 'nativescript-vue'
+export const ${sequence}=ref(0)
+export interface ${model}{ ${token}:string; ${keys.map((k) => k + ':' + fields.get(k)!.type).join(';')} }
+export const ${replies}=ref<${model}[]>([])
+` +
           [...fields]
             .map(
-              ([
-                k,
-                { type, seed },
-              ]) => `export const ${input(k)}=ref<${type}${seed === 'undefined' ? '|undefined' : ''}>(${seed})
-        export const ${output(k)}=ref<${type}>(${type === 'string' ? "''" : type === 'number' ? '0' : 'false'})`,
+              ([k, { type, seed }]) =>
+                `export const ${input(k)}=ref<${type}${seed === 'undefined' ? '|undefined' : ''}>(${seed})`,
             )
             .join('\n'),
       )
       setup.add(
-        `import {${keys.flatMap((k) => [input(k), output(k)]).join(',')}} from ${JSON.stringify(spec.startsWith('.') ? spec : './' + spec)}`,
+        `import {${sequence},${replies},${keys.map(input).join(',')}} from ${JSON.stringify(spec.startsWith('.') ? spec : './' + spec)}`,
       )
     }
     if (own) {
       connect()
+      setup.formInputs = { pattern: route.path, names: keys.map(input) }
       setup.replace(statement)
       const initial = new Map<string, string>()
       for (const d of setup.variables) {
@@ -228,95 +233,96 @@ export function modalValues(setup: NativeSetup) {
             continue
           setup.replace(
             s,
-            keys.map((k) => `${output(k)}.value=${field(result, k)!.getText()}`).join('\n') +
-              `\n${c.expression.getText()}({result:true})`,
+            `${sequence}.value++\nconst ${prefix}Key=String(${sequence}.value)\n` +
+              `${replies}.value=[...${replies}.value,{${token}:${prefix}Key,${keys.map((k) => k + ':' + field(result, k)!.getText()).join(',')}}]` +
+              `\n${c.expression.getText()}({result:${prefix}Key})`,
           )
         }
-    } else
-      for (const fn of setup.functions)
-        for (const s of fn.body?.statements ?? []) {
-          if (!ts.isVariableStatement(s) || s.declarationList.declarations.length !== 1) continue
-          const variable = s.declarationList.declarations[0]!
-          const await_ = variable.initializer
-          if (!await_ || !ts.isAwaitExpression(await_) || !ts.isCallExpression(await_.expression))
-            continue
-          const call = await_.expression
-          const [path, options] = call.arguments
+    }
+    for (const fn of setup.functions)
+      for (const s of fn.body?.statements ?? []) {
+        if (!ts.isVariableStatement(s) || s.declarationList.declarations.length !== 1) continue
+        const variable = s.declarationList.declarations[0]!
+        const await_ = variable.initializer
+        if (!await_ || !ts.isAwaitExpression(await_) || !ts.isCallExpression(await_.expression))
+          continue
+        const call = await_.expression
+        const [path, options] = call.arguments
+        if (
+          !routerCall(call.expression, 'pushForResult') ||
+          call.arguments.length !== 2 ||
+          !path ||
+          !ts.isStringLiteral(path) ||
+          path.text !== route.path ||
+          !options ||
+          !ts.isObjectLiteralExpression(options) ||
+          !(
+            options.properties.length === 1 ||
+            (options.properties.length === 2 && field(options, 'modal'))
+          )
+        )
+          continue
+        const presentation = field(options, 'modal')
+        const modal = presentation ? modalOptions(presentation) : route.modal
+        if (!modal) continue
+        const args = field(options, 'props')
+        if (!args || !ts.isObjectLiteralExpression(args)) continue
+        const first = args.properties[0]
+        const spread =
+          first && args.properties.length === 1 && ts.isSpreadAssignment(first)
+            ? first.expression
+            : undefined
+        if (
+          !spread &&
+          (!args.properties.every(
+            (p) => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && fields.has(p.name.text),
+          ) ||
+            new Set(args.properties.map((p) => p.name?.getText())).size !== args.properties.length)
+        )
+          continue
+        if (spread && !shape(spread, '$filters.value')) continue
+        const name = variable.name.getText()
+        const type = call.typeArguments?.[0]?.getText()
+        const scalar = type && ['number', 'string', 'boolean'].includes(type) ? type : undefined
+        const next = fn.body!.statements[fn.body!.statements.indexOf(s) + 1]
+        if (!next || !ts.isIfStatement(next)) continue
+        if (scalar) {
+          const names = new Map([['$value', name]])
+          if (shape(next.expression, "typeof $value==='" + scalar + "'", names))
+            setup.replace(next.expression, name + '!==undefined')
+          else if (!shape(next.expression, '$value!==undefined', names)) continue
+        } else {
+          if (next.expression.getText() !== name || !ts.isBlock(next.thenStatement)) continue
+          const set = next.thenStatement.statements[0]
           if (
-            !routerCall(call.expression, 'pushForResult') ||
-            call.arguments.length !== 2 ||
-            !path ||
-            !ts.isStringLiteral(path) ||
-            path.text !== route.path ||
-            !options ||
-            !ts.isObjectLiteralExpression(options) ||
-            !(
-              options.properties.length === 1 ||
-              (options.properties.length === 2 && field(options, 'modal'))
-            )
+            !set ||
+            !shape(set, '()=>{$store.value=$value}', new Map([['$value', name]])) ||
+            !ts.isExpressionStatement(set) ||
+            !ts.isBinaryExpression(set.expression)
           )
             continue
-          const presentation = field(options, 'modal')
-          const modal = presentation ? modalOptions(presentation) : route.modal
-          if (!modal) continue
-          const args = field(options, 'props')
-          if (!args || !ts.isObjectLiteralExpression(args)) continue
-          const first = args.properties[0]
-          const spread =
-            first && args.properties.length === 1 && ts.isSpreadAssignment(first)
-              ? first.expression
-              : undefined
-          if (
-            !spread &&
-            (!args.properties.every(
-              (p) =>
-                ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && fields.has(p.name.text),
-            ) ||
-              new Set(args.properties.map((p) => p.name?.getText())).size !==
-                args.properties.length)
-          )
-            continue
-          if (spread && !shape(spread, '$filters.value')) continue
-          const name = variable.name.getText()
-          const type = call.typeArguments?.[0]?.getText()
-          const scalar = type && ['number', 'string', 'boolean'].includes(type) ? type : undefined
-          const next = fn.body!.statements[fn.body!.statements.indexOf(s) + 1]
-          if (!next || !ts.isIfStatement(next)) continue
-          if (scalar) {
-            const names = new Map([['$value', name]])
-            if (shape(next.expression, "typeof $value==='" + scalar + "'", names))
-              setup.replace(next.expression, name + '!==undefined')
-            else if (!shape(next.expression, '$value!==undefined', names)) continue
-          } else {
-            if (next.expression.getText() !== name || !ts.isBlock(next.thenStatement)) continue
-            const set = next.thenStatement.statements[0]
-            if (
-              !set ||
-              !shape(set, '()=>{$store.value=$value}', new Map([['$value', name]])) ||
-              !ts.isExpressionStatement(set) ||
-              !ts.isBinaryExpression(set.expression)
-            )
-              continue
-            setup.replace(
-              set.expression.right,
-              '{' + keys.map((k) => k + ':' + output(k) + '.value').join(',') + '}',
-            )
-          }
-          connect()
-          if (presentation) setup.presentations.push({ path: route.path, modal })
-          const assign = keys.map(
-            (k) =>
-              input(k) +
-              '.value=' +
-              (spread
-                ? spread.getText() + '.' + k
-                : (field(args, k)?.getText() ?? fields.get(k)!.seed)),
-          )
           setup.replace(
-            s,
-            assign.join('\n') +
-              `\nconst ${name}=await ${call.expression.getText()}<${scalar ?? 'boolean'}>(${path.getText()})`,
+            set,
+            `const ${prefix}Answer=${replies}.value.find(row=>row.${token}===${name})
+${replies}.value=${replies}.value.filter(row=>row.${token}!==${name})
+if(${prefix}Answer)${set.expression.left.getText()}={${keys.map((k) => k + ':' + prefix + 'Answer.' + k).join(',')}}`,
           )
         }
+        connect()
+        if (presentation) setup.presentations.push({ path: route.path, modal })
+        const assign = keys.map(
+          (k) =>
+            input(k) +
+            '.value=' +
+            (spread
+              ? spread.getText() + '.' + k
+              : (field(args, k)?.getText() ?? fields.get(k)!.seed)),
+        )
+        setup.replace(
+          s,
+          assign.join('\n') +
+            `\nconst ${name}=await ${call.expression.getText()}<${scalar ?? 'string'}>(${path.getText()})`,
+        )
+      }
   }
 }

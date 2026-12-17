@@ -79,6 +79,19 @@ describe('choosing a simulator', () => {
     )
   })
 
+  it('allows Xcode to open an idle tunnel only for a booted paired USB device', () => {
+    const devices = ['wired', 'localNetwork', 'wired'].map((transportType, i) => ({
+      hardwareProperties: { udid: String(i), platform: 'iOS', reality: 'physical' },
+      deviceProperties: { bootState: i === 2 ? 'shutdown' : 'booted' },
+      connectionProperties: { transportType, pairingState: 'paired', tunnelState: 'disconnected' },
+    }))
+    expect(appleDevices(JSON.stringify({ result: { devices } })).map((d) => d.connected)).toEqual([
+      true,
+      false,
+      false,
+    ])
+  })
+
   it('takes an iPhone paired with the Mac by its name, with any apostrophe', () => {
     const paired = appleDevices(
       'warning: ignored\n' +

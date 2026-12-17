@@ -559,10 +559,9 @@ export function lowerTemplate(
         return issue('RouterView takes a literal name, initial path and backToRootOnReselect')
       const frame = name?.kind === 'static' ? name.value : 'default'
       const start = initial?.kind === 'static' ? initial.value : '/'
-      if (read.guard && read.routes.some((r) => r.protected) && !context.stores.routerGuard) {
-        const guard = read.guard
-        const file = context.program?.getSourceFile(guard.file)
-        const ref = file?.statements
+      const importedRef = (registration: { file: string; ref: string }) => {
+        const file = context.program?.getSourceFile(registration.file)
+        return file?.statements
           .flatMap((statement) => {
             const imports =
               ts.isImportDeclaration(statement) &&
@@ -572,7 +571,23 @@ export function lowerTemplate(
               ? imports.elements.filter((s) => !s.isTypeOnly)
               : []
           })
-          .find((s) => s.name.text === guard.ref)
+          .find((s) => s.name.text === registration.ref)
+      }
+      if (read.after && !context.stores.afterNavigation) {
+        const writes = []
+        for (const write of read.after) {
+          const ref = importedRef(write)
+          const target = ref && context.stores.of(ref.name)
+          if (target?.kind !== 'state' || target.type.kind !== 'string')
+            return issue('router.afterEach needs a writable imported string ref')
+          writes.push({ target, from: write.from, full: write.full })
+        }
+        context.stores.afterNavigation = writes
+        context.natives!.ensure(ir.ROUTE_PATH, span)
+      }
+      if (read.guard && read.routes.some((r) => r.protected) && !context.stores.routerGuard) {
+        const guard = read.guard
+        const ref = importedRef(guard)
         const allowed = ref && context.stores.of(ref.name)
         if (!allowed || allowed.type.kind !== 'boolean')
           return issue('router.beforeEach needs an imported boolean ref or computed value')

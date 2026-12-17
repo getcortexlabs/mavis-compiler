@@ -696,8 +696,13 @@ export function view(
               `${quote(pattern)} to ${modal ? quote(modal.sheet ? 'sheet' : 'dialog') : 'null'}`,
           )
           out.block(
-            `MvRouteHost(${stored}, { ${stored} = it }, ${base}, listOf(${routes.join(', ')})) { ${name(route.item)}, __mvRouteBack, ${node.routeFrame ? '__mvDepth' : '_'} ->`,
+            `MvRouteHost(${stored}, { ${stored} = it }, ${base}, listOf(${routes.join(', ')})) { ${name(route.item)}, __mvRouteBack, ${node.routeFrame || node.formFrame ? '__mvDepth' : '_'} ->`,
             () => {
+              if (node.formFrame)
+                for (const field of node.formFrame.fields)
+                  out.line(
+                    `val ${name(field)} = RouterStore.${name(field)}.read(${quote(node.formFrame.name)}, __mvDepth)`,
+                  )
               if (node.routeFrame)
                 out.line(
                   `val mvPageKey = MvSavedStacks.key(${quote(node.routeFrame)}, __mvDepth, ${name(route.item)})`,
@@ -980,7 +985,7 @@ export function view(
         const ime = node.submitLabel ?? 'done'
         const submit = node.submit ? 'mvSubmit@{' : 'null)'
         out.line(
-          `MvFormInput(${control(node.text, ctx, node.maxLength)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}, ${!!node.secure}, androidx.compose.ui.text.input.KeyboardType.${node.secure && keyboard === 'Text' ? 'Password' : node.secure && keyboard === 'Number' ? 'NumberPassword' : keyboard}, androidx.compose.ui.text.input.ImeAction.${ime[0]!.toUpperCase() + ime.slice(1)}, ${node.error ? read(node.error) : '""'}, ${node.hintColor ? color(node.hintColor) : 'Color.Unspecified'}, ${submit}`,
+          `MvFormInput(${control(node.text, ctx, node.maxLength)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}, ${!!node.secure}, androidx.compose.ui.text.input.KeyboardType.${node.secure && keyboard === 'Text' ? 'Password' : node.secure && keyboard === 'Number' ? 'NumberPassword' : keyboard}, androidx.compose.ui.text.input.ImeAction.${ime[0]!.toUpperCase() + ime.slice(1)}, ${node.error ? read(node.error) : '""'}, ${node.hintColor ? color(node.hintColor) : 'Color.Unspecified'}, ${!!node.style.border && !node.error}, ${submit}`,
         )
         if (node.submit) {
           out.indent(() => statements(node.submit!, out, ctx, 'mvSubmit'))

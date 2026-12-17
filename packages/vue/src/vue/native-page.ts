@@ -14,9 +14,24 @@ export function nativePage(setup: NativeSetup) {
         p.value?.content === 'true',
     ) &&
     !page.props.some((p) => p.type === NodeTypes.ATTRIBUTE && p.name === 'backButtonHidden') &&
-    setup.directives('on', 'back').some((e) => /^\w+\.back\(\)$/.test(e.value))
+    [...setup.directives('on', 'back'), ...setup.directives('on', 'tap')].some((e) =>
+      /^\w+\.back\(\)$/.test(e.value),
+    )
   ) {
     setup.edit(page.loc.start.offset + 5, page.loc.start.offset + 5, ' backButtonHidden="true"')
+  }
+  for (const [event, kind] of [
+    ['navigatedTo', 'enter'],
+    ['navigatedFrom', 'leave'],
+  ] as const) {
+    for (const handler of setup.directives('on', event)) {
+      if (handler.element !== page || setup.pageEvents?.[kind]) continue
+      const fn = setup.functions.find((f) => f.name?.text === handler.value)
+      if (!fn?.body || fn.parameters.length || fn.modifiers?.length) continue
+      setup.pageEvents ??= {}
+      setup.pageEvents[kind] = handler.value
+      setup.edit(handler.start, handler.end)
+    }
   }
   if (setup.uses('useNavigationFocus', 'vue-router-ns', 'useNavigationFocus')) {
     for (const c of setup.calls) {

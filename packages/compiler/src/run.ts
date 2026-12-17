@@ -189,8 +189,8 @@ async function paired(machine: Machine): Promise<AppleDevice[]> {
 export function appleDevices(listed: string): AppleDevice[] {
   interface Listed {
     hardwareProperties?: { udid?: string; platform?: string; reality?: string }
-    deviceProperties?: { name?: string }
-    connectionProperties?: { pairingState?: string; tunnelState?: string }
+    deviceProperties?: { name?: string; bootState?: string }
+    connectionProperties?: { pairingState?: string; tunnelState?: string; transportType?: string }
   }
   let devices: Listed[]
   try {
@@ -209,7 +209,11 @@ export function appleDevices(listed: string): AppleDevice[] {
             {
               name: deviceProperties?.name ?? hardware.udid,
               udid: hardware.udid,
-              connected: connectionProperties.tunnelState === 'connected',
+              // CoreDevice opens an idle USB tunnel on demand when Xcode builds.
+              connected:
+                connectionProperties.tunnelState === 'connected' ||
+                (connectionProperties.transportType === 'wired' &&
+                  deviceProperties?.bootState === 'booted'),
             },
           ]
         : [],

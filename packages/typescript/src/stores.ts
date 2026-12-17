@@ -128,6 +128,7 @@ export class Stores {
   routeIntent?: { value: ir.RouteIntent; span: ir.Span }
   routeHistory?: ir.Span
   routeLimits?: ir.RouteLimits
+  afterNavigation?: NonNullable<ir.Store['routeHooks']>['writes']
   routerGuard?: { allowed: Kept; redirect: string; query?: string }
   nativeScript = false
   routes: readonly {

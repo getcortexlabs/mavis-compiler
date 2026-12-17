@@ -76,7 +76,7 @@ export function connectRoutes(
   let selection: ir.StateReference | undefined
   let hostComponent: ir.Component | undefined
   const update = (
-    operation: Pick<RouteOperation, 'kind' | 'withParents' | 'clearHistory'>,
+    operation: Pick<RouteOperation, 'kind' | 'withParents' | 'clearHistory' | 'resultKind'>,
     path: ir.StateReference,
     span: ir.Span,
   ): ir.Statement => {
@@ -96,7 +96,7 @@ export function connectRoutes(
         arguments: [
           path,
           opens ? { kind: 'local', name: 'to', type: { kind: 'string' } } : ir.text(''),
-          ir.text(kind),
+          ir.text(controlled && kind === 'push' && operation.resultKind ? 'pushForResult' : kind),
           list(opens ? stores.routes.map((r) => r.path) : []),
           list(withParents ? stores.routes.map((r) => r.parent ?? '') : []),
           { kind: 'literal', value: !!clearHistory, type: { kind: 'boolean' } },
@@ -116,6 +116,17 @@ export function connectRoutes(
     )
   }
   const views = [...components]
+  const inputs = views.flatMap((c) =>
+    c.props.flatMap((p) => {
+      if (!p.routeInput) return []
+      const { source } = p.routeInput
+      const state = stores.all
+        .find((s) => s.name === source.store)
+        ?.state.find((f) => f.name === source.name)
+      if (!state) throw new Error('Missing route input ' + source.name)
+      return [{ ...p.routeInput, initial: state.initial }]
+    }),
+  )
   let zoom = false
   for (const c of views)
     ir.visitViews([c.view], {
@@ -154,6 +165,13 @@ export function connectRoutes(
             host = true
             hostComponent = component
             node.includesRoot = true
+            if (inputs.length) {
+              const frame = frames.find((f) => f.path.name === path.name)!
+              node.formFrame = { name: frame.name, fields: inputs.map((i) => i.source.name) }
+              const router = stores.routerStore(node.span)
+              router.routeInputs = inputs
+              router.routeResults = frames.map((f) => ({ name: f.name, path: f.path.name }))
+            }
             if (stores.pageState)
               node.routeFrame = frames.find((f) => f.path.name === path.name)?.name
             if (zoom || stores.pageState || stores.routes.some((r) => r.modal))
@@ -436,6 +454,13 @@ export function connectRoutes(
       const store = stores.routerStore(span)
       store.routeIntent = { ...value, parents: stores.routes.map((r) => r.parent ?? '') }
       store.routeResults = frames.map((f) => ({ name: f.name, path: f.path.name }))
+    }
+  }
+  if (stores.afterNavigation && frames.length) {
+    const store = stores.all.find((s) => s.name === ir.ROUTER_STORE)!
+    store.routeHooks = {
+      frames: frames.map((f) => ({ name: f.name, path: f.path.name })),
+      writes: stores.afterNavigation,
     }
   }
   if (stores.routeLimits && frames.length) {
