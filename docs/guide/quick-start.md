@@ -1,6 +1,6 @@
 # Quick start
 
-Install Node.js 22 or later and pnpm. You write the screens in Vue, React or Dart. Mavis Compiler reads an entry file and its imports and generates a native project for each destination you choose.
+Install Node.js 22 or later and pnpm. You write the screens in Vue, NativeScript-Vue, React or Dart. Mavis Compiler reads an entry file and its imports and generates a native project for each destination you choose.
 
 ## Start a new Vue app
 
@@ -24,6 +24,17 @@ pnpm ios
 The iOS script generates `ios/MyApp.swiftpm`, builds it and opens it on an iPhone simulator. Edit **`src/App.vue`**. Use `pnpm ios` to build and open it again, or `pnpm android` to install and launch the Android version on a connected device or emulator. `pnpm build` generates projects for all the destinations you selected. While you work, keep `pnpm dev` running: it writes the project again each time you save, and only the files that changed, then builds the app and opens it again on the simulator or device. With several destinations, `pnpm dev:ios`, `pnpm dev:android` and the others watch one each.
 
 To use another package manager, pass `--package-manager npm`, `yarn` or `bun`. Without pnpm, start the creator with `npm create @rafaelaugusto/mavis-compiler@latest my-app -- --package-manager npm`. The creator also accepts `--framework react` (entry `src/App.tsx`) and `--framework dart` (entry `lib/app.dart`). Dart needs Dart SDK 3.10 or later in the 3.x series and `dart pub get` in the project.
+
+## Build an existing NativeScript-Vue app {#existing-nativescript-app}
+
+If the project's `package.json` lists `nativescript-vue`, install the app's dependencies and run these commands from its root. Use the entry file that calls `createApp(App).start()` and adjust the app name.
+
+```sh
+pnpm dlx @rafaelaugusto/mavis-compiler build src/app.ts --app Tasks --target swiftui --out ios
+pnpm dlx @rafaelaugusto/mavis-compiler build src/app.ts --app Tasks --target compose --out android
+```
+
+Add `--run` to launch the app on a simulator or device. Check the [supported elements and navigation patterns](/guide/nativescript) or try [Expenses](/guide/example#nativescript).
 
 ## Add a native screen to an existing Vue project
 

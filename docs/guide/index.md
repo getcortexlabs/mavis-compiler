@@ -1,6 +1,6 @@
 # What Mavis Compiler is
 
-Mavis Compiler turns screens written in Vue, React or Dart into native apps: SwiftUI for iPhone, iPad and Mac, and Jetpack Compose for Android and desktop. You write a component as you would for the web. The compiler checks it and writes the Swift or Kotlin project that Xcode or Gradle builds. The app runs the platform's own UI, with no JavaScript engine or Dart runtime inside it.
+Mavis Compiler turns screens written in Vue, NativeScript-Vue, React or Dart into native apps. It generates SwiftUI for iPhone, iPad and Mac and Jetpack Compose for Android and desktop. The compiler checks your code and writes a project you can build with Xcode or Gradle. The app runs the platform’s own UI without a JavaScript engine or Dart runtime.
 
 ```vue
 <script setup lang="ts">
@@ -40,7 +40,8 @@ struct Counter: View {
 
 1. [Quick start](/guide/quick-start): create an app and run it on a simulator or a device.
 2. [Views and state](/guide/views): how a component becomes a native screen.
-3. [Expenses](/guide/example): a whole app, written in Vue, React and Dart.
+3. Compare the Vue, NativeScript-Vue, React and Dart versions of [Expenses](/guide/example).
+4. [Compile a NativeScript-Vue app](/guide/nativescript) starting from `app.ts`.
 
 Most examples in this guide are written in Vue. [Writing in React](/guide/react) and [Writing in Dart](/guide/dart) show how the same things are written there.
 
