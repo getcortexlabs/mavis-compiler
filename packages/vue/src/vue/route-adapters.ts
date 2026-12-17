@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path'
 import ts from 'typescript'
 import { size } from './route-options.js'
 
-function imported(source: ts.SourceFile, local: string) {
+export function imported(source: ts.SourceFile, local: string) {
   for (const s of source.statements) {
     if (
       !ts.isImportDeclaration(s) ||
@@ -20,7 +20,7 @@ function imported(source: ts.SourceFile, local: string) {
   }
 }
 
-function constant(source: ts.SourceFile, name: string, exported = false) {
+export function constant(source: ts.SourceFile, name: string, exported = false) {
   for (const s of source.statements) {
     if (
       !ts.isVariableStatement(s) ||
@@ -32,7 +32,7 @@ function constant(source: ts.SourceFile, name: string, exported = false) {
       if (ts.isIdentifier(d.name) && d.name.text === name) return d.initializer
   }
 }
-function relativeFile(source: ts.SourceFile, path: string) {
+export function relativeFile(source: ts.SourceFile, path: string) {
   if (!/^\.\.?\//.test(path)) return
   const file = resolve(dirname(source.fileName), path.replace(/\.ts$/, '') + '.ts')
   if (existsSync(file)) return file

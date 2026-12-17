@@ -5,7 +5,7 @@ import type { Statement } from './statement.js'
 import type { Type } from './type.js'
 import type { Handler, View } from './view.js'
 
-export const IR_VERSION = 29
+export const IR_VERSION = 30
 
 export interface Module {
   version: typeof IR_VERSION
@@ -104,6 +104,14 @@ export interface PreloadBudget {
 }
 
 export interface Component {
+  leaveGuard?: {
+    dirty: string
+    except: string
+    title: string
+    message: string
+    ok: string
+    cancel: string
+  }
   routeScheme?: string
   name: string
   props: Prop[]
@@ -189,7 +197,14 @@ export interface Field {
 }
 
 export interface State {
-  pageState?: { key: string; field: string; limit: number; choices?: string[] }
+  pageState?: {
+    key: string
+    field: string
+    limit: number
+    choices?: string[]
+    indexCount?: number
+    restoreModel?: string
+  }
   /** Stable app-scoped key used to restore and persist this state. */
   storageKey?: string
   /** A module-level watch that writes the new ref value to ApplicationSettings. */
@@ -283,6 +298,8 @@ export const ROUTE_PARAM = 'routeParam'
 export const ROUTE_PATH = 'routePath'
 export const ROUTE_CHECKPOINT = 'routeCheckpoint'
 export const ROUTE_METRIC = 'routeMetric'
+export const ROUTE_RECORDS = 'routeRecords'
+export const ROUTE_CLEAR = 'routeClearPreloads'
 export type RouteResult = 'boolean' | 'double' | 'string'
 export const routeWait = (kind: RouteResult) => 'routeWait' + kind[0]!.toUpperCase() + kind.slice(1)
 export const routeReply = (kind: RouteResult) =>

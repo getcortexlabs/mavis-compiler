@@ -62,3 +62,11 @@ final class MvRouteDiagnostics {
 
 @MainActor func routeCheckpoint() { RouterStore.shared.capture("manual") }
 @MainActor func routeMetric(metric: String) -> Double { RouterStore.shared.diagnostics.metric(metric) }
+
+@MainActor func routeRecords(kinds: Bool) -> [String] {
+    RouterStore.shared.diagnostics.records.map { data in
+        if !kinds { return String(decoding: data, as: UTF8.self) }
+        let record = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return record?["kind"] as? String ?? "gap"
+    }
+}

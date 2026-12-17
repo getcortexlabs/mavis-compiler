@@ -630,6 +630,23 @@ export class Stores {
   /** Local files that a string field of a static catalog can give an Image.
    * Leave URL-valued fields and non-catalog models to the URI renderer. */
   catalogImages(source: ir.Expression): string[] | undefined {
+    if (source.kind === 'conditional') {
+      const a = this.catalogImages(source.then),
+        b = this.catalogImages(source.else)
+      return a && b ? [...new Set([...a, ...b])] : undefined
+    }
+    if (source.kind === 'computed' && source.store) {
+      for (const store of this.data.values())
+        if (store.name === source.store) {
+          const value = store.state.find((s) => s.name === source.name)?.initial
+          if (
+            value?.kind === 'literal' &&
+            typeof value.value === 'string' &&
+            value.value.startsWith('~/')
+          )
+            return [value.value]
+        }
+    }
     if (source.kind !== 'member') return
     const model = ir.present(source.of.type)
     if (model.kind !== 'object') return

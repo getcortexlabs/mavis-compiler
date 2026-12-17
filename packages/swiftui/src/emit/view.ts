@@ -242,7 +242,7 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       if (node.routeModals) {
         const routes = node.routeModals.map(
           ({ pattern, modal }) =>
-            `(${quoted(pattern)}, ${modal ? `MvRouteModal(large: ${!!modal.large}, grabber: ${modal.grabber ?? 'nil'})` : 'nil'})`,
+            `(${quoted(pattern)}, ${modal ? `MvRouteModal(large: ${!!modal.large}, grabber: ${modal.grabber ?? 'nil'}${modal.medium ? ', medium: true' : ''})` : 'nil'})`,
         )
         const item = local(route.item, site)
         out.block(
@@ -416,6 +416,28 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         ],
         false,
       )
+      if (node.preparation) {
+        const p = node.preparation
+        out.line(
+          `.modifier(MvRoutePreparation(route: ${expression(p.route, site)}, threshold: ${p.threshold}, delay: ${p.delay}) {`,
+        )
+        out.indent(() => statements(p.start, out, site))
+        out.line('})')
+      }
+      if (node.menu) {
+        const menu = node.menu
+        out.line('.contextMenu {')
+        out.indent(() => {
+          out.block(`Button(${quoted(menu.open)}) {`, () => statements(node.action, out, site))
+          out.block(`Button(${expression(menu.title, site)}) {`, () =>
+            statements(menu.action, out, site),
+          )
+        })
+        out.block('} preview: {', () => {
+          instance(menu.preview, out, site, false)
+          out.line(`.frame(width: ${menu.width}, height: ${menu.height})`)
+        })
+      }
       break
     }
     case 'button': {
@@ -475,7 +497,9 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
           out.block(
             `MvTextArea(value: ${expression(ir.controlRead(node.text), site)}, hint: ${expression(node.hint, site)}${node.hintColor ? `, hintColor: ${color(node.hintColor)}` : ''}) {`,
             () => {
-              out.line(`TextEditor(text: ${input})`)
+              out.line(
+                `${node.submitLabel === 'done' ? 'MvDoneEditor' : 'TextEditor'}(text: ${input})`,
+              )
               focus()
             },
           )
@@ -537,6 +561,7 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
           ? '__mvRoutePushed'
           : !!barVisibility,
       )
+      if (node.identity) out.line(`.id(${expression(node.identity, site)})`)
       break
     case 'slot': {
       const name = slotMember(node.name)

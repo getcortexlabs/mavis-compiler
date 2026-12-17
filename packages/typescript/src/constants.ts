@@ -165,6 +165,16 @@ export function staticData(
     return
   const asserted = ts.isAsExpression(written) && written.type.getText() === 'const'
   const value = asserted ? written.expression : written
+  if (ts.isCallExpression(value) && context.stores?.nativeScript) {
+    const string = literalData(value, context.checker)
+    if (typeof string === 'string' && string.startsWith('~/'))
+      return {
+        name: decl.name.text,
+        initial: ir.text(string),
+        type: { kind: 'string' },
+        span: context.span(decl.name),
+      }
+  }
   if (!ts.isObjectLiteralExpression(value) && !ts.isArrayLiteralExpression(value)) return
   const name = decl.name.text
   const span = context.span(decl.name)

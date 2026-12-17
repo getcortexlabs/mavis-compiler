@@ -63,6 +63,58 @@ export function lowerSource(
     bindings,
     context,
   )
+  const draft = source.setup?.draft
+  if (draft && project.stores) {
+    const state = script.state.find((s) => s.name === draft.ref)
+    if (state && state.type.kind === 'object') {
+      state.pageState = {
+        key: draft.key,
+        field: 'model',
+        limit: 8192,
+        restoreModel: 'mvRestoreDraft',
+      }
+      project.stores.pageState = state.span
+      if (!script.props.some((p) => p.routeEntry))
+        script.props.push({
+          name: 'mvRouteEntry',
+          routeEntry: true,
+          type: { kind: 'string' },
+          span: state.span,
+        })
+    }
+  }
+  const index = source.setup?.index
+  if (index && project.stores) {
+    const state = script.state.find((s) => s.name === index.ref)
+    if (state && state.type.kind === 'double') {
+      state.pageState = { key: index.key, field: index.field, limit: 10, indexCount: index.count }
+      project.stores.pageState = state.span
+      if (!script.props.some((p) => p.routeEntry))
+        script.props.push({
+          name: 'mvRouteEntry',
+          routeEntry: true,
+          type: { kind: 'string' },
+          span: state.span,
+        })
+    } else
+      diagnostics.push({
+        code: 'unsupported-route',
+        message: 'A restored index needs a numeric ref',
+        span: nowhere,
+      })
+  }
+  if (
+    source.nativeScript &&
+    [...imported.values()].some((c) => c?.props.some((p) => p.routeEntry)) &&
+    !source.router &&
+    !script.props.some((p) => p.routeEntry)
+  )
+    script.props.push({
+      name: 'mvRouteEntry',
+      routeEntry: true,
+      type: { kind: 'string' },
+      span: nowhere,
+    })
   const root = lowerTemplate(source, scope, context, imported)
   return (
     root && {

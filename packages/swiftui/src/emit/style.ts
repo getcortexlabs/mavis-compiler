@@ -60,8 +60,15 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
   const { style } = node
   const inside = content(node)
   if (style.glass) site.needs.add('glass')
-  const filled = AXES.filter((axis) => fills(node, axis, site.within) && !fillsAlone(node, axis))
-  const fixed = AXES.filter((axis) => typeof style[EXTENT[axis]] === 'number')
+  const filled = AXES.filter(
+    (axis) =>
+      (!style.measured?.[EXTENT[axis]] || style.measured[EXTENT[axis]]?.type.kind === 'optional') &&
+      fills(node, axis, site.within) &&
+      !fillsAlone(node, axis),
+  )
+  const fixed = AXES.filter(
+    (axis) => typeof style[EXTENT[axis]] === 'number' || style.measured?.[EXTENT[axis]],
+  )
   const slots = AXES.filter((axis) => stands(node, axis, site.within) !== undefined)
   const changes = (field: ir.StyleField) => ir.changes(style, field).cases.length > 0
   const choose = chooser(style, site)
@@ -73,12 +80,33 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
     const written = value ? qualified(background(value)) : 'Color.clear'
     return mixed ? `AnyShapeStyle(${written})` : written
   }
+  const size = (axis: ir.Axis) => {
+    const key = EXTENT[axis]
+    const dynamic = style.measured?.[key]
+    if (dynamic) {
+      const value = expression(dynamic, site)
+      return dynamic.type.kind === 'optional'
+        ? `(${value}).map { CGFloat(max(0, $0)) }`
+        : `CGFloat(max(0, ${value}))`
+    }
+    return changes(key) ? choose(key, (v) => String(v ?? 0)) : String(style[key])
+  }
+  const { measured, corners } = style
   const inner = [
     ...fitted(node, site),
     ...text(node, site),
-    ...(changes('padding') ? [`.padding(${choose('padding', insets)})`] : padding(style.padding)),
+    ...(measured?.paddingBottom
+      ? [`.padding(.bottom, CGFloat(max(0, ${expression(measured.paddingBottom, site)})))`]
+      : []),
+    ...(changes('padding')
+      ? [`.padding(${choose('padding', insets)})`]
+      : padding(
+          measured?.paddingBottom && style.padding
+            ? { ...style.padding, bottom: 0 }
+            : style.padding,
+        )),
     ...frame(
-      fixed.map((axis) => `${EXTENT[axis]}: ${style[EXTENT[axis]]}`),
+      fixed.map((axis) => `${EXTENT[axis]}: ${size(axis)}`),
       only(inside, fixed),
     ),
     ...frame(filled.map(infinite), only(inside, filled)),
@@ -89,11 +117,15 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
         ? [`.background(${background(style.background)})`]
         : []),
     ...(style.glass ? [glass(style.glass)] : []),
-    ...(changes('cornerRadius')
-      ? [`.clipShape(.rect(cornerRadius: ${choose('cornerRadius', (r) => String(r ?? 0))}))`]
-      : style.cornerRadius
-        ? [`.clipShape(.rect(cornerRadius: ${style.cornerRadius}))`]
-        : []),
+    ...(corners
+      ? [
+          `.clipShape(.rect(topLeadingRadius: ${corners[0]}, bottomLeadingRadius: ${corners[3]}, bottomTrailingRadius: ${corners[2]}, topTrailingRadius: ${corners[1]}))`,
+        ]
+      : changes('cornerRadius')
+        ? [`.clipShape(.rect(cornerRadius: ${choose('cornerRadius', (r) => String(r ?? 0))}))`]
+        : style.cornerRadius
+          ? [`.clipShape(.rect(cornerRadius: ${style.cornerRadius}))`]
+          : []),
     ...edged(
       style,
       choose,
@@ -114,7 +146,12 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
       : style.opacity === undefined
         ? []
         : [`.opacity(${style.opacity})`]),
-    ...(changes('margin') ? [`.padding(${choose('margin', insets)})`] : padding(style.margin)),
+    ...(measured?.marginTop
+      ? [`.padding(.top, CGFloat(${expression(measured.marginTop, site)}))`]
+      : []),
+    ...(changes('margin')
+      ? [`.padding(${choose('margin', insets)})`]
+      : padding(measured?.marginTop && style.margin ? { ...style.margin, top: 0 } : style.margin)),
     ...frame(slots.map(infinite), only(style, slots)),
     ...(style.fixedText ? ['.dynamicTypeSize(.large)'] : []),
     ...described(node, site),
@@ -137,11 +174,15 @@ function described(node: ir.Boxed, site: Site): string[] {
   const { label, hint, role, hidden, combined, live } = access
   const read = label ?? (node.kind === 'text' ? node.content : undefined)
   return [
+    ...(access.navigationFocus ? ['.modifier(MvNavigationFocus())'] : []),
     ...(access.identifier ? [`.accessibilityIdentifier("${escaped(access.identifier)}")`] : []),
     ...(combined ? ['.accessibilityElement(children: .combine)'] : []),
     ...(label ? [`.accessibilityLabel(${said(label)})`] : []),
     ...(hint ? [`.accessibilityHint(${said(hint)})`] : []),
     ...(role ? [`.accessibilityAddTraits(${TRAITS[role]})`] : []),
+    ...(access.selected
+      ? [`.accessibilityAddTraits(${expression(access.selected, site)} ? .isSelected : [])`]
+      : []),
     ...(hidden ? [`.accessibilityHidden(${expression(hidden, site)})`] : []),
     ...(live && read
       ? [
@@ -494,7 +535,7 @@ function padding(edges: ir.Edges | undefined): string[] {
     ]
   }
   const sides = Object.entries({ top, leading, bottom, trailing }).filter(
-    ([, points]) => points > 0,
+    ([, points]) => points !== 0,
   )
   const [side] = sides
   if (side && sides.length === 1) return [`.padding(.${side[0]}, ${side[1]})`]

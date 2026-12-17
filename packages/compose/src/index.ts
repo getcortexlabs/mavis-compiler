@@ -41,14 +41,26 @@ import androidx.compose.ui.unit.*`
 function uiImports(component: ir.Component): string {
   let animates = false
   let identified = false
+  let selected = false
+  let overlap = false
   ir.visit(component, {
     view(node) {
       if (node.kind === 'when' && node.transition) animates = true
       if ('access' in node && node.access?.identifier) identified = true
+      if ('access' in node && node.access?.selected) selected = true
+      if ('style' in node && ((node.style.margin?.top ?? 0) < 0 || node.style.measured?.marginTop))
+        overlap = true
     },
   })
   return [
     COMPOSE_IMPORTS,
+    ...(selected
+      ? [
+          'import androidx.compose.ui.semantics.semantics',
+          'import androidx.compose.ui.semantics.selected',
+        ]
+      : []),
+    ...(overlap ? ['import androidx.compose.ui.layout.layout'] : []),
     ...(animates ? ['import androidx.compose.animation.*'] : []),
     ...(identified ? ['import androidx.compose.ui.platform.testTag'] : []),
     ...(component.functions.some((f) => f.async) ? ['import kotlinx.coroutines.launch'] : []),
@@ -357,18 +369,64 @@ function component(
       out.line(
         `MvPersist(__mvStore, ${quote(s.storageKey!)}, ${codec(s.type, ctx)}) { __mvState.${name(s.name)} }`,
       )
+    if (c.leaveGuard) {
+      const g = c.leaveGuard
+      out.line(
+        'var mvPendingExit by remember(mvRouteEntry) { mutableStateOf<(() -> Unit)?>(null) }',
+      )
+      out.block('DisposableEffect(mvRouteEntry) {', () => {
+        out.block('RouterStore.history.guardLeave(mvRouteEntry) { resume ->', () => {
+          out.line(`if (__mvState.${name(g.dirty)}) { mvPendingExit = resume; true } else false`)
+        })
+        out.line('onDispose { RouterStore.history.guardLeave(mvRouteEntry, null) }')
+      })
+      const ui = 'androidx.compose.material3'
+      out.block('if (mvPendingExit != null) {', () => {
+        out.line(
+          `${ui}.AlertDialog(onDismissRequest = { mvPendingExit = null }, title = { ${ui}.Text(${quote(g.title)}) }, text = { ${ui}.Text(${quote(g.message)}) },`,
+        )
+        out.line(
+          `confirmButton = { ${ui}.TextButton(onClick = { mvPendingExit?.invoke(); mvPendingExit = null }) { ${ui}.Text(${quote(g.ok)}) } },`,
+        )
+        out.line(
+          `dismissButton = { ${ui}.TextButton(onClick = { mvPendingExit = null }) { ${ui}.Text(${quote(g.cancel)}) } })`,
+        )
+      })
+    }
     for (const state of c.state) {
       const draft = state.pageState
       if (!draft) continue
       const args = `mvRouteEntry, ${quote(draft.key)}, ${quote(draft.field)}`
       const field = '__mvState.' + name(state.name)
+      if (draft.restoreModel) {
+        const coder = codec(state.type, ctx)
+        out.block('LaunchedEffect(mvRouteEntry) {', () => {
+          out.line(
+            `RouterStore.history.read(${args}, ${draft.limit})?.let { raw -> runCatching { ${coder}.decode(kotlinx.serialization.json.Json.parseToJsonElement(raw), true) }.getOrNull()?.let { __mvState.${name(draft.restoreModel!)}(it) } }`,
+          )
+          out.block(`snapshotFlow { MvJSON.encode(${field}, ${coder}) }.collect { value ->`, () => {
+            out.line(`if (value != null) RouterStore.history.write(${args}, value)`)
+            out.line('RouterStore.persist()')
+          })
+        })
+        continue
+      }
       const guard = draft.choices
         ? '?.takeIf { it in listOf(' + draft.choices.map((c) => quote(c)).join(', ') + ') }'
         : ''
       out.block('LaunchedEffect(mvRouteEntry) {', () => {
-        out.line(`RouterStore.history.read(${args}, ${draft.limit})${guard}?.let { ${field} = it }`)
+        if (draft.indexCount)
+          out.line(
+            `RouterStore.history.read(${args}, 10)?.toIntOrNull()?.takeIf { it in 0 until ${draft.indexCount} }?.let { ${field} = it.toDouble() }`,
+          )
+        else
+          out.line(
+            `RouterStore.history.read(${args}, ${draft.limit})${guard}?.let { ${field} = it }`,
+          )
         out.block(`snapshotFlow { ${field} }.collect { value ->`, () => {
-          out.line(`RouterStore.history.write(${args}, value)`)
+          out.line(
+            `RouterStore.history.write(${args}, ${draft.indexCount ? 'value.toInt().toString()' : 'value'})`,
+          )
           out.line('RouterStore.persist()')
         })
       })
@@ -574,6 +632,7 @@ const libraryTypes = new Set([
   'MvToggle',
   'MvAction',
   'MvActive',
+  'mvNavigationFocus',
   'MvAccent',
   'MvTextStyle',
   'MvBackground',
@@ -648,6 +707,7 @@ export const compose: ir.Backend = {
             forms = true
           if (
             n.kind === 'pressable' ||
+            ('access' in n && n.access?.navigationFocus) ||
             ('style' in n && n.style.maxWidth !== undefined) ||
             (n.kind === 'input' && (n.focused || n.focus || n.blur))
           )
@@ -1004,6 +1064,8 @@ export const compose: ir.Backend = {
       own('designsystem', 'Presentations.kt', controls + '\n' + sheet)
     }
     if (interactions) own('designsystem', 'Interaction.kt', template('MavisInteraction.kt'))
+    if (written.some(({ body }) => body.includes('MvRouteCard(')))
+      own('designsystem', 'RouteCard.kt', template('MavisRouteCard.kt'))
     const mobile = platform === 'mobile'
     if (!mobile && media.size) own('designsystem', 'Media.kt', template('MavisMediaDesktop.kt'))
     if (mobile && media.has('web'))
@@ -1233,6 +1295,10 @@ function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
           out.line(`get() = ${value}`)
           out.block('set(next) {', () => {
             out.line(`if (next == ${value}) return`)
+            if (restore)
+              out.line(
+                `if (history.blocked(${quote(frame.name)}, ${value}, next) { ${field} = next }) return`,
+              )
             out.line(`${value} = next`)
             if (s.routeResults) out.line(`MvRouteResults.changed(${quote(frame.name)}, next)`)
             if (restore) out.line('persist()')

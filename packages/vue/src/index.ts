@@ -31,6 +31,11 @@ export const vueFrontend = componentFrontend({
       : source.sheet
     return {
       nativeScript,
+      focus: source.setup?.focus,
+      provides: source.setup?.provides,
+      needs: source.setup?.needs,
+      modules: source.setup?.modules,
+      presentations: source.setup?.presentations,
       text: source.module.text,
       imports: [
         ...source.outline.components,
@@ -56,7 +61,16 @@ export const vueFrontend = componentFrontend({
         const span = file.span(0, file.text.length)
         const [root, ...more] = nativeScript ? fromNativeScript(written, diagnostics) : [written]
         if (!root || more.length > 0) return undefined
-        return { declared: { name, ...script, ...(slots.length && { slots }), span }, root }
+        return {
+          declared: {
+            name,
+            ...script,
+            ...(source.setup?.guard && { leaveGuard: source.setup.guard }),
+            ...(slots.length && { slots }),
+            span,
+          },
+          root,
+        }
       },
     }
   },

@@ -64,3 +64,8 @@ internal class MvRouteDiagnostics(private val patterns: List<String>, private va
 
 internal fun routeCheckpoint() = RouterStore.capture("manual")
 internal fun routeMetric(metric: String) = RouterStore.diagnostics.metric(metric)
+
+internal fun routeRecords(kinds: Boolean) = RouterStore.diagnostics.records.map {
+    val json = it.decodeToString()
+    if (kinds) json.substringAfter("\"kind\":\"").substringBefore('"') else json
+}

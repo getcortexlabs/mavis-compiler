@@ -602,6 +602,46 @@ interface Router {
     return { [file]: source.replace(before, after) }
   }
 
+  it('keeps modal inputs out of URLs, including props shadowed by local refs', () => {
+    const dir = directory({
+      'src/Explore.vue': `<script setup lang="ts">
+import { ref } from 'nativescript-vue'
+import { useRouter } from 'vue-router-ns'
+const router=useRouter()
+const seats=ref(1)
+async function choose(){
+  const answer=await router.pushForResult<number>('/notes',{
+    props:{count:seats.value,maximum:6},
+    modal:{ios:{detents:['medium','large'],grabber:true},android:{sheet:{state:'expanded',skipCollapsed:true}}}
+  })
+  if(typeof answer==='number') seats.value=answer
+}
+</script>
+<template><Page><Button :text="String(seats)" @tap="choose" /></Page></template>`,
+      'src/Notes.vue': `<script setup lang="ts">
+import { computed, ref } from 'nativescript-vue'
+import { useRouter } from 'vue-router-ns'
+const props=withDefaults(defineProps<{count?:number;maximum?:number}>(),{count:1,maximum:4})
+const maximum=computed(()=>Math.max(1,props.maximum))
+const count=ref(Math.min(maximum.value,props.count))
+const router=useRouter()
+</script>
+<template><Page><Button :text="String(count)" @tap="router.back({result:count})" /></Page></template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, entry, target)
+      expect(result.diagnostics).toEqual([])
+      const swift = target === 'swiftui'
+      const ext = swift ? '.swift' : '.kt'
+      const caller = file(result, 'Explore' + ext)
+      expect(caller).toContain('mvNotesIn_count =')
+      expect(caller).toContain('routeWaitDouble(')
+      expect(caller).not.toContain('/notes?')
+      expect(file(result, 'Notes' + ext)).toContain('mvNotesIn_maximum')
+      expect(file(result, 'App' + ext)).toContain(swift ? 'medium: true' : '"/notes" to "sheet"')
+    }
+  })
+
   it('avoids a name collision between a route component and a shared model', () => {
     const dir = directory({
       'src/catalog.ts': sample('src/catalog.ts').replaceAll('Destination', 'Saved'),

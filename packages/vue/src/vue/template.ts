@@ -53,7 +53,7 @@ export type Shown = Pick<ir.Component, 'name' | 'props' | 'events' | 'slots'>
 export type Imported = ReadonlyMap<string, Shown | undefined>
 
 export function lowerTemplate(
-  { template, module, outline, router, nativeScript }: Source,
+  { template, module, outline, router, nativeScript, setup }: Source,
   scope: TemplateScope,
   context: Context,
   imported: Imported,
@@ -226,6 +226,7 @@ export function lowerTemplate(
 
   const instance = (node: TemplateElement, shown: Shown): Instance => {
     const props: ir.Argument[] = []
+    let identity: ir.Expression | undefined
     const bound: ir.BoundArgument[] = []
     const handlers: ir.Handler[] = []
     const attributes: Attribute[] = []
@@ -237,8 +238,44 @@ export function lowerTemplate(
       const { span } = prop
       recover(context.diagnostics, () => {
         const name = camelize(prop.name)
+        if (nativeScript && name === 'key' && prop.kind === 'bound') {
+          identity = lowerExpression(expression(prop.written, span), context)
+          if (identity.type.kind !== 'string' && !ir.isNumeric(identity.type))
+            throw refusal('unsupported-value', 'A key is text or a number', span)
+          return
+        }
         if (prop.kind === 'model') {
           if (given(name)) throw refusal('duplicate-prop', `${prop.name} is given twice`, span)
+          const input = shown.props.find((p) => p.name === name && !p.bound)
+          const update = shown.events.find((e) => e.name === 'update:' + name)
+          if (
+            input &&
+            update &&
+            update.parameters.length === 1 &&
+            ir.sameType(input.type, update.parameters[0]!.type)
+          ) {
+            const written = expression(prop.written, span)
+            const target = lowerPlace(written, context)
+            props.push({
+              name,
+              value: conform(lowerExpression(written, context), input.type, written, context),
+            })
+            const local = 'mvUpdated'
+            handlers.push({
+              event: update.name,
+              parameters: [local],
+              body: [
+                {
+                  kind: 'assign',
+                  target,
+                  operator: '=',
+                  value: { kind: 'local', name: local, type: input.type },
+                  span,
+                },
+              ],
+            })
+            return
+          }
           bound.push(bind(prop, shown))
           return
         }
@@ -280,8 +317,42 @@ export function lowerTemplate(
         }
         if (prop.kind !== 'static') {
           const written = expression(prop.written, span)
-          const value = conform(lowerExpression(written, context), declared.type, written, context)
+          const source = lowerExpression(written, context)
+          const target = declared.type
+          if (
+            source.kind === 'local' &&
+            target.kind === 'object' &&
+            source.type.kind === 'object' &&
+            source.type.name !== target.name
+          ) {
+            const from = context.models.named(source.type.name)
+            const into = context.models.named(target.name)
+            if (
+              from &&
+              into &&
+              from.fields.length > into.fields.length &&
+              into.fields.every((f) =>
+                from.fields.some((g) => g.name === f.name && ir.sameType(f.type, g.type)),
+              )
+            ) {
+              props.push({
+                name,
+                value: {
+                  kind: 'object',
+                  type: target,
+                  fields: into.fields.map(({ name, type }) => ({
+                    name,
+                    value: { kind: 'member', of: source, name, type },
+                  })),
+                },
+              })
+              return
+            }
+          }
+          const value = conform(source, target, written, context)
           props.push({ name, value })
+        } else if (nativeScript && declared.type.kind === 'boolean' && prop.value === '') {
+          props.push({ name, value: { kind: 'literal', value: true, type: { kind: 'boolean' } } })
         } else if (declared.type.kind === 'string') {
           props.push({ name, value: ir.text(prop.value) })
         } else {
@@ -294,6 +365,11 @@ export function lowerTemplate(
       })
     }
     const written = new Set(node.props.map((prop) => camelize(prop.name)))
+    for (const prop of shown.props)
+      if (nativeScript && prop.routeEntry) {
+        written.add(prop.name)
+        props.push({ name: prop.name, value: { kind: 'prop', name: prop.name, type: prop.type } })
+      }
     const missing = shown.props
       .filter((prop) => !written.has(prop.name) && !prop.default && !prop.optional)
       .map(({ name, bound }) => (bound ? modelDirective(name) : name))
@@ -317,6 +393,7 @@ export function lowerTemplate(
       shown: {
         kind: 'instance',
         component: shown.name,
+        ...(identity && { identity }),
         props,
         ...(bound.length > 0 && { bound }),
         handlers,
@@ -774,8 +851,16 @@ export function lowerTemplate(
     const flags = nativeScript
       ? node.props.filter((p) => ['withParents', 'clearHistory'].includes(camelize(p.name)))
       : []
+    const menu = setup?.menu && node.props.find((p) => p.name === 'menu')
+    const preview = menu && node.props.find((p) => p.name === 'previewValue')
     const kept = node.props.filter(
-      (prop) => prop !== to && prop !== replaces && prop !== frame && !flags.includes(prop),
+      (prop) =>
+        prop !== menu &&
+        prop !== preview &&
+        prop !== to &&
+        prop !== replaces &&
+        prop !== frame &&
+        !flags.includes(prop),
     )
     const fail = (message: string) =>
       context.diagnostics.push({ code: 'unsupported-route', message, span })
@@ -827,6 +912,48 @@ export function lowerTemplate(
         return []
       }
       const view = element(child)
+      if (menu?.kind === 'bound' && preview?.kind === 'bound' && setup?.menu) {
+        const { width, height, prop, open } = setup.menu
+        const shown = imported.get(setup.menu.preview)
+        const declared = shown?.props.find((p) => p.name === prop)
+        if (
+          !shown ||
+          !declared ||
+          shown.props.some((p) => p !== declared && !p.optional && !p.default) ||
+          shown.events.length
+        )
+          fail('The menu preview takes a single prop and no events')
+        else {
+          const written = expression(preview.written, span)
+          const value = conform(lowerExpression(written, context), declared.type, written, context)
+          const title = lowerExpression(expression(menu.written, span), context)
+          view.menu = {
+            title,
+            open,
+            width,
+            height,
+            preview: {
+              kind: 'instance',
+              component: shown.name,
+              handlers: [],
+              props: [{ name: prop, value }],
+              span,
+            },
+            action: [{ kind: 'call', function: 'mvDispatch', arguments: [], span }],
+          }
+        }
+      }
+      const touch = view.events.find((e) => e.name === 'touch')
+      if (
+        touch &&
+        setup?.preparation &&
+        touch.action[0]?.kind === 'call' &&
+        touch.action[0].function === setup.preparation.handler
+      ) {
+        const { threshold, delay } = setup.preparation
+        view.preparation = { route: place, start: touch.action, threshold, delay }
+        view.events = view.events.filter((e) => e !== touch)
+      }
       view.events.push({
         name: 'tap',
         action: [{ kind: 'call', function: opens.name, shared: true, arguments: [place], span }],

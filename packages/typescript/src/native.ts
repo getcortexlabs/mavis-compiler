@@ -40,6 +40,8 @@ const SETTLED = new Set([
   ir.ROUTE_LINK,
   ir.ROUTE_FRAME,
   ir.ROUTE_METRIC,
+  ir.ROUTE_RECORDS,
+  ir.ROUTE_CLEAR,
   ir.ROUTE_CHECKPOINT,
   ir.ROUTE_NAVIGATE,
   ir.ROUTE_PRUNE,
@@ -86,6 +88,11 @@ const BUILT_INS: Readonly<Record<string, Pick<ir.NativeFunction, 'parameters' | 
     result: { kind: 'string' },
   },
   [ir.ROUTE_CHECKPOINT]: { parameters: [], result: undefined },
+  [ir.ROUTE_RECORDS]: {
+    parameters: [{ name: 'kinds', type: { kind: 'boolean' } }],
+    result: { kind: 'array', element: { kind: 'string' } },
+  },
+  [ir.ROUTE_CLEAR]: { parameters: [], result: undefined },
   [ir.ROUTE_METRIC]: {
     parameters: [{ name: 'metric', type: { kind: 'string' } }],
     result: { kind: 'double' },

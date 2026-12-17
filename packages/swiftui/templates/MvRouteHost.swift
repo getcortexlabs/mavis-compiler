@@ -42,7 +42,9 @@ struct MvRouteHost<Page: View>: View {
                     .id(modal)
                 #if os(iOS)
                 let indicator: Visibility = options.grabber.map { $0 ? .visible : .hidden } ?? .automatic
-                if options.large {
+                if options.medium {
+                    host.presentationDetents([.medium, .large]).presentationDragIndicator(indicator)
+                } else if options.large {
                     host.presentationDetents([.large]).presentationDragIndicator(indicator)
                 } else {
                     host.presentationDragIndicator(indicator)
@@ -58,4 +60,5 @@ struct MvRouteHost<Page: View>: View {
 struct MvRouteModal {
     var large: Bool
     var grabber: Bool?
+    var medium = false
 }

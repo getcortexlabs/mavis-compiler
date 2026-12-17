@@ -124,6 +124,16 @@ export function store(node: ir.Store, whole: Whole): string {
         out.block(property + ' {', () =>
           out.block('didSet {', () => {
             out.line(`guard oldValue != ${field} else { return }`)
+            if (restore) {
+              out.line(`let proposed = ${field}`)
+              out.block(
+                `if history.blocked(${quote(frame.name)}, oldValue, proposed, resume: { [weak self] in self?.${field} = proposed }) {`,
+                () => {
+                  out.line(`${field} = oldValue`)
+                  out.line('return')
+                },
+              )
+            }
             if (node.routeResults)
               out.line(`MvRouteResults.changed(${quote(frame.name)}, ${field})`)
             if (restore) out.line('persist()')

@@ -121,6 +121,8 @@ export function expr(e: ir.Expression, ctx: Context): string {
       return `${read(e.of)}.record(${codec(e.type.value, ctx)}, ${e.limit ?? 'null'}) { ${name(e.key)}, ${name(e.item)} ->\n${body}\n}`
     }
     case 'json': {
+      if (e.operation === 'encodeModel')
+        return `(MvJSON.encode(${read(e.of)}, ${codec(e.of.type, ctx)}) ?: "")`
       if (e.operation === 'whole') return `(${double(e.of)} % 1.0 == 0.0)`
       if (e.operation === 'finiteNumber') return `(${double(e.of)}).isFinite()`
       if (e.operation === 'parse') return `MvJSON.parse(${read(e.of)})`

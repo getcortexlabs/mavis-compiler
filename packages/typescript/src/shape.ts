@@ -38,7 +38,12 @@ export function shape(actual: ts.Node, pattern: string, names = new Map<string, 
       )
   }
   function match(a: ts.Node, b: ts.Node): boolean {
-    if (ts.isIdentifier(b) && b.text === '$limit' && ts.isNumericLiteral(a)) {
+    if (
+      ts.isIdentifier(b) &&
+      ['$limit', '$delay', '$gap'].includes(b.text) &&
+      ts.isNumericLiteral(a)
+    ) {
+      if (names.has(b.text)) return names.get(b.text) === a.text
       names.set(b.text, a.text)
       return true
     }

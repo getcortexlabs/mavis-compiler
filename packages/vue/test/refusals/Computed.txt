@@ -1,3 +1,2 @@
 6:19 unsupported-initializer: An initial value cannot read props, state or computed values yet
-7:14 unsupported-computed: A computed value has to be a function that only returns an expression, for now
 11:18 unsupported-computed: A computed value has to be a function that only returns an expression, for now

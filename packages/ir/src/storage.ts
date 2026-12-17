@@ -86,7 +86,7 @@ export function serializationPlan(module: Module) {
         for (const model of modelsForType(type, [...module.models, ...c.models])) models.add(model)
     }
     for (const state of c.state)
-      if (state.setting?.json) {
+      if (state.setting?.json || state.pageState?.restoreModel) {
         json = true
         if (state.type.kind === 'map') jsonRecords = true
         include(state.type)
@@ -104,7 +104,10 @@ export function serializationPlan(module: Module) {
         }
       },
       expression(n) {
-        if (n.kind === 'json') json = true
+        if (n.kind === 'json') {
+          json = true
+          if (n.operation === 'encodeModel') include(n.of.type)
+        }
         if (n.kind === 'jsonEntries') {
           jsonRecords = true
           include(n.type)

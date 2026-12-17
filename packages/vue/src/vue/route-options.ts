@@ -31,12 +31,16 @@ export function modalOptions(node: ts.Expression): RouteModal | undefined {
     if (detents) {
       if (
         !ts.isArrayLiteralExpression(detents) ||
-        detents.elements.length !== 1 ||
-        !ts.isStringLiteralLike(detents.elements[0]!) ||
-        detents.elements[0]!.text !== 'large'
+        !(detents.elements.length === 1 || detents.elements.length === 2) ||
+        !detents.elements.every(
+          (el, i) =>
+            ts.isStringLiteralLike(el) &&
+            el.text === (i === detents.elements.length - 1 ? 'large' : 'medium'),
+        )
       )
         return
       result.large = true
+      if (detents.elements.length === 2) result.medium = true
     }
     const grabber = ios.get('grabber')
     if (grabber) {

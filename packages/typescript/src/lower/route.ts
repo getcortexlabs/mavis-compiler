@@ -1,4 +1,5 @@
 import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import { shape } from '../shape.js'
 import ts from 'typescript'
 import { refuse, type Context } from './context.js'
 import { lowerExpression } from './expression.js'
@@ -109,10 +110,12 @@ export function routerAction(node: ts.CallExpression, context: Context): ir.Stat
       ts.isIdentifier(field.name) &&
       field.name.text === 'result'
     ) {
-      const answer = lowerExpression(
+      let answer = lowerExpression(
         ts.isPropertyAssignment(field) ? field.initializer : field.name,
         context,
       )
+      if (answer.type.kind === 'object' && context.stores?.nativeScript)
+        answer = { kind: 'json', operation: 'encodeModel', of: answer, type: STRING }
       const resultKind = answer.type.kind === 'integer' ? 'double' : answer.type.kind
       if (resultKind !== 'boolean' && resultKind !== 'double' && resultKind !== 'string')
         throw fail(field, 'Return a boolean, number or string with router.back({ result })')
@@ -122,6 +125,11 @@ export function routerAction(node: ts.CallExpression, context: Context): ir.Stat
       context.natives!.ensure(ir.routeReply(resultKind), span)
       return { kind: 'call', function: signature.name, shared: true, arguments: [answer], span }
     }
+  }
+  if (method === 'clearPreloads' && !node.arguments.length) {
+    const span = context.span(node)
+    context.natives!.ensure(ir.ROUTE_CLEAR, span)
+    return { kind: 'call', function: ir.ROUTE_CLEAR, native: true, arguments: [], span }
   }
   if (method === 'preload' || method === 'preloadData') {
     const span = context.span(node)
@@ -233,7 +241,34 @@ export function diagnosticCall(node: ts.Expression, method: string, context: Con
 
 /** Only scalar observations are exposed. A recording never becomes an unchecked object. */
 export function routeMetric(node: ts.Expression, context: Context): ir.Expression | undefined {
-  if (!context.stores?.routeLimits?.maxRecords || !ts.isPropertyAccessExpression(node)) return
+  if (!context.stores?.routeLimits?.maxRecords) return
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === 'map' &&
+    node.arguments.length === 1
+  ) {
+    const list = node.expression.expression
+    if (
+      ts.isPropertyAccessExpression(list) &&
+      list.name.text === 'records' &&
+      diagnosticCall(list.expression, 'recording', context)
+    ) {
+      const callback = node.arguments[0]!
+      const kinds = !!shape(callback, '$record=>$record.kind')
+      if (kinds || shape(callback, '$record=>JSON.stringify($record)')) {
+        context.natives!.ensure(ir.ROUTE_RECORDS, context.span(node))
+        return {
+          kind: 'invoke',
+          native: true,
+          function: ir.ROUTE_RECORDS,
+          arguments: [{ kind: 'literal', value: kinds, type: { kind: 'boolean' } }],
+          type: { kind: 'array', element: STRING },
+        }
+      }
+    }
+  }
+  if (!ts.isPropertyAccessExpression(node)) return
   const field = node.name.text
   const base = node.expression
   const count =

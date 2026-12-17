@@ -205,13 +205,22 @@ const position = useTravelScroll()
 const confirmed = await router.pushForResult<boolean>('/notes')
 ```
 
-O destino pode chamar `router.back({ result: true })`. Fechar sem responder deixa o resultado vazio. A resposta pode ser um booleano, texto ou número. Objetos como resposta e opções de modal ou props por chamada ainda ficam de fora.
+O destino pode chamar `router.back({ result: true })`. Fechar sem responder deixa o resultado vazio. A resposta pode ser um booleano, texto ou número. Um formulário também pode enviar props escalares opcionais para uma rota modal sem filhos e receber um número ou um objeto simples com os mesmos campos. Declare um ref ou computed local para cada entrada e confira se houve resposta antes de aplicar o resultado. O app mantém esses valores em memória, fora da URL e do histórico salvo. Abra uma instância por formulário de cada vez.
+
+Use as mesmas opções literais de apresentação em todas as chamadas de uma rota. O iOS aceita `detents: ['large']` e `detents: ['medium', 'large']` com alça opcional. O Android aceita `sheet: { state: 'expanded', skipCollapsed: true }`.
+
+### Páginas interativas
+
+- Um catálogo pode oferecer uma ação por `usePageActions` e uma chave de injeção compartilhada. O padrão aceito define o título pela presença de um ID na lista e permite adicioná-lo ou removê-lo. Todos os caminhos até o componente que usa a ação precisam de um provedor. Um toque longo no cartão abre a prévia com as ações. Arrastar além do limite do gesto cancela o preparo.
+- A consulta a um catálogo local é síncrona, então `Deferred` mostra o conteúdo de imediato. Uma galeria pode guardar o índice em `usePageState`. Um editor pode guardar um rascunho tipado e pedir confirmação antes de voltar com alterações pendentes.
+- Uma tela de diagnóstico pode atualizar a captura limitada e usar `Utils.copyToClipboard` para copiar o texto. O JSON nativo inclui eventos, pontos de controle e lacunas, sem valores de parâmetros. Os campos dos eventos diferem dos do router em JavaScript.
+- O layout aceita medidas a partir de `Screen.mainScreen.widthDIPs`, raios de canto individuais, trechos em negrito e indicação de seleção para acessibilidade. As páginas usam a área segura e as transições padrão da plataforma. O zoom personalizado entre imagens e a mudança da barra de status durante a rolagem ficam de fora.
 
 ### Dados locais da rota
 
 O exemplo declara `meta: { loaders: placeData }`. O carregador importa um catálogo estático e procura a primeira linha cuja chave de texto coincide com o parâmetro da rota. Desestruture `data` e `status` de `useRouteData(placeData)`. A busca nativa é síncrona e termina com status `success`, inclusive quando não encontra a linha e devolve dados nulos.
 
-O binário inclui as telas e o catálogo. As chamadas explícitas `router.preload(to)` e `router.preloadData(to, placeData)` preparam índices na thread de quem chamou, uma operação por vez. Cada cache respeita seus próprios limites de `maxEntries` e `ttl` em milissegundos. Um limite positivo de `concurrency` permite essa operação única. Preparar dados antes da navegação exige rota pública, escopo estável e autorização explícita pelo prefixo do caminho, como em `place-data.ts`. Carregadores de rede, recarga, cancelamento do preparo, outros guards e a exportação completa de diagnósticos ainda ficam de fora.
+O binário inclui as telas e o catálogo. As chamadas explícitas `router.preload(to)` e `router.preloadData(to, placeData)` preparam índices na thread de quem chamou, uma operação por vez. Cada cache respeita seus próprios limites de `maxEntries` e `ttl` em milissegundos. Um limite positivo de `concurrency` permite essa operação única. Preparar dados antes da navegação exige rota pública, escopo estável e autorização explícita pelo prefixo do caminho, como em `place-data.ts`. Carregadores de rede, recarga, controle arbitrário do tempo de preparo e guards genéricos ainda ficam de fora.
 
 Para compilar o exemplo, rode os comandos na raiz do repositório depois de `npm run build`.
 
@@ -362,4 +371,4 @@ function send(id: string, text: string) {
 
 ## O que ainda não tem suporte {#what-is-not-supported-yet}
 
-O `$showModal`, as opções do `$navigateTo` além de `props`, como `transition`, `clearHistory` e `frame`, os outros módulos do `@nativescript/core`, como chamadas avulsas a `Dialogs`, `Utils`, `Http` e `Screen`, o `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, o `DatePicker` e o `TimePicker` do NativeScript, um `Progress` com valor, um `Span` com estilo próprio, `visibility`, regras com `>`, `+` ou `~`, chamadas às APIs do iOS e do Android e plugins são recusados. Um alerta é mostrado com um [`<Alert>`](/pt/guide/native-components) na `Page`. Uma view ou função que precisa das APIs de uma plataforma pode ser escrita em [Swift e Kotlin](/pt/guide/native-code).
+O `$showModal`, as opções do `$navigateTo` além de `props`, como `transition`, `clearHistory` e `frame`, os outros módulos do `@nativescript/core`, como chamadas avulsas a `Dialogs`, `Http` e usos de `Utils` e `Screen` além dos casos acima, o `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, o `DatePicker` e o `TimePicker` do NativeScript, um `Progress` com valor, estilos de `Span` além do peso de fonte aceito, `visibility`, regras com `>`, `+` ou `~`, chamadas às APIs do iOS e do Android e plugins são recusados. Um alerta é mostrado com um [`<Alert>`](/pt/guide/native-components) na `Page`. Uma view ou função que precisa das APIs de uma plataforma pode ser escrita em [Swift e Kotlin](/pt/guide/native-code).

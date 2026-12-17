@@ -73,12 +73,12 @@ const pad = (e: ir.Edges) =>
 function inParent(s: ir.Style, parent: Parent): string {
   if (parent === 'row')
     return (
-      (s.width === 'fill' ? '.weight(1f)' : '') +
+      (s.width === 'fill' && !s.measured?.width ? '.weight(1f)' : '') +
       (s.vertical ? `.align(Alignment.${vertical[s.vertical]})` : '')
     )
   if (parent === 'column')
     return (
-      (s.height === 'fill' ? '.weight(1f)' : '') +
+      (s.height === 'fill' && !s.measured?.height ? '.weight(1f)' : '') +
       (s.horizontal ? `.align(Alignment.${horizontal[s.horizontal]})` : '')
     )
   if (parent === 'box' && (s.vertical || s.horizontal)) {
@@ -143,31 +143,59 @@ function modifier(
   base: string,
   ctx: Context,
   stretches = true,
+  horizontalScroll = false,
 ): string {
   let m = base + inParent(s, parent)
-  const margin = chosen(s, 'margin', ctx, padded)
+  const topInset = (edge: ir.Edges | undefined) =>
+    s.measured?.marginTop ? 0 : Math.max(0, edge?.top ?? 0)
+  const margin = chosen(s, 'margin', ctx, (e) => padded(e && { ...e, top: topInset(e) }))
   if (margin) m += `.padding(${margin})`
-  else if (s.margin) m += pad(s.margin)
+  else if (s.margin)
+    m += pad({ ...s.margin, top: s.measured?.marginTop ? 0 : Math.max(0, s.margin.top) })
+  const negative =
+    ir.changes(s, 'margin').cases.some((c) => (c.value?.top ?? 0) < 0) || (s.margin?.top ?? 0) < 0
+  if (s.measured?.marginTop || negative) {
+    const value = s.measured?.marginTop
+      ? `(${expr(s.measured.marginTop, ctx)}).dp`
+      : (chosen(s, 'margin', ctx, (e) => dp(Math.min(0, e?.top ?? 0))) ?? dp(s.margin!.top))
+    m += `.layout { measurable, constraints -> val inset = (${value}).roundToPx(); val child = measurable.measure(constraints); layout(child.width, (child.height + inset).coerceIn(constraints.minHeight, constraints.maxHeight)) { child.placeRelative(0, inset) } }`
+  }
   if (s.maxWidth !== undefined) m += `.mvMaxWidth(${s.maxWidth}f)`
-  if (s.width === 'fill') m += '.fillMaxWidth()'
-  else if (typeof s.width === 'number') m += `.width(${dp(s.width)})`
-  if (s.height === 'fill' && stretches) m += '.fillMaxHeight()'
-  else if (typeof s.height === 'number') m += `.height(${dp(s.height)})`
+  for (const axis of ['width', 'height'] as const) {
+    const dynamic = s.measured?.[axis]
+    const extent = s[axis]
+    const fixed = chosen(s, axis, ctx, (v) => dp(typeof v === 'number' ? v : 0))
+    if (dynamic) {
+      const value = expr(dynamic, ctx)
+      const fallback = extent === 'fill' ? 'Modifier.fillMaxWidth()' : 'Modifier'
+      if (horizontalScroll && axis === 'height')
+        m += `.heightIn(min = (${value}).dp.coerceAtLeast(0.dp))`
+      else
+        m +=
+          dynamic.type.kind === 'optional'
+            ? `.then((${value})?.let { Modifier.${axis}(it.dp.coerceAtLeast(0.dp)) } ?: ${fallback})`
+            : `.${axis}((${value}).dp.coerceAtLeast(0.dp))`
+    } else if (typeof extent === 'number') m += `.${axis}(${fixed ?? dp(extent)})`
+    else if (extent === 'fill')
+      m += axis === 'width' ? '.fillMaxWidth()' : stretches ? '.fillMaxHeight()' : ''
+  }
   if (s.scaleX !== undefined || s.scaleY !== undefined)
     m += `.scale(${s.scaleX ?? 1}f, ${s.scaleY ?? 1}f)`
   const opacity = chosen(s, 'opacity', ctx, (o) => `${o ?? 1}f`)
   if (opacity) m += `.alpha(${opacity})`
   else if (s.opacity !== undefined) m += `.alpha(${s.opacity}f)`
   const corners = chosen(s, 'cornerRadius', ctx, (r) => dp(r ?? 0))
-  const shape = s.glass
-    ? s.glass.cornerRadius === undefined
-      ? 'CircleShape'
-      : constant(ctx, 'Shape', `RoundedCornerShape(${dp(s.glass.cornerRadius)})`)
-    : corners
-      ? `RoundedCornerShape(${corners})`
-      : s.cornerRadius !== undefined
-        ? constant(ctx, 'Shape', `RoundedCornerShape(${dp(s.cornerRadius)})`)
-        : 'androidx.compose.ui.graphics.RectangleShape'
+  const shape = s.corners
+    ? `RoundedCornerShape(${s.corners.map(dp).join(', ')})`
+    : s.glass
+      ? s.glass.cornerRadius === undefined
+        ? 'CircleShape'
+        : constant(ctx, 'Shape', `RoundedCornerShape(${dp(s.glass.cornerRadius)})`)
+      : corners
+        ? `RoundedCornerShape(${corners})`
+        : s.cornerRadius !== undefined
+          ? constant(ctx, 'Shape', `RoundedCornerShape(${dp(s.cornerRadius)})`)
+          : 'androidx.compose.ui.graphics.RectangleShape'
   m += shadowed(s, ctx, shape)
   if (s.glass) {
     const surface = s.glass.tint
@@ -177,7 +205,7 @@ function modifier(
         : 'MvGlass.copy(alpha = 0.90f)'
     m += `.clip(${shape}).background(${surface})`
   } else {
-    if (corners || s.cornerRadius !== undefined) m += `.clip(${shape})`
+    if (s.corners || corners || s.cornerRadius !== undefined) m += `.clip(${shape})`
     const mixed = [s.background, ...ir.changes(s, 'background').cases.map((c) => c.value)].some(
       (value) => value && 'stops' in value,
     )
@@ -197,7 +225,9 @@ function modifier(
     ].join(', ')})`
   const padding = chosen(s, 'padding', ctx, padded)
   if (padding) m += `.padding(${padding})`
-  else if (s.padding) m += pad(s.padding)
+  else if (s.padding) m += pad(s.measured?.paddingBottom ? { ...s.padding, bottom: 0 } : s.padding)
+  if (s.measured?.paddingBottom)
+    m += `.padding(bottom = (${expr(s.measured.paddingBottom, ctx)}).dp.coerceAtLeast(0.dp))`
   return m
 }
 
@@ -276,7 +306,11 @@ function described(node: ir.Boxed, read: (value: ir.Expression) => string): stri
     ...(live ? ['live = true'] : []),
   ]
   const id = access.identifier ? `.testTag(${quote(access.identifier)})` : ''
-  const told = id + (given.length ? `.mvAccess(${given.join(', ')})` : '')
+  const told =
+    id +
+    (access.navigationFocus ? '.mvNavigationFocus()' : '') +
+    (access.selected ? `.semantics { this.selected = ${read(access.selected)} }` : '') +
+    (given.length ? `.mvAccess(${given.join(', ')})` : '')
   if (!hidden) return told
   if (hidden.kind === 'literal') return hidden.value === true ? '.mvAccess(hidden = true)' : told
   return `${told}.mvAccess(hidden = ${read(hidden)})`
@@ -375,7 +409,7 @@ function intrinsic(node: ir.Stack | ir.Layers, ctx: Scope): string {
     return false
   }
   const wrap = (extent: 'width' | 'height') => {
-    if (node.style[extent] !== undefined) return false
+    if (node.style[extent] !== undefined || node.style.measured?.[extent]) return false
     const test = (views: ir.View[]) => views.some((c) => fills(c, extent))
     const answers = ir.viewAnswers(components, ctx.component.name, node.children, test)
     if (answers.size > 1)
@@ -519,7 +553,14 @@ export function view(
   const natural = node.kind === 'stack' || node.kind === 'layers' ? intrinsic(node, ctx) : ''
   const m =
     'style' in node
-      ? modifier(node.style, parent, base, ctx, parent !== 'row' || shows(node)) +
+      ? modifier(
+          node.style,
+          parent,
+          base,
+          ctx,
+          parent !== 'row' || shows(node),
+          node.kind === 'scroll' && node.axis === 'horizontal',
+        ) +
         natural +
         described(node, read)
       : base
@@ -877,6 +918,24 @@ export function view(
     case 'pressable': {
       const { padding, ...style } = node.style
       const { label, hint } = node.access ?? {}
+      if (node.menu) {
+        const p = node.preparation,
+          menu = node.menu
+        const route = p ? read(p.route) : '""'
+        out.line(
+          `MvRouteCard(${modifier(style, parent, base, ctx)}, ${route}, ${p?.threshold ?? 0}.toDouble(), ${p?.delay ?? 0}L, ${read(menu.title)}, ${quote(menu.open)}, ${menu.width}, ${menu.height},`,
+        )
+        out.line('start = {')
+        if (p) out.indent(() => statements(p.start, out, ctx, 'MvRouteCard'))
+        out.line(`}, release = { ${p ? 'routeRelease(' + route + ')' : ''} }, navigate = {`)
+        out.indent(() => statements(node.action, out, ctx, 'MvRouteCard'))
+        out.line('}, runAction = {')
+        out.indent(() => statements(menu.action, out, ctx, 'MvRouteCard'))
+        out.line('}, preview = {')
+        out.indent(() => view(menu.preview, out, ctx))
+        out.block('}) {', () => children(node.children, 'column'))
+        break
+      }
       out.line(
         `MvPressable(${modifier(style, parent, base, ctx, parent !== 'row' || shows(node))}${described(node, read)}, ${label ? read(label) : 'null'}, ${hint ? read(hint) : 'null'}, ${node.disabled ? `!(${read(node.disabled)})` : 'true'}, Modifier${padding ? pad(padding) : ''}, mvClick@{`,
       )
@@ -911,7 +970,10 @@ export function view(
         }
         fieldModifier += `.mvFocus(${node.focused ? read(node.focused) : 'null'}, ${callback(node.focus ?? [], 'mvFocus')}, ${callback(node.blur ?? [], 'mvBlur')})`
       }
-      if (node.secure || node.keyboard || node.submit || node.submitLabel || node.error) {
+      if (
+        !node.multiline &&
+        (node.secure || node.keyboard || node.submit || node.submitLabel || node.error)
+      ) {
         const keyboard = { text: 'Text', email: 'Email', number: 'Number', decimal: 'Decimal' }[
           node.keyboard ?? 'text'
         ]
@@ -927,7 +989,7 @@ export function view(
         break
       }
       out.line(
-        `MvInput(${control(node.text, ctx, node.maxLength)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}${node.multiline ? ', multiline = true' : ''}${node.minLines || node.maxLines ? `, minLines = ${node.minLines ?? 1}, maxLines = ${node.maxLines ?? 'Int.MAX_VALUE'}` : ''}${node.hintColor ? `, hintColor = ${color(node.hintColor)}` : ''})`,
+        `MvInput(${control(node.text, ctx, node.maxLength)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}${node.multiline ? ', multiline = true' : ''}${node.submitLabel === 'done' ? ', dismissOnDone = true' : ''}${node.minLines || node.maxLines ? `, minLines = ${node.minLines ?? 1}, maxLines = ${node.maxLines ?? 'Int.MAX_VALUE'}` : ''}${node.hintColor ? `, hintColor = ${color(node.hintColor)}` : ''})`,
       )
       break
     }
@@ -966,6 +1028,12 @@ export function view(
       break
     }
     case 'instance': {
+      if (node.identity) {
+        out.block(`key(${read(node.identity)}) {`, () =>
+          view({ ...node, identity: undefined }, out, scope, parent, base, back),
+        )
+        break
+      }
       const native = scope.natives?.get(node.component)
       if (native?.kind === 'view') {
         nativeView(node, native, base)

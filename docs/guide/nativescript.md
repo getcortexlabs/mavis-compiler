@@ -205,13 +205,22 @@ const position = useTravelScroll()
 const confirmed = await router.pushForResult<boolean>('/notes')
 ```
 
-The destination can call `router.back({ result: true })`. A dismissal without a reply gives the caller no value. Results can be a boolean, string or number. Result objects and per-call modal or props options are unsupported.
+The destination can call `router.back({ result: true })`. A dismissal without a reply gives the caller no value. Results can be a boolean, string or number. A form can also pass optional scalar props to a leaf modal and receive a number or a flat object with those same fields. Declare a local ref or computed value for each input, and check for a reply before applying the result. The generated app keeps inputs and replies in memory, separate from URLs and saved navigation. Open one instance of each form at a time.
+
+Use consistent literal presentation options for a given route. iOS supports `detents: ['large']` and `detents: ['medium', 'large']` with an optional grabber. Android supports `sheet: { state: 'expanded', skipCollapsed: true }`.
+
+### Interactive pages
+
+- A catalog can supply a page action through `usePageActions` and a shared injection key. The supported pattern derives the title from membership in a list of IDs and dispatches a toggle. Every path to a consumer needs a provider. A long press on a linked card opens its preview and actions. Moving past the gesture threshold cancels preparation.
+- A local catalog loader resolves synchronously, so a `Deferred` boundary shows its content immediately. A gallery can save its index with `usePageState`. An editor can save a typed draft and ask for confirmation before popping a live, modified page.
+- A diagnostics viewer can refresh the bounded recording and use `Utils.copyToClipboard` to copy a text snapshot. The native JSON contains redacted events, checkpoints and gaps. The event fields differ from the JavaScript router.
+- The layout can use `Screen.mainScreen.widthDIPs` for measured dimensions, individual corner radii, bold spans and a selected accessibility state. Native pages use the host safe area and standard transitions. A custom shared-element zoom and status bar changes while scrolling are not reproduced.
 
 ### Local route data
 
 The example declares `meta: { loaders: placeData }`. The loader imports a static catalog and finds the first row whose string key equals the path parameter. Destructure `data` and `status` from `useRouteData(placeData)`. The native lookup finishes synchronously with status `success`, including when the row is missing and the data is null.
 
-The binary includes all screens and catalog rows. Explicit `router.preload(to)` and `router.preloadData(to, placeData)` calls prepare indices on the calling thread, one operation at a time. Each cache honors its own `maxEntries` and `ttl` in milliseconds. A positive `concurrency` limit allows this single operation. Speculative data lookup requires a public route, a stable scope and an explicit path prefix check, as in `place-data.ts`. Network loaders, reloads, cancellable preparation handles, other guards and full diagnostic exports remain unsupported.
+The binary includes all screens and catalog rows. Explicit `router.preload(to)` and `router.preloadData(to, placeData)` calls prepare indices on the calling thread, one operation at a time. Each cache honors its own `maxEntries` and `ttl` in milliseconds. A positive `concurrency` limit allows this single operation. Speculative data lookup requires a public route, a stable scope and an explicit path prefix check, as in `place-data.ts`. Network loaders, reloads, arbitrary handle lifetimes and general router guards remain unsupported.
 
 Build the example from the repository root after `npm run build`.
 
@@ -362,4 +371,4 @@ function send(id: string, text: string) {
 
 ## What is not supported yet
 
-`$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, including standalone `Dialogs` calls, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).
+`$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, including standalone `Dialogs` calls, `Http` and uses of `Utils` and `Screen` beyond the cases above, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, `Span` styles beyond the supported font weight, `visibility`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).

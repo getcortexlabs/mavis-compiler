@@ -86,6 +86,7 @@ export interface JsonRead {
   operation:
     | 'whole'
     | 'finiteNumber'
+    | 'encodeModel'
     | 'render'
     | 'parse'
     | 'field'

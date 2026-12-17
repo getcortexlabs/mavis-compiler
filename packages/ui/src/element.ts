@@ -9,6 +9,8 @@ export type Node = Element | Instance | Slot | When | Each
 export interface Element {
   kind: 'element'
   history?: ir.Button['history']
+  menu?: ir.Pressable['menu']
+  preparation?: ir.Pressable['preparation']
   pageScroll?: string
   tag: string
   /** The tag as it was written, when it is the element of another vocabulary, as `<StackLayout>`. */

@@ -126,7 +126,9 @@ export function page(element: ElementReader): ir.Screen | undefined {
 
 /** A TabView may sit directly under Page. Carry the defaults through its screen boundaries. */
 function inheritPageText(element: ElementReader, view: ir.View): void {
-  if ('style' in view) element.inheritText(view.style)
+  if (view.kind === 'when')
+    for (const child of [...view.then, ...view.else]) inheritPageText(element, child)
+  else if ('style' in view) element.inheritText(view.style)
   else if (view.kind === 'tabs') for (const tab of view.items) inheritPageText(element, tab.content)
   else if (view.kind === 'navigation') inheritPageText(element, view.root)
   else if (view.kind === 'screen') inheritPageText(element, view.content)
