@@ -220,6 +220,30 @@ npm ci --ignore-scripts --prefix examples/routes/nativescript
 node packages/compiler/bin/mavis-compiler.js build examples/routes/nativescript/src/app.ts --target compose --platform desktop --app Routes --out out
 ```
 
+### Back history and suspended destinations
+
+A custom header can show its back button when `(router.history.value?.entries.length ?? 0) > 1`. In a single row of `GridLayout`, place one `v-if` button in each outer column of `columns="44, *, 44"`. The title keeps its position when the buttons disappear.
+
+Use `useBackHistoryMenu({ title, cancelTitle, label })` with a handler that calls `menu.show(event.object as View)`. A tap can open the menu. To offer it on a long press, pair `@longPress="showHistory"` with `@tap="!menu.active.value && router.back()"`. The menu lists earlier entries of the selected tab, newest first. Labels support literal path or suffix checks followed by a fallback string or a catalog lookup by route parameter.
+
+The compiler also recognizes a specific shared navigation helper that chooses between two frames by path prefix. It opens a destination with parents, or suspends it while awaiting a boolean sign-in result. Resuming requires the same session identity, a positive authorization check, the original selected frame and an unexpired request. The reason for signing in stays in memory. The helper must serialize deliveries, cancel the pending request in `finally` and handle failures locally. This adapter supports the helper's notification and error alert branches. General intent middleware and arbitrary `Dialogs` calls remain unsupported.
+
+### Filtering a local catalog
+
+For a string key, `new Map(rows.map(row => [row.id, row]))` keeps the last row per ID. The following lookup preserves the requested order, including repeated IDs, and skips missing rows.
+
+```ts
+const byId = new Map(rows.map((row) => [row.id, row]))
+return ids.flatMap((id) => {
+  const row = byId.get(id)
+  return row ? [row] : []
+})
+```
+
+To keep only the first occurrence of each string, use `[...new Set(ids)]`. A local search helper can normalize text with `value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()`. These are specific expressions the compiler can translate. Arbitrary regular expressions and mutable JavaScript collections are outside this subset.
+
+For `<Image :src="row.image" />`, a static catalog whose image field contains only local `~/` paths supplies the list of images to bundle. Repeated paths share one file.
+
 ## App fonts and images {#app-assets}
 
 Place `.ttf` or `.otf` files in the `fonts` directory under `appPath`. With `appPath: 'src'`, use `src/fonts/TravelIcons-Regular.otf` with `font-family: 'Travel Icons', 'TravelIcons-Regular'`. The compiler tries the names in order, matching the family, full name, PostScript name or filename. It picks the closest weight to the static `font-weight` within a family, bundles each used file once and reports an error if none of the names match.
@@ -338,4 +362,4 @@ function send(id: string, text: string) {
 
 ## What is not supported yet
 
-`$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, as `Dialogs`, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).
+`$showModal`, the options of `$navigateTo` other than `props`, as `transition`, `clearHistory` and `frame`, the other modules of `@nativescript/core`, including standalone `Dialogs` calls, `Utils`, `Http` and `Screen`, `ApplicationSettings.clear`, `WrapLayout`, `FlexboxLayout`, `DockLayout`, `AbsoluteLayout`, `SegmentedBar`, `ListPicker`, `SearchBar`, the `DatePicker` and `TimePicker` of NativeScript, a `Progress` with a value, a `Span` with a style of its own, `visibility`, rules with `>`, `+` or `~`, calls to the APIs of iOS and Android, and plugins are refused. An alert is shown with an [`<Alert>`](/guide/native-components) in the `Page`. A view or a function that needs the APIs of a platform can be written in [Swift and Kotlin](/guide/native-code).

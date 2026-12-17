@@ -514,6 +514,28 @@ const tab = ref(1.5)
     expect(result.files.some((f) => f.path.endsWith('.jpg'))).toBe(true)
   })
 
+  it('packages the distinct local images of a catalog field accessed through a lookup', () => {
+    const dir = project({
+      'nativescript.config.ts': tabbed['nativescript.config.ts'],
+      'src/assets/city.jpg': '',
+      'src/cards.ts': `export interface Card {id:string; image:string}
+export const cards:Card[]=[{id:'x',image:'~/assets/city.jpg'},{id:'y',image:'~/assets/city.jpg'}]`,
+      'src/App.vue': `<script setup lang="ts">
+import {cards} from './cards'
+const card=cards.find(c=>c.id==='x')!
+</script><template><Page><Image :src="card.image" alt="City" /></Page></template>`,
+    })
+    writeFileSync(join(dir, 'src/assets/city.jpg'), Buffer.from([255, 216, 255, 217]))
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, 'src/App.vue', target)
+      expect(messages(result)).toEqual([])
+      expect(result.files.filter((f) => f.path.endsWith('.jpg'))).toHaveLength(1)
+      expect(file(result, target === 'swiftui' ? 'App.swift' : 'App.kt')).toContain(
+        '~/assets/city.jpg',
+      )
+    }
+  })
+
   it('matches family lists against font metadata, selects by weight and packages each used face once', () => {
     const dir = project({
       'nativescript.config.ts': tabbed['nativescript.config.ts'],

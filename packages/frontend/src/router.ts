@@ -67,6 +67,28 @@ export function routerNavigation(
       .map((part) => part.slice(1))
     const props: ir.Argument[] = []
     for (const prop of shown.props) {
+      if (
+        prop.name === 'reason' &&
+        prop.type.kind === 'string' &&
+        prop.default &&
+        route.path === context.stores?.routeIntent?.value.login
+      ) {
+        props.push({
+          name: prop.name,
+          value: {
+            kind: 'coalesce',
+            value: {
+              kind: 'state',
+              name: 'mvIntentReason',
+              store: ir.ROUTER_STORE,
+              type: ir.optional(prop.type),
+            },
+            fallback: prop.default,
+            type: prop.type,
+          },
+        })
+        continue
+      }
       if (prop.routeEntry) {
         props.push({
           name: prop.name,

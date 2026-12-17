@@ -13,7 +13,8 @@ import {
 } from './http.js'
 import { storeRead } from '../stores.js'
 import { routeLocation, routeMetric } from './route.js'
-import { lowerBuiltin, lowerSlice } from './builtin.js'
+import { catalogCall } from './catalog.js'
+import { isGlobal, lowerBuiltin, lowerSlice } from './builtin.js'
 import { declareLocal, refuse, type Context, type Signature } from './context.js'
 import { inlineFunction, soleResult } from './getter.js'
 import { lowerNewDate } from './dates.js'
@@ -792,6 +793,21 @@ function lowerArray(
       `The type ${checker.typeToString(written)} is not supported yet`,
     )
   }
+  const [spread] = node.elements
+  const set = spread && ts.isSpreadElement(spread) && spread.expression
+  if (
+    node.elements.length === 1 &&
+    type.element.kind === 'string' &&
+    set &&
+    ts.isNewExpression(set) &&
+    ts.isIdentifier(set.expression) &&
+    set.expression.text === 'Set' &&
+    isGlobal(set.expression, context) &&
+    set.arguments?.length === 1
+  ) {
+    const rows = lowerExpression(set.arguments[0]!, context, type)
+    return { kind: 'concat', parts: [conform(rows, type, set, context)], distinct: true, type }
+  }
   const parts: ir.Expression[] = []
   let elements: ir.Expression[] = []
   const close = () => {
@@ -955,6 +971,8 @@ function lowerMember(node: ts.PropertyAccessExpression, context: Context): ir.Ex
 function lowerCall(node: ts.CallExpression, context: Context): ir.Expression {
   const callee = node.expression
   if (isTranslation(node, context)) return lowerTranslation(node, context)
+  const operation = catalogCall(node, context)
+  if (operation) return operation
   const setting = lowerSetting(node, context)
   if (setting) return setting
   if (context.bindings.function(callee)) return lowerInvocation(node, context)
@@ -1353,6 +1371,14 @@ export function lowerArguments(
             type: rest.type,
           }
     return [...positional(node.arguments.slice(0, restAt), called, context), gathered]
+  }
+  if (
+    last?.initializer &&
+    ts.isStringLiteral(last.initializer) &&
+    node.arguments.length + 1 === called.parameters.length &&
+    called.parameters.at(-1)?.type.kind === 'string'
+  ) {
+    return [...positional(node.arguments, called, context), ir.text(last.initializer.text)]
   }
   return positional(node.arguments, called, context)
 }

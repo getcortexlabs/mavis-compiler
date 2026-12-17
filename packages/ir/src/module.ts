@@ -5,7 +5,7 @@ import type { Statement } from './statement.js'
 import type { Type } from './type.js'
 import type { Handler, View } from './view.js'
 
-export const IR_VERSION = 28
+export const IR_VERSION = 29
 
 export interface Module {
   version: typeof IR_VERSION
@@ -24,6 +24,24 @@ export interface Module {
 /** What a module is made of, whatever version of the representation says it. */
 export type Parts = Omit<Module, 'version'>
 
+/** A destination request that can wait for one login result at a time. */
+export interface RouteIntent {
+  busy: StateReference
+  session: StateReference
+  identity: Expression
+  received: StateReference
+  selected: StateReference
+  maxAge: number
+  prefix: string
+  login: string
+  primary: { frame: string; reason: string }
+  other: { frame: string; reason: string }
+  invalid: string
+  unavailable: string
+  ignored: string
+  alert: { title: string; ok: string; fallback: string }
+}
+
 /** Independent bounds for navigation events and the optional checkpoint recording. */
 export interface RouteLimits {
   maxEvents: number
@@ -36,6 +54,12 @@ export interface RouteLimits {
  * component that reads them shares.
  */
 export interface Store {
+  routeIntent?: RouteIntent & { parents: string[] }
+  routeHistory?: {
+    patterns: string[]
+    frames: { name: string; path: string; tab?: string }[]
+    selection?: StateReference
+  }
   routeResults?: { name: string; path: string }[]
   routeRestore?: {
     target: StateReference

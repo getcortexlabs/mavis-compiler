@@ -5,6 +5,8 @@ import {
   declareModel,
   declareType,
   getterResult,
+  inlineFunction,
+  soleResult,
   isEffect,
   isTypeDeclaration,
   lowerBody,
@@ -38,7 +40,8 @@ import ts from 'typescript'
 import type { ComponentBindings } from './bindings.js'
 import { importedFromVue, isVueModule } from './imports.js'
 import { NATIVESCRIPT_CORE } from './nativescript.js'
-import { pageDraft, pageScroll } from './route-adapters.js'
+import { backHistory } from './back-history.js'
+import { pageDraft, pageScroll, shape } from './route-adapters.js'
 import { macros } from './macros.js'
 import { lowerWatchEffect, lowerWatcher } from './watch.js'
 
@@ -140,18 +143,40 @@ export function lowerScript(
   const events: ir.Event[] = []
   const declaring = statements.flatMap(macros)
 
-  /** `ref({ … })` with no type written: its object is a model named after the ref. */
-  const declareShape = (name: ts.Identifier, call: ts.CallExpression, type: ts.Type) => {
-    const [literal] = call.arguments
+  /** Infer a component-local model for a ref literal or an object returned by a computed map. */
+  const declareShape = (
+    name: ts.Identifier,
+    call: ts.CallExpression,
+    type: ts.Type,
+    mapped = false,
+  ) => {
+    let [literal] = call.arguments
+    if (mapped) {
+      const source = getterResult(literal)
+      if (
+        !source ||
+        !ts.isCallExpression(source) ||
+        !ts.isPropertyAccessExpression(source.expression) ||
+        source.expression.name.text !== 'map' ||
+        source.arguments.length !== 1
+      )
+        return
+      const transform = inlineFunction(source.arguments[0])
+      const element = checker.getIndexTypeOfType(type, ts.IndexKind.Number)
+      if (!transform || !element) return
+      literal = soleResult(transform)
+      while (literal && ts.isParenthesizedExpression(literal)) literal = literal.expression
+      type = element
+    }
+    if (!literal || !ts.isObjectLiteralExpression(literal)) return
     const properties = checker.getPropertiesOfType(type)
-    const isOwn =
-      literal &&
-      ts.isObjectLiteralExpression(literal) &&
-      properties.length > 0 &&
-      properties.every((property) => property.declarations?.[0]?.parent === literal)
-    if (!isOwn) return
+    if (
+      !properties.length ||
+      properties.some((property) => property.declarations?.[0]?.parent !== literal)
+    )
+      return
     const named = name.text.charAt(0).toUpperCase() + name.text.slice(1)
-    models.push(declareModel(named, literal, type, literal, context))
+    models.push(declareModel(mapped ? named + 'Item' : named, literal, type, literal, context))
   }
 
   /**
@@ -186,6 +211,23 @@ export function lowerScript(
         'unsupported-function',
         'Generators and generic functions are not supported yet',
       )
+    }
+    if (
+      ts.isBlock(node.body) &&
+      node.parameters.length === 1 &&
+      !node.parameters[0]!.initializer &&
+      !node.parameters[0]!.dotDotDotToken &&
+      ts.isIdentifier(node.parameters[0]!.name)
+    ) {
+      const match = shape(node.body, '()=>{$menu.show($event.object as View)}')
+      if (
+        match &&
+        match.get('$event') === node.parameters[0]!.name.text &&
+        bindings.historyMenus.has(match.get('$menu')!)
+      ) {
+        bindings.historyActions.set(as, match.get('$menu')!)
+        return
+      }
     }
     const isAsync = isAsyncFunction(node)
     const parameters = node.parameters.map((parameter, position): ir.Parameter => {
@@ -531,6 +573,35 @@ export function lowerScript(
       ts.isCallExpression(initializer) &&
       context.stores
     ) {
+      const history = backHistory(initializer, context)
+      if (history) {
+        bindings.historyMenus.set(name.text, history)
+        context.stores.routeHistory = context.span(initializer)
+        return
+      }
+      const read =
+        initializer.arguments.length === 1 &&
+        importedFromVue(initializer.expression, checker) === 'computed' &&
+        getterResult(initializer.arguments[0])
+      if (read && shape(read, '($router.history.value?.entries.length ?? 0) > 1')) {
+        const access =
+          ts.isBinaryExpression(read) &&
+          ts.isParenthesizedExpression(read.left) &&
+          read.left.expression
+        const length = access && ts.isBinaryExpression(access) && access.left
+        let base = length
+        while (base && ts.isPropertyAccessExpression(base)) base = base.expression
+        if (base && context.stores.isRouter(base)) {
+          bindings.declareStore(name, {
+            kind: 'computed',
+            name: 'mvCanGoBack',
+            store: ir.ROUTER_STORE,
+            type: { kind: 'boolean' },
+          })
+          context.stores.routeHistory = context.span(initializer)
+          return
+        }
+      }
       const saved = pageScroll(initializer, checker)
       if (saved) {
         if ('unsupported' in saved)
@@ -594,6 +665,33 @@ export function lowerScript(
     if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) {
       return declareFunction(name, initializer, declaration, named)
     }
+    if (!as && ts.isNonNullExpression(initializer) && ts.isCallExpression(initializer.expression)) {
+      const find = initializer.expression
+      const search = inlineFunction(find.arguments[0])
+      const test = search && soleResult(search)
+      if (
+        ts.isPropertyAccessExpression(find.expression) &&
+        find.expression.name.text === 'find' &&
+        ts.isIdentifier(find.expression.expression) &&
+        test &&
+        ts.isBinaryExpression(test) &&
+        test.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+        ts.isPropertyAccessExpression(test.left) &&
+        ts.isIdentifier(test.left.expression) &&
+        search?.parameters.length === 1 &&
+        checker.getSymbolAtLocation(test.left.expression) ===
+          checker.getSymbolAtLocation(search.parameters[0]!.name) &&
+        ts.isStringLiteral(test.right) &&
+        context.stores
+          ?.catalogChoices(find.expression.expression, test.left.name.text)
+          ?.includes(test.right.text)
+      ) {
+        const value = lowerExpression(initializer, context)
+        bindings.declareComputed(name, value.type, named)
+        routeValues.push({ name: named, type: value.type, value, span: context.span(declaration) })
+        return
+      }
+    }
     const called = ts.isCallExpression(initializer)
       ? importedFromVue(initializer.expression, checker)
       : undefined
@@ -608,7 +706,7 @@ export function lowerScript(
       throw refuse(context, initializer, 'unsupported-state', 'A ref needs one initial value')
     }
     const held = valueType(name, checker)
-    if (called === 'ref' && !supportedType(held, context)) declareShape(name, initializer, held)
+    if (!supportedType(held, context)) declareShape(name, initializer, held, called === 'computed')
     const type = lowerType(held, name, context)
     const pending = { name, as: named, scope, type, call: initializer, declaration }
     mark(name, named)
@@ -937,7 +1035,9 @@ export function lowerScript(
         )
       },
       read(node) {
-        if (!bindings.read(node)) return undefined
+        const held = bindings.read(node)
+        if (!held) return undefined
+        if ((held.kind === 'state' || held.kind === 'computed') && held.store) return held
         throw refuse(
           context,
           node,
@@ -1134,10 +1234,10 @@ function importsNatives({ importClause }: ts.ImportDeclaration, context: Context
         context.stores?.routeLoader(element.name) !== undefined ||
         context.stores?.read(element.name)?.kind === 'computed' ||
         context.natives?.of(element.name) !== undefined ||
+        context.stores?.tokenGetter(element.name) !== undefined ||
         context.shared?.of(element.name) !== undefined ||
         context.shared?.composable(element.name) !== undefined ||
         context.stores?.of(element.name) !== undefined ||
-        context.stores?.tokenGetter(element.name) !== undefined ||
         context.stores?.hook(element.name) !== undefined ||
         context.stores?.isRouter(element.name) ||
         importsAxios(element.name, context.checker),

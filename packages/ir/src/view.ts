@@ -272,6 +272,7 @@ export interface TabBar {
 export interface Tabs {
   /** A NativeScript TabView uses zero-based indices instead of string IDs. */
   indexed?: { initial: number; bar: TabBar }
+  intentAlert?: { title: string; ok: string }
   /** Named stacks of vue-router-ns. The selection is the tab name. */
   routed?: { bar: TabBar; rail: number; visibility: { pattern: string; hidden: boolean }[] }
   kind: 'tabs'
@@ -336,8 +337,18 @@ export const SYMBOL_NAMES = [
 export type SymbolName = (typeof SYMBOL_NAMES)[number]
 export type ImageSource = { kind: 'symbol'; name: SymbolName }
 
+/** Rules are evaluated in order before looking up a route parameter in the catalog. */
+export interface HistoryMenu {
+  title: string
+  cancel: string
+  rules: { match: 'path' | 'suffix'; value: string; label: string }[]
+  catalog?: { param: string; entries: [string, string][] }
+  fallback: string
+}
+
 /** Its label stands in its middle when it is larger than the label, and all of it can be pressed. */
 export interface Button {
+  history?: HistoryMenu & { hold: boolean }
   kind: 'button'
   disabled?: Expression
   label: Expression

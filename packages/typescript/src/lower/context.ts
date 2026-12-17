@@ -43,6 +43,8 @@ export interface Context {
   checker: ts.TypeChecker
   bindings: Bindings
   models: Models
+  /** Local helpers whose exact implementation can be lowered to a native string operation. */
+  folds?: Set<ts.Symbol>
   locals: Map<ts.Symbol, ir.LocalReference>
   /** Names that stand for a read of something else, as the value of each key of a record. */
   aliases?: Map<ts.Symbol, ir.Expression>

@@ -213,7 +213,7 @@ export function expr(e: ir.Expression, ctx: Context): string {
     case 'array':
       return `listOf<${type(e.type.element, ctx)}>(${e.elements.map(read).join(', ')})`
     case 'concat':
-      return `(${e.parts.map(read).join(' + ')})`
+      return `(${e.parts.map(read).join(' + ')})${e.distinct ? '.distinct()' : ''}`
     case 'object':
       return `${type(e.type, ctx)}(${e.fields.map((f) => `${name(f.name)} = ${read(f.value)}`).join(', ')})`
     case 'sequence':
@@ -247,6 +247,8 @@ export function expr(e: ir.Expression, ctx: Context): string {
       return `${read(e.of)}.fold(${read(e.initial)}) { ${name(e.total)}, ${name(e.item)} -> ${read(e.body)} }`
     case 'traverse': {
       const method = {
+        indexBy: 'associateBy',
+        compactMap: 'mapNotNull',
         filter: 'filter',
         map: 'map',
         some: 'any',
@@ -277,6 +279,10 @@ export function expr(e: ir.Expression, ctx: Context): string {
       return needed(ctx, 'index', `${read(e.of)}.mvIndexOf(${read(e.value)}) { a, b -> a == b }`)
     }
     case 'rewrite': {
+      if (e.method === 'searchFold')
+        return `java.text.Normalizer.normalize(${read(e.of)}, java.text.Normalizer.Form.NFD).filterNot { it.code in 0x300..0x36f }.lowercase()`
+      if (e.method === 'groupThousands')
+        return `${read(e.of)}.replace(Regex("""\\B(?=(\\d{3})+(?!\\d))"""), ".")`
       if (e.method === 'trim') return needed(ctx, 'trim', `mvTrim(${read(e.of)})`)
       if (e.method === 'encodeURIComponent')
         return needed(ctx, 'strings', `mvUriComponent(${read(e.of)})`)

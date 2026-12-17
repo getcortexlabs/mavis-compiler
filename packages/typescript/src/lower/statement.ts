@@ -21,6 +21,7 @@ import {
   literalArrayLength,
   recordKey,
 } from './expression.js'
+import { catalogIndex, searchHelper } from './catalog.js'
 import { isGlobal } from './builtin.js'
 import { lowerDateSetter } from './dates.js'
 import { axiosAwaited, isReadResponse, lowerAxios, lowerRequest, webResponse } from './http.js'
@@ -766,17 +767,19 @@ function lowerVariables(node: ts.VariableStatement, context: Context): ir.Statem
   return list.declarations.flatMap(
     (declaration) =>
       recover(context.diagnostics, () =>
-        declaration.initializer && axiosAwaited(declaration.initializer, context)
-          ? [axiosVariable(declaration, context)]
-          : ts.isObjectBindingPattern(declaration.name)
-            ? destructure(declaration, declaration.name, context)
-            : ts.isArrayBindingPattern(declaration.name)
-              ? positions(declaration, declaration.name, context)
-              : timerCalled(declaration.initializer, context)
-                ? timerVariable(declaration, context)
-                : isReadResponse(declaration, context)
-                  ? []
-                  : [lowerVariable(declaration, context)],
+        declares === ts.NodeFlags.Const && searchHelper(declaration, context)
+          ? []
+          : declaration.initializer && axiosAwaited(declaration.initializer, context)
+            ? [axiosVariable(declaration, context)]
+            : ts.isObjectBindingPattern(declaration.name)
+              ? destructure(declaration, declaration.name, context)
+              : ts.isArrayBindingPattern(declaration.name)
+                ? positions(declaration, declaration.name, context)
+                : timerCalled(declaration.initializer, context)
+                  ? timerVariable(declaration, context)
+                  : isReadResponse(declaration, context)
+                    ? []
+                    : [lowerVariable(declaration, context)],
       ) ?? [],
   )
 }
@@ -1129,6 +1132,11 @@ function lowerVariable(node: ts.VariableDeclaration, context: Context): ir.Let {
         : 'A variable is one name with a first value, for now',
     )
   }
+  if (node.parent.flags & ts.NodeFlags.Const) {
+    const indexed = catalogIndex(initializer, context)
+    if (indexed)
+      return declareVariable(name, () => indexed, initializer, node, context, indexed.type)
+  }
   const parsed = parsedLocal(node, context)
   if (parsed) return parsed
   if (!node.type && isJsonAnswer(initializer, context)) {
@@ -1191,16 +1199,76 @@ function giveBack(value: ts.Expression, node: ts.Node, context: Context): ir.Ret
   }
 }
 
+/** Restrict an optional route query to a finite set of path prefixes.
+ * Only a const local may keep this narrowing across an await. */
+function routePrefix(test: ts.Expression, context: Context) {
+  if (
+    !ts.isBinaryExpression(test) ||
+    test.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken
+  )
+    return
+  const { left, right } = test
+  if (
+    !ts.isBinaryExpression(left) ||
+    left.operatorToken.kind !== ts.SyntaxKind.EqualsEqualsEqualsToken ||
+    !ts.isTypeOfExpression(left.left) ||
+    !ts.isIdentifier(left.left.expression) ||
+    !ts.isStringLiteral(left.right) ||
+    left.right.text !== 'string' ||
+    !ts.isCallExpression(right) ||
+    !ts.isPropertyAccessExpression(right.expression) ||
+    right.expression.name.text !== 'test' ||
+    right.arguments.length !== 1 ||
+    !ts.isRegularExpressionLiteral(right.expression.expression)
+  )
+    return
+  const key = left.left.expression
+  const symbol = context.checker.getSymbolAtLocation(key)
+  if (!symbol || context.checker.getSymbolAtLocation(right.arguments[0]!) !== symbol) return
+  const value = context.locals.get(symbol),
+    binding = context.variables.get(symbol)
+  if (
+    !value ||
+    binding?.mutable !== false ||
+    value.type.kind !== 'optional' ||
+    value.type.of.kind !== 'string'
+  )
+    return
+  const match = /^\/\^\\\/\(([a-zA-Z0-9_-]+(?:\|[a-zA-Z0-9_-]+)*)\)\\\/\/$/.exec(
+    right.expression.expression.text,
+  )
+  if (!match) return
+  const of: ir.Coalesce = { kind: 'coalesce', value, fallback: ir.text(''), type: value.type.of }
+  const type = { kind: 'boolean' } as const
+  const condition = match[1]!
+    .split('|')
+    .map((name): ir.Expression => ({
+      kind: 'match',
+      method: 'startsWith',
+      of,
+      value: ir.text('/' + name + '/'),
+      type,
+    }))
+    .reduce((left, right) => ({ kind: 'logical', operator: '||', left, right, type }))
+  const locals = new Map(context.locals)
+  locals.delete(symbol)
+  return {
+    condition,
+    scope: { ...context, locals, aliases: new Map(context.aliases).set(symbol, of) },
+  }
+}
+
 function lowerIf(node: ts.IfStatement, context: Context): ir.If {
   const branch = (statement: ts.Statement | undefined, scope: Context = context) => {
     if (!statement) return []
     return lowerStatements(ts.isBlock(statement) ? statement.statements : [statement], scope)
   }
-  const then = branch(node.thenStatement, guarded(context, node.expression))
+  const path = routePrefix(node.expression, context)
+  const then = branch(node.thenStatement, path?.scope ?? guarded(context, node.expression))
   const otherwise = branch(node.elseStatement)
   return {
     kind: 'if',
-    condition: lowerCondition(node.expression, context),
+    condition: path?.condition ?? lowerCondition(node.expression, context),
     then,
     else: otherwise,
     span: context.span(node),

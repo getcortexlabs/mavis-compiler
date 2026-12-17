@@ -124,6 +124,15 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
             out.line('default: EmptyView()')
           })
         })
+        if (node.intentAlert) {
+          out.block(
+            `.alert(${quoted(node.intentAlert.title)}, isPresented: Binding(get: { RouterStore.shared.mvMessage != nil }, set: { if !$0 { RouterStore.shared.mvDismiss() } })) {`,
+            () => {
+              out.line(`Button(${quoted(node.intentAlert!.ok)}) { RouterStore.shared.mvDismiss() }`)
+            },
+          )
+          out.line('message: { Text(verbatim: RouterStore.shared.mvMessage ?? "") }')
+        }
         break
       }
       const selection = node.selection ? `(selection: ${control(node.selection, site)})` : ''
@@ -411,12 +420,24 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
     }
     case 'button': {
       const { inner, outer } = modifiers(node, site)
-      out.line('Button {')
-      out.indent(() => statements(node.action, out, site))
-      out.block('} label: {', () => {
+      const label = () => {
         out.line(text(node.label, site))
         modified([...inner, ...reachable(site, true)], true)
-      })
+      }
+      if (node.history) {
+        const h = node.history
+        const q = (s: string) => '"' + escaped(s) + '"'
+        const rules = h.rules.map((r) => `(${r.match === 'suffix'}, ${q(r.value)}, ${q(r.label)})`)
+        const labels = h.catalog?.entries.map(([k, v]) => `(${q(k)}, ${q(v)})`) ?? []
+        out.block(
+          `MvHistoryButton(hold: ${h.hold}, title: ${q(h.title)}, cancel: ${q(h.cancel)}, rules: [${rules.join(', ')}], param: ${q(h.catalog?.param ?? '')}, entries: [${labels.join(', ')}], fallback: ${q(h.fallback)}) {`,
+          label,
+        )
+      } else {
+        out.line('Button {')
+        out.indent(() => statements(node.action, out, site))
+        out.block('} label: {', label)
+      }
       modified(
         [
           ...onDesktop(site, '.buttonStyle(.link)'),

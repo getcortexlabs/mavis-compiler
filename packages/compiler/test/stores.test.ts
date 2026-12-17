@@ -720,3 +720,67 @@ function add() {
     ).toBe(true)
   })
 })
+
+describe('static catalog projections', () => {
+  const dataset = {
+    'data.ts': `export interface Place {id:string; city:string}
+export const places:Place[]=[{id:'sp',city:'São Paulo'},{id:'ba',city:'Salvador'}]`,
+    'search.ts': String.raw`import {places,type Place} from './data'
+export const price = (n:number)=>Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.')
+export function results(query:string, ids:string[]) {
+  const key=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  const term=key(query.trim())
+  const rows=places.filter(p=>key(p.city).includes(term))
+  const byId=new Map(rows.map(row=>[row.id,row]))
+  return ids.flatMap(id=>{const place=byId.get(id); return place?[place]:[]})
+}`,
+    'App.vue': `<script setup lang="ts">
+import {computed,ref} from 'vue'
+import {results,price} from './search'
+import {places} from './data'
+const selected=places.find(p=>p.id==='sp')!
+const value=ref('sao paulo')
+const rows=computed(()=>results(value.value,[...new Set(['sp','ba','sp'])]).map(place=>({place,city:place.city})))
+const amount=computed(()=>price(1240.6))
+</script>
+<template><Screen><Column><Text>{{ selected.city }} {{ amount }}</Text>
+<Text v-for="row in rows" :key="row.place.id">{{row.city}}</Text></Column></Screen></template>`,
+  }
+  it('preserves the order of requested keys and ignores missing entries on both targets', () => {
+    const dir = project(dataset)
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, 'App.vue', target)
+      expect(result.diagnostics).toEqual([])
+      const swift = target === 'swiftui'
+      const view = file(result, swift ? 'App.swift' : 'App.kt')
+      expect(view).toContain(
+        swift ? 'decomposedStringWithCanonicalMapping' : 'Normalizer.normalize',
+      )
+      expect(view).toContain(swift ? 'MvMap<Place>' : 'associateBy')
+      expect(view).toContain(swift ? 'compactMap' : 'mapNotNull')
+      expect(view).toContain(swift ? 'seen.insert' : '.distinct()')
+      expect(view).toContain('RowsItem')
+      expect(view).toContain(String.raw`\B(?=`)
+    }
+  })
+  it('does not turn an unknown catalog ID into a forced lookup', () => {
+    const result = build(
+      project({ ...dataset, 'App.vue': dataset['App.vue'].replace("==='sp'", "==='none'") }),
+      'App.vue',
+      'swiftui',
+    )
+    expect(result.diagnostics.some((d) => d.code === 'unsupported-declaration')).toBe(true)
+  })
+  it('does not discard side effects from a flatMap body', () => {
+    const result = build(
+      project({
+        ...dataset,
+        'search.ts': dataset['search.ts'].replace('return place?', 'console.log(id);return place?'),
+      }),
+      'App.vue',
+      'compose',
+    )
+    expect(result.diagnostics.length).toBeGreaterThan(0)
+    expect(result.files).toHaveLength(0)
+  })
+})
