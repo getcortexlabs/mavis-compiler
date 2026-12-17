@@ -1,6 +1,6 @@
 {
   "name": "@rafaelaugusto/mavis-compiler-typescript",
-  "version": "0.9.0",
+  "version": "0.10.0-rc.1",
   "description": "What Mavis Compiler reads of TypeScript: types, expressions and statements, lowered to its IR.",
   "type": "module",
   "exports": {
@@ -19,7 +19,7 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.9.0",
+    "@rafaelaugusto/mavis-compiler-ir": "0.10.0-rc.1",
     "typescript": "~6.0.3"
   },
   "repository": {

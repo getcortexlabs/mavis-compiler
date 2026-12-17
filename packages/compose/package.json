@@ -1,6 +1,6 @@
 {
   "name": "@rafaelaugusto/mavis-compiler-compose",
-  "version": "0.9.0",
+  "version": "0.10.0-rc.1",
   "description": "The Jetpack Compose and Compose Desktop backend for Mavis Compiler.",
   "type": "module",
   "exports": {
@@ -20,7 +20,7 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.9.0"
+    "@rafaelaugusto/mavis-compiler-ir": "0.10.0-rc.1"
   },
   "repository": {
     "type": "git",
