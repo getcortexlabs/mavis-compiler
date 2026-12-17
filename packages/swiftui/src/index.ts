@@ -114,6 +114,8 @@ export const swiftui: Backend = {
     ])
       if (sources.some((source) => new RegExp(`\\b${control}\\(`).test(source.contents)))
         native.add(control)
+    if (native.has('MvRouteHost') || sources.some((s) => s.contents.includes('MvZoomSource(')))
+      native.add('MvZoom')
     if (sources.some((source) => /\bmvDoubles\(/.test(source.contents))) native.add('MvSlider')
     if (sources.some((source) => /\bColor\(light: /.test(source.contents))) native.add('MvColor')
     if (asksForPhotos(module.natives)) native.add('MvPhotos')

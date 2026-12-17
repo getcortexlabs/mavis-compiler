@@ -851,10 +851,16 @@ export function lowerTemplate(
     const flags = nativeScript
       ? node.props.filter((p) => ['withParents', 'clearHistory'].includes(camelize(p.name)))
       : []
+    const zoom = nativeScript
+      ? node.props.find(
+          (p) => p.kind === 'static' && p.name === 'zoom' && ['', 'true'].includes(p.value),
+        )
+      : undefined
     const menu = setup?.menu && node.props.find((p) => p.name === 'menu')
     const preview = menu && node.props.find((p) => p.name === 'previewValue')
     const kept = node.props.filter(
       (prop) =>
+        prop !== zoom &&
         prop !== menu &&
         prop !== preview &&
         prop !== to &&
@@ -912,6 +918,19 @@ export function lowerTemplate(
         return []
       }
       const view = element(child)
+      if (zoom) {
+        const sources: Element[] = []
+        const visit = (v: Node) => {
+          if (v.kind !== 'element') return
+          if (v.tag === 'Image' && v.attributes.some((a) => a.name === 'sharedTransitionTag'))
+            sources.push(v)
+          for (const nested of v.children) visit(nested)
+        }
+        visit(view)
+        if (sources.length !== 1)
+          fail('A zoom link needs exactly one Image with a sharedTransitionTag')
+        else sources[0]!.zoomRoute = place
+      }
       if (menu?.kind === 'bound' && preview?.kind === 'bound' && setup?.menu) {
         const { width, height, prop, open } = setup.menu
         const shown = imported.get(setup.menu.preview)
@@ -1158,6 +1177,37 @@ export function lowerTemplate(
           } else {
             const value = lowerExpression(written, context)
             attributes.push({ name, value, span })
+            // A catalog record may already name the subject of its photo. Keep
+            // explicit labels (including decorative images) authoritative.
+            if (
+              nativeScript &&
+              node.tag === 'Image' &&
+              name === 'src' &&
+              ts.isPropertyAccessExpression(written) &&
+              value.kind === 'member' &&
+              value.name === 'image' &&
+              value.of.type.kind === 'object' &&
+              !node.props.some((p) =>
+                ['alt', 'accessibilityLabel', 'accessibilityHidden', 'accessible'].includes(
+                  camelize(p.name),
+                ),
+              )
+            ) {
+              const type = context.checker.getNonNullableType(
+                context.checker.getTypeAtLocation(written.expression),
+              )
+              const field = type.getProperty('title')
+              if (
+                field &&
+                context.checker.getTypeOfSymbolAtLocation(field, written).flags &
+                  ts.TypeFlags.StringLike
+              )
+                attributes.push({
+                  name: 'alt',
+                  value: { kind: 'member', of: value.of, name: 'title', type: { kind: 'string' } },
+                  span,
+                })
+            }
           }
         } else if (prop.kind === 'model') {
           model = { place: undefined, span }

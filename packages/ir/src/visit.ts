@@ -576,6 +576,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         break
       case 'picture':
         if (node.transitionTag) read(node.transitionTag)
+        if (node.zoomRoute) read(node.zoomRoute)
         read(node.alt)
         if (node.source.kind !== 'asset') read(node.source.value)
         break
@@ -612,6 +613,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         }
         break
       case 'scroll':
+        if (node.statusBoundary) read(node.statusBoundary)
         visitViews([node.content], visitor)
         break
       case 'navigation':

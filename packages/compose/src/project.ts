@@ -276,6 +276,9 @@ export function packaged(
   const notifies = pushes || (android && has('platform/MavisNotifications.kt'))
   const auths = android && has('platform/MavisAuth.kt')
   const measures = has('platform/MavisWindow.kt')
+  const statusHost = has('designsystem/StatusBar.kt')
+  const inset = (body: string) =>
+    statusHost ? `${base}.designsystem.MvStatusHost(window) { ${body} }` : body
   const shown = (root: string) => (measures ? `MvMeasured { ${root}() }` : `${root}()`)
   const schemes = (needed.androidSchemes ?? [])
     .map(
@@ -382,7 +385,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge()
                 onDispose {}
             }
-            MvTheme { Box(Modifier.safeDrawingPadding()) { ${shown(name(app.root))} } }
+            MvTheme { ${inset(`Box(Modifier.safeDrawingPadding()) { ${shown(name(app.root))} }`)} }
         }
     }${
       opens || auths

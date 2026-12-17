@@ -116,6 +116,13 @@ export function connectRoutes(
     )
   }
   const views = [...components]
+  let zoom = false
+  for (const c of views)
+    ir.visitViews([c.view], {
+      view(node) {
+        if (node.kind === 'picture' && node.zoomRoute) zoom = true
+      },
+    })
   const headers = new Set<string>()
   if (stores.routeHistory)
     for (const c of views)
@@ -149,7 +156,7 @@ export function connectRoutes(
             node.includesRoot = true
             if (stores.pageState)
               node.routeFrame = frames.find((f) => f.path.name === path.name)?.name
-            if (stores.pageState || stores.routes.some((r) => r.modal))
+            if (zoom || stores.pageState || stores.routes.some((r) => r.modal))
               node.routeModals = stores.routes.map(({ path: pattern, modal }) => ({
                 pattern,
                 modal,

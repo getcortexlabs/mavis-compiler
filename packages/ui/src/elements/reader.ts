@@ -155,6 +155,9 @@ export class ElementReader {
   get history() {
     return this.element.history
   }
+  get zoomRoute() {
+    return this.element.zoomRoute
+  }
   get pageScroll() {
     return this.element.pageScroll
   }

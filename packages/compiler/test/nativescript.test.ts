@@ -583,6 +583,26 @@ const tab = ref(1.5)
     expect(result.files.some((f) => f.path.endsWith('.jpg'))).toBe(true)
   })
 
+  it('describes titled catalog pictures without overwriting explicit accessibility labels', () => {
+    const dir = project({
+      'src/photos.ts': `export interface Photo { id:string; title:string; image:string }
+export const photos:Photo[]=[{id:'1',title:'Wild meadow',image:'https://example.org/field.jpg'}]`,
+      'src/App.vue': `<script setup lang="ts">
+import {photos} from './photos'
+</script><template><Page><StackLayout><StackLayout v-for="p in photos" :key="p.id">
+<Image :src="p.image" height="80"/>
+<Image :src="p.image" height="80" accessibilityLabel="Flowers"/>
+</StackLayout></StackLayout></Page></template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, 'src/App.vue', target)
+      expect(result.diagnostics).toEqual([])
+      const view = file(result, target === 'swiftui' ? 'App.swift' : 'App.kt')
+      expect(view).toContain('p.title')
+      expect(view).toContain('"Flowers"')
+    }
+  })
+
   it('packages the distinct local images of a catalog field accessed through a lookup', () => {
     const dir = project({
       'nativescript.config.ts': tabbed['nativescript.config.ts'],

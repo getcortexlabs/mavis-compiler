@@ -217,7 +217,7 @@ function isUntyped(node: ir.Expression): boolean {
 function attempt(node: ir.Attempt, out: Writer, site: Site): void {
   const tried = () => {
     const recover = node.recover
-    if (!recover) return statements(node.body, out, site)
+    if (!recover || !ir.mayFail(node.body)) return statements(node.body, out, site)
     out.line('do {')
     out.indent(() => statements(node.body, out, site))
     const caught = recover.error === undefined ? site : binding(site, [recover.error])

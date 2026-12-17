@@ -65,20 +65,30 @@ export function cardMenu(setup: NativeSetup, actions: ReturnType<typeof pageActi
   }
   setup.replace(decl.parent.parent)
   setup.edit(link.start, link.end, `:menu="mvActionTitle" :previewValue="${source}"`)
-  const transition = setup.directives('bind', 'transition').find((d) => d.element === link.element)
-  const zoom = link.element.props.find(
-    (p) => p.type === NodeTypes.ATTRIBUTE && p.name === 'zoom' && !p.value,
-  )
-  const custom = setup.variables.find((d) => d.name.getText() === transition?.value)
-  if (
-    transition &&
-    zoom &&
-    custom?.initializer &&
-    shape(custom.initializer, 'SharedTransition.custom(new PageTransition())')
-  ) {
-    setup.replace(custom.parent.parent)
-    setup.edit(transition.start, transition.end)
-    setup.edit(zoom.loc.start.offset, zoom.loc.end.offset)
+}
+
+/** A zoom link needs no menu or preload handler. Keep the zoom flag until
+ * template lowering can pair the tagged image with the typed destination. */
+export function sharedLinks(setup: NativeSetup) {
+  for (const transition of setup.directives('bind', 'transition')) {
+    if (
+      transition.element.tag !== 'RouterLink' ||
+      !setup.uses('SharedTransition', '@nativescript/core', 'SharedTransition')
+    )
+      continue
+    const zoom = transition.element.props.find(
+      (p) => p.type === NodeTypes.ATTRIBUTE && p.name === 'zoom' && !p.value,
+    )
+    const custom = setup.variables.find((d) => d.name.getText() === transition?.value)
+    if (
+      transition &&
+      zoom &&
+      custom?.initializer &&
+      shape(custom.initializer, 'SharedTransition.custom(new PageTransition())')
+    ) {
+      setup.replace(custom.parent.parent)
+      setup.edit(transition.start, transition.end)
+    }
   }
 }
 

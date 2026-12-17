@@ -5,14 +5,43 @@ import SwiftUI
 struct MvPageScroll: View {
     let entry: String
     let key: String
+    var statusBoundary: Double? = nil
+    @State private var light = true
 
     var body: some View {
-        MvScrollMarker(position: MvScrollPosition(entry, key))
+        MvScrollMarker(position: MvScrollPosition(entry, key, statusBoundary.map { boundary in { offset, maximum in
+            // For short pages the last possible scroll position is the boundary.
+            let next = maximum <= 0 || offset + 0.5 < min(boundary, maximum)
+            if light != next { light = next }
+        } }))
             .id(entry)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            #if os(iOS)
+            .preference(key: MvStatusStyle.self, value: statusBoundary == nil ? nil : light)
+            #endif
     }
 }
+
+#if os(iOS)
+private enum MvStatusStyle: PreferenceKey {
+    static var defaultValue: Bool? { nil }
+    static func reduce(value: inout Bool?, nextValue: () -> Bool?) {
+        value = nextValue() ?? value
+    }
+}
+
+struct MvScrollStatus: ViewModifier {
+    @State private var light = true
+
+    func body(content: Content) -> some View {
+        content.clipped()
+            .onPreferenceChange(MvStatusStyle.self) { light = $0 ?? true }
+            .background(light ? Color.black : Color.white, ignoresSafeAreaEdges: .top)
+            .preferredColorScheme(light ? .dark : .light)
+    }
+}
+#endif
 
 @MainActor
 private final class MvScrollPosition {
@@ -22,7 +51,10 @@ private final class MvScrollPosition {
     private var previous: Double
     private var saving: Task<Void, Never>?
 
-    init(_ entry: String, _ key: String) {
+    var observe: ((Double, Double) -> Void)?
+
+    init(_ entry: String, _ key: String, _ observe: ((Double, Double) -> Void)?) {
+        self.observe = observe
         self.entry = entry
         self.key = key
         let saved = RouterStore.shared.history.readOffset(entry, key) ?? 0
@@ -32,6 +64,7 @@ private final class MvScrollPosition {
 
     func update(_ offset: Double, maximum: Double, move: (Double) -> Void) {
         guard maximum >= 0 else { return }
+        observe?(pending ?? offset, maximum)
         if let target = pending {
             guard target <= maximum + 0.5 else { return }
             pending = nil
@@ -62,7 +95,9 @@ private struct MvScrollMarker: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: Marker, context: Context) {}
+    func updateUIView(_ uiView: Marker, context: Context) {
+        uiView.position?.observe = position.observe
+    }
 
     final class Marker: UIView {
         var position: MvScrollPosition?

@@ -16,8 +16,11 @@ struct MvPicture: View {
         let shown = loaded?.source == source ? loaded?.image : MvPictureCache.shared.image(for: source)?.image
         Group {
             if let shown {
-                SwiftUI.Image(decorative: shown, scale: 1)
-                    .resizable().aspectRatio(contentMode: fill ? .fill : .fit)
+                let image = SwiftUI.Image(decorative: shown, scale: 1).resizable()
+                if fill {
+                    // An aspect-fill image must not enlarge its cell beyond the proposed width.
+                    Color.clear.overlay { image.scaledToFill() }.clipped()
+                } else { image.scaledToFit() }
             } else { Color.clear }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }

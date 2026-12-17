@@ -63,7 +63,10 @@ export function picture(element: ElementReader): ir.Picture | undefined {
     const paths = new Set(assets.elements.map((v) => String((v as ir.Literal).value)))
     return {
       kind: 'picture',
-      ...(transitionTag && { transitionTag }),
+      ...(transitionTag && {
+        transitionTag,
+        ...(element.zoomRoute && { zoomRoute: element.zoomRoute }),
+      }),
       source: { kind: 'assets', choices: [...paths].map((path) => ({ path })), value: src },
       alt,
       fit,
@@ -75,7 +78,10 @@ export function picture(element: ElementReader): ir.Picture | undefined {
     path !== undefined && !scheme ? { kind: 'asset', path } : { kind: 'uri', value: src }
   return {
     kind: 'picture',
-    ...(transitionTag && { transitionTag }),
+    ...(transitionTag && {
+      transitionTag,
+      ...(element.zoomRoute && { zoomRoute: element.zoomRoute }),
+    }),
     source,
     alt,
     fit,

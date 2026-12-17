@@ -649,7 +649,7 @@ export function view(
             ? `when (${read(node.source.value)}) { ${node.source.choices.map((c) => `${quote(c.path)} -> ${quote(ctx.assets?.get(c)?.path ?? '')}`).join('; ')}; else -> "" }`
             : read(node.source.value)
       out.line(
-        `MvPicture(${src}, ${node.source.kind !== 'uri'}, ${read(node.alt)}, ${node.fit === 'cover'}, ${m})`,
+        `MvPicture(${src}, ${node.source.kind !== 'uri'}, ${read(node.alt)}, ${node.fit === 'cover'}, ${m}${node.transitionTag ? `.mvSharedImage(${read(node.transitionTag)}, ${node.zoomRoute ? read(node.zoomRoute) : 'null'})` : ''})`,
       )
       break
     }
@@ -862,7 +862,7 @@ export function view(
               ? `, entry = mvRouteEntry, read = { RouterStore.history.readOffset(mvRouteEntry, ${quote(node.pageScroll)}) }, write = { RouterStore.history.writeOffset(mvRouteEntry, ${quote(node.pageScroll)}, it) }, persist = { RouterStore.persist() }`
               : ''
             out.block(
-              `MvScroll(${m}, vertical = ${node.axis === 'vertical'}, indicators = ${!!node.indicators}${restore}) {`,
+              `MvScroll(${m}, vertical = ${node.axis === 'vertical'}, indicators = ${!!node.indicators}${restore}${node.statusBoundary ? ', statusBoundary = (' + read(node.statusBoundary) + ').toDouble()' : ''}) {`,
               () => view(node.content, out, ctx, 'box'),
             )
             return

@@ -138,6 +138,8 @@ export interface Scroll {
   kind: 'scroll'
   indicators?: boolean
   pageScroll?: string
+  /** Offset in points where the foreground changes from light to dark. */
+  statusBoundary?: Expression
   axis: Axis
   content: View
   style: Style
@@ -254,6 +256,8 @@ export interface MapView {
 
 export interface Picture {
   transitionTag?: Expression
+  /** Destination of a shared image in a zoom link. */
+  zoomRoute?: Expression
   kind: 'picture'
   source:
     | { kind: 'asset'; path: string }

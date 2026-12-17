@@ -55,7 +55,7 @@ function routerCall(node: ts.Expression, method: string) {
   return !!init && !!shape(init, 'useRouter()')
 }
 
-/** Scalar fields of a modal whose local refs shadow its optional input props.
+/** Scalar fields of a modal whose local refs or computations read optional props.
  * Use one transient module per sheet. No user data goes into a URL, persisted
  * router history or diagnostic record. Only a committed reply is consumed. */
 function contract(source: ts.SourceFile) {
@@ -76,20 +76,41 @@ function contract(source: ts.SourceFile) {
       const kind = p.type.getText()
       if (!['string', 'number', 'boolean'].includes(kind)) return
       const seed = defaults ? field(d.initializer.arguments[1], name) : undefined
-      if (seed && !(ts.isNumericLiteral(seed) || ts.isStringLiteral(seed))) return
+      if (
+        seed &&
+        !(
+          ts.isNumericLiteral(seed) ||
+          ts.isStringLiteral(seed) ||
+          seed.kind === ts.SyntaxKind.TrueKeyword ||
+          seed.kind === ts.SyntaxKind.FalseKeyword
+        )
+      )
+        return
       fields.set(name, { type: kind, seed: seed?.getText() ?? 'undefined' })
     }
-    if (
-      !fields.size ||
-      ![...fields.keys()].every((key) =>
-        source.statements.some(
-          (st) =>
-            ts.isVariableStatement(st) &&
-            st.declarationList.declarations.some((v) => v.name.getText() === key),
-        ),
+    const used = new Set<string>()
+    const props = d.name.text
+    function collect(node: ts.Node) {
+      if (
+        ts.isPropertyAccessExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === props
       )
-    )
-      return
+        used.add(node.name.text)
+      ts.forEachChild(node, collect)
+    }
+    for (const statement of source.statements)
+      if (ts.isVariableStatement(statement))
+        for (const item of statement.declarationList.declarations) {
+          const init = item.initializer
+          if (
+            init &&
+            ts.isCallExpression(init) &&
+            ['ref', 'computed'].includes(init.expression.getText())
+          )
+            collect(init)
+        }
+    if (!fields.size || ![...fields.keys()].every((key) => used.has(key))) return
     return { fields, statement: s, props: d.name.text }
   }
 }
@@ -169,7 +190,7 @@ export function modalValues(setup: NativeSetup) {
           !init ||
           !ts.isCallExpression(init) ||
           !ts.isIdentifier(d.name) ||
-          !fields.has(d.name.text)
+          !['computed', 'ref'].includes(init.expression.getText())
         )
           continue
         const getter = init.expression.getText() === 'computed'
@@ -182,6 +203,7 @@ export function modalValues(setup: NativeSetup) {
           new Map(keys.map((key) => [key, input(key) + '.value'])),
           initial,
         )
+        if (text === body.getText()) continue
         if (getter) initial.set(d.name.text, '(' + text + ')')
         setup.replace(body, text)
       }
@@ -228,11 +250,14 @@ export function modalValues(setup: NativeSetup) {
             path.text !== route.path ||
             !options ||
             !ts.isObjectLiteralExpression(options) ||
-            options.properties.length !== 2 ||
-            !field(options, 'modal')
+            !(
+              options.properties.length === 1 ||
+              (options.properties.length === 2 && field(options, 'modal'))
+            )
           )
             continue
-          const modal = modalOptions(field(options, 'modal')!)
+          const presentation = field(options, 'modal')
+          const modal = presentation ? modalOptions(presentation) : route.modal
           if (!modal) continue
           const args = field(options, 'props')
           if (!args || !ts.isObjectLiteralExpression(args)) continue
@@ -243,18 +268,25 @@ export function modalValues(setup: NativeSetup) {
               : undefined
           if (
             !spread &&
-            (args.properties.length !== keys.length || !keys.every((k) => field(args, k)))
+            (!args.properties.every(
+              (p) =>
+                ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && fields.has(p.name.text),
+            ) ||
+              new Set(args.properties.map((p) => p.name?.getText())).size !==
+                args.properties.length)
           )
             continue
           if (spread && !shape(spread, '$filters.value')) continue
           const name = variable.name.getText()
-          const number = call.typeArguments?.[0]?.kind === ts.SyntaxKind.NumberKeyword
+          const type = call.typeArguments?.[0]?.getText()
+          const scalar = type && ['number', 'string', 'boolean'].includes(type) ? type : undefined
           const next = fn.body!.statements[fn.body!.statements.indexOf(s) + 1]
           if (!next || !ts.isIfStatement(next)) continue
-          if (number) {
-            if (!shape(next.expression, "typeof $value==='number'", new Map([['$value', name]])))
-              continue
-            setup.replace(next.expression, name + '!==undefined')
+          if (scalar) {
+            const names = new Map([['$value', name]])
+            if (shape(next.expression, "typeof $value==='" + scalar + "'", names))
+              setup.replace(next.expression, name + '!==undefined')
+            else if (!shape(next.expression, '$value!==undefined', names)) continue
           } else {
             if (next.expression.getText() !== name || !ts.isBlock(next.thenStatement)) continue
             const set = next.thenStatement.statements[0]
@@ -271,17 +303,19 @@ export function modalValues(setup: NativeSetup) {
             )
           }
           connect()
-          setup.presentations.push({ path: route.path, modal })
+          if (presentation) setup.presentations.push({ path: route.path, modal })
           const assign = keys.map(
             (k) =>
               input(k) +
               '.value=' +
-              (spread ? spread.getText() + '.' + k : field(args, k)!.getText()),
+              (spread
+                ? spread.getText() + '.' + k
+                : (field(args, k)?.getText() ?? fields.get(k)!.seed)),
           )
           setup.replace(
             s,
             assign.join('\n') +
-              `\nconst ${name}=await ${call.expression.getText()}<${number ? 'number' : 'boolean'}>(${path.getText()})`,
+              `\nconst ${name}=await ${call.expression.getText()}<${scalar ?? 'boolean'}>(${path.getText()})`,
           )
         }
   }

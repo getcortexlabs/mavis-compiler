@@ -9,6 +9,8 @@ private struct MvRouteStep: Hashable {
 
 struct MvRouteHost<Page: View>: View {
     @Binding var stack: [String]
+    @Namespace private var zoom
+    @State private var links = MvZoomLinks()
     let routes: [(String, MvRouteModal?)]
     var offset = 0
     @ViewBuilder let page: (String, Bool, Int) -> Page
@@ -27,9 +29,17 @@ struct MvRouteHost<Page: View>: View {
         })
         NavigationStack(path: path) {
             ZStack {
-                if let root = visible.first { page(root, false, offset).id(root) }
+                if let root = visible.first {
+                    page(root, false, offset).id(root)
+                        .environment(\.mvZoom, MvZoomContext(namespace: zoom, depth: offset, links: links))
+                }
             }
-            .navigationDestination(for: MvRouteStep.self) { step in page(step.location, true, step.index) }
+            .navigationDestination(for: MvRouteStep.self) { step in
+                let key = MvZoomKey(depth: step.index, route: step.location)
+                page(step.location, true, step.index)
+                    .environment(\.mvZoom, MvZoomContext(namespace: zoom, depth: step.index, links: links))
+                    .modifier(MvZoomDestination(source: links.sources[key], namespace: zoom))
+            }
         }
         .sheet(isPresented: Binding(get: { modal != nil }, set: { isShown in
             if !isShown, modal != nil, stack.dropFirst(boundary).first == modal { stack = visible }

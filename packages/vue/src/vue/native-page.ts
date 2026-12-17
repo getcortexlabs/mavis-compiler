@@ -118,13 +118,19 @@ export function nativePage(setup: NativeSetup) {
         shape(
           g.body,
           `()=> {
-      $position.scroll({object,eventName:'scroll'})
+      $position.$handler({object,eventName:'scroll'})
       $style.value=(object as ScrollView).verticalOffset<$height.value-$gap-$top.value?'light':'dark'
     }`,
           match,
         ),
     )
-    if (!scroll) continue
+    if (
+      !scroll ||
+      !setup
+        .directives('bind', 'statusBarStyle')
+        .some((d) => d.value === match.get('$style') && d.element.tag === 'Page')
+    )
+      continue
     setup.add("import {computed as mvMeasure} from 'nativescript-vue'")
     setup.replace(
       height.initializer,
@@ -144,7 +150,11 @@ export function nativePage(setup: NativeSetup) {
         d.value === scroll.name?.text &&
         d.p.arg?.loc.source === 'scroll'
       )
-        setup.edit(d.start, d.end, `@scroll="${match.get('$position')}.scroll"`)
+        setup.edit(
+          d.start,
+          d.end,
+          `@scroll="${match.get('$position')}.${match.get('$handler')}" :mvStatusBoundary="${match.get('$height')} - ${match.get('$gap')} - ${match.get('$top')}"`,
+        )
     }
     for (const d of setup.directives('bind', 'statusBarStyle'))
       if (d.value === match.get('$style')) setup.edit(d.start, d.end)

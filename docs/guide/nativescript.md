@@ -205,7 +205,7 @@ const position = useTravelScroll()
 const confirmed = await router.pushForResult<boolean>('/notes')
 ```
 
-The destination can call `router.back({ result: true })`. A dismissal without a reply gives the caller no value. Results can be a boolean, string or number. A form can also pass optional scalar props to a leaf modal and receive a number or a flat object with those same fields. Declare a local ref or computed value for each input, and check for a reply before applying the result. The generated app keeps inputs and replies in memory, separate from URLs and saved navigation. Open one instance of each form at a time.
+The destination can call `router.back({ result: true })`. A dismissal without a reply gives the caller no value. Results can be a boolean, string or number. A form can also pass optional scalar props to a leaf modal and receive a scalar or a flat object with those same fields. The local ref or computed value may have a different name from the prop. Omitted inputs reset to their literal defaults or `undefined` on every call. Check the response with `typeof` or `!== undefined` so that cancelling is distinct from returning `false`, zero or an empty string. The generated app keeps inputs and replies in memory, separate from URLs and saved navigation. Open one instance of each form at a time.
 
 Use consistent literal presentation options for a given route. iOS supports `detents: ['large']` and `detents: ['medium', 'large']` with an optional grabber. Android supports `sheet: { state: 'expanded', skipCollapsed: true }`.
 
@@ -214,7 +214,22 @@ Use consistent literal presentation options for a given route. iOS supports `det
 - A catalog can supply a page action through `usePageActions` and a shared injection key. The supported pattern derives the title from membership in a list of IDs and dispatches a toggle. Every path to a consumer needs a provider. A long press on a linked card opens its preview and actions. Moving past the gesture threshold cancels preparation.
 - A local catalog loader resolves synchronously, so a `Deferred` boundary shows its content immediately. A gallery can save its index with `usePageState`. An editor can save a typed draft and ask for confirmation before popping a live, modified page.
 - A diagnostics viewer can refresh the bounded recording and use `Utils.copyToClipboard` to copy a text snapshot. The native JSON contains redacted events, checkpoints and gaps. The event fields differ from the JavaScript router.
-- The layout can use `Screen.mainScreen.widthDIPs` for measured dimensions, individual corner radii, bold spans and a selected accessibility state. Native pages use the host safe area and standard transitions. A custom shared-element zoom and status bar changes while scrolling are not reproduced.
+- The layout can use `Screen.mainScreen.widthDIPs` for measured dimensions, individual corner radii, bold spans and a selected accessibility state. The page scroll adapter can change the status bar from light to dark icons when the header scrolls away. The threshold is capped at the last scrollable position on shorter pages.
+- For a typed record with a string `title` and an `image` field, a NativeScript image bound to that field can use the title as its accessible name. Use `accessibilityLabel` to give it a more specific description.
+
+### Shared images
+
+Use a single tagged image inside a zoom link and repeat its tag on the destination image. A menu and a preload handler are optional.
+
+```vue
+<RouterLink to="/saved/Kyoto" zoom>
+  <GridLayout height="180">
+    <Image src="~/assets/kyoto.jpg" sharedTransitionTag="kyoto" accessibilityLabel="Kyoto" />
+  </GridLayout>
+</RouterLink>
+```
+
+On iOS 18 and later, SwiftUI zooms the page from the source image. Earlier iOS versions and Reduce Motion use standard navigation. Compose matches the two images by destination, depth and tag in the current stack. The native animation does not run JavaScript transition callbacks.
 
 ### Local route data
 

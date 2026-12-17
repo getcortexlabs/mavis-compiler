@@ -603,7 +603,11 @@ class Narrowing {
       case 'layers':
         return { ...node, children: this.views(node.children) }
       case 'scroll':
-        return { ...node, content: this.view(node.content) }
+        return {
+          ...node,
+          content: this.view(node.content),
+          ...(node.statusBoundary && { statusBoundary: this.widen(node.statusBoundary) }),
+        }
       case 'tabs':
         return {
           ...node,
@@ -654,6 +658,8 @@ class Narrowing {
         return {
           ...node,
           alt: this.retype(node.alt),
+          ...(node.transitionTag && { transitionTag: this.retype(node.transitionTag) }),
+          ...(node.zoomRoute && { zoomRoute: this.retype(node.zoomRoute) }),
           source:
             node.source.kind !== 'asset'
               ? { ...node.source, value: this.retype(node.source.value) }

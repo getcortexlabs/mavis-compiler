@@ -266,7 +266,7 @@ export function alone(node: ir.Layers): ir.Boxed | undefined {
   if (!child || others.length > 0 || !isBoxed(child)) return undefined
   const style = { ...child.style }
   for (const axis of AXES) {
-    if (node.style[EXTENT[axis]] !== undefined) continue
+    if (node.style[EXTENT[axis]] !== undefined || node.style.measured?.[EXTENT[axis]]) continue
     if (style[EXTENT[axis]] === 'fill') delete style[EXTENT[axis]]
     delete style[axis]
   }
@@ -279,7 +279,8 @@ export function alone(node: ir.Layers): ir.Boxed | undefined {
  * with a text field or a scroll view that is not to be as large as it is let be.
  */
 function fitted(node: ir.Boxed, site: Site): string[] {
-  const hugs = (axis: ir.Axis) => node.style[EXTENT[axis]] === undefined
+  const hugs = (axis: ir.Axis) =>
+    node.style[EXTENT[axis]] === undefined && !node.style.measured?.[EXTENT[axis]]
   const fixed = (requested: ir.Axis[]) => {
     const axes = requested.filter(
       (axis) => axis !== 'horizontal' || node.style.maxWidth === undefined,

@@ -227,6 +227,10 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         `MvPicture(source: ${src}, alt: ${expression(node.alt, site)}, fill: ${node.fit === 'cover'})`,
       )
       modified([...inner, ...outer, '.clipped()'], true)
+      if (node.zoomRoute && node.transitionTag)
+        out.line(
+          `.modifier(MvZoomSource(route: ${expression(node.zoomRoute, site)}, tag: ${expression(node.transitionTag, site)}))`,
+        )
       break
     }
     case 'navigation': {
@@ -378,9 +382,10 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
         view(node.content, out, { ...site, within: undefined })
         if (node.pageScroll)
           out.line(
-            `.background(MvPageScroll(entry: mvRouteEntry, key: ${quoted(node.pageScroll)}))`,
+            `.background(MvPageScroll(entry: mvRouteEntry, key: ${quoted(node.pageScroll)}${node.statusBoundary ? ', statusBoundary: Double(' + expression(node.statusBoundary, site) + ')' : ''}))`,
           )
       })
+      if (node.statusBoundary && site.platform === 'mobile') out.line('.modifier(MvScrollStatus())')
       if (node.indicators !== undefined)
         out.line(`.scrollIndicators(.${node.indicators ? 'visible' : 'hidden'})`)
       modified([...inner, ...outer], false)

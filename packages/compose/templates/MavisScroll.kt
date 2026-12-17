@@ -19,11 +19,13 @@ import kotlin.math.roundToInt
  * content than the saved position. Don't overwrite it with a temporary zero. */
 @Composable
 internal fun MvScroll(modifier: Modifier, vertical: Boolean, indicators: Boolean,
+                      statusBoundary: Double? = null,
                       entry: String? = null, read: () -> Double? = { null },
                       write: (Double) -> Unit = {}, persist: () -> Unit = {},
                       content: @Composable BoxScope.() -> Unit) {
     val density = LocalDensity.current.density
     val state = rememberScrollState()
+    /* status */
     if (entry != null) LaunchedEffect(entry, density, state) {
         val target = ((read() ?: 0.0) * density).roundToInt()
         if (target > 0) {

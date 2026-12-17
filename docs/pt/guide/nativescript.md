@@ -205,7 +205,7 @@ const position = useTravelScroll()
 const confirmed = await router.pushForResult<boolean>('/notes')
 ```
 
-O destino pode chamar `router.back({ result: true })`. Fechar sem responder deixa o resultado vazio. A resposta pode ser um booleano, texto ou número. Um formulário também pode enviar props escalares opcionais para uma rota modal sem filhos e receber um número ou um objeto simples com os mesmos campos. Declare um ref ou computed local para cada entrada e confira se houve resposta antes de aplicar o resultado. O app mantém esses valores em memória, fora da URL e do histórico salvo. Abra uma instância por formulário de cada vez.
+O destino pode chamar `router.back({ result: true })`. Fechar sem responder deixa o resultado vazio. A resposta pode ser um booleano, texto ou número. Um formulário também pode enviar props escalares opcionais para uma rota modal sem filhos e receber um escalar ou um objeto simples com os mesmos campos. O ref ou computed local pode ter outro nome. Em cada chamada, as props omitidas voltam ao padrão literal ou a `undefined`. Confira a resposta com `typeof` ou `!== undefined` para distinguir o cancelamento de uma resposta com `false`, zero ou texto vazio. O app mantém esses valores em memória, fora da URL e do histórico salvo. Abra uma instância por formulário de cada vez.
 
 Use as mesmas opções literais de apresentação em todas as chamadas de uma rota. O iOS aceita `detents: ['large']` e `detents: ['medium', 'large']` com alça opcional. O Android aceita `sheet: { state: 'expanded', skipCollapsed: true }`.
 
@@ -214,7 +214,22 @@ Use as mesmas opções literais de apresentação em todas as chamadas de uma ro
 - Um catálogo pode oferecer uma ação por `usePageActions` e uma chave de injeção compartilhada. O padrão aceito define o título pela presença de um ID na lista e permite adicioná-lo ou removê-lo. Todos os caminhos até o componente que usa a ação precisam de um provedor. Um toque longo no cartão abre a prévia com as ações. Arrastar além do limite do gesto cancela o preparo.
 - A consulta a um catálogo local é síncrona, então `Deferred` mostra o conteúdo de imediato. Uma galeria pode guardar o índice em `usePageState`. Um editor pode guardar um rascunho tipado e pedir confirmação antes de voltar com alterações pendentes.
 - Uma tela de diagnóstico pode atualizar a captura limitada e usar `Utils.copyToClipboard` para copiar o texto. O JSON nativo inclui eventos, pontos de controle e lacunas, sem valores de parâmetros. Os campos dos eventos diferem dos do router em JavaScript.
-- O layout aceita medidas a partir de `Screen.mainScreen.widthDIPs`, raios de canto individuais, trechos em negrito e indicação de seleção para acessibilidade. As páginas usam a área segura e as transições padrão da plataforma. O zoom personalizado entre imagens e a mudança da barra de status durante a rolagem ficam de fora.
+- O layout aceita medidas a partir de `Screen.mainScreen.widthDIPs`, raios de canto individuais, trechos em negrito e indicação de seleção para acessibilidade. O adaptador de rolagem pode mudar os ícones da barra de status de claros para escuros quando o cabeçalho sai de vista. Em páginas curtas, o limite de troca vai até o último ponto de rolagem.
+- Quando um registro tipado tem `title` de texto e um campo `image`, a imagem vinculada a esse campo pode usar o título como nome acessível. Use `accessibilityLabel` para fornecer uma descrição mais específica.
+
+### Imagens compartilhadas
+
+Coloque uma única imagem identificada dentro do link com zoom e repita a mesma etiqueta na imagem de destino. O menu e o preparo antecipado são opcionais.
+
+```vue
+<RouterLink to="/saved/Kyoto" zoom>
+  <GridLayout height="180">
+    <Image src="~/assets/kyoto.jpg" sharedTransitionTag="kyoto" accessibilityLabel="Kyoto" />
+  </GridLayout>
+</RouterLink>
+```
+
+A partir do iOS 18, o SwiftUI amplia a página a partir da imagem de origem. Versões anteriores do iOS e a opção Reduzir Movimento usam a navegação padrão. O Compose associa as imagens por destino, profundidade e etiqueta na pilha atual. A animação nativa não executa callbacks de transição em JavaScript.
 
 ### Dados locais da rota
 

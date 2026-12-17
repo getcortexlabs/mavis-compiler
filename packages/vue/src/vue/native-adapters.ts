@@ -1,5 +1,5 @@
 import { routeEditor } from './route-editor.js'
-import { cardMenu, preparation } from './card-menu.js'
+import { cardMenu, preparation, sharedLinks } from './card-menu.js'
 import { nativePage, gallery } from './native-page.js'
 import { modalValues } from './modal-values.js'
 import { recording } from './recording.js'
@@ -10,6 +10,7 @@ import type { pageActions } from './page-actions.js'
 
 export function nativeAdapters(setup: NativeSetup, actions: ReturnType<typeof pageActions>) {
   cardMenu(setup, actions)
+  sharedLinks(setup)
   preparation(setup)
   nativePage(setup)
   gallery(setup)

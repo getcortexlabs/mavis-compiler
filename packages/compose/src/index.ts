@@ -685,7 +685,9 @@ export const compose: ir.Backend = {
     const base = app ? kotlinPackage(app.identifier) : VIEWS_PACKAGE
     let tabs = false
     let advancedFields = false
-    let pictures = false
+    let pictures = false,
+      sharedImages = false,
+      statusBar = false
     let networkImages = false
     let interactions = false,
       anchoredLists = false
@@ -716,6 +718,8 @@ export const compose: ir.Backend = {
             anchoredLists = true
           if (n.kind === 'tabs') tabs = true
           if (n.kind === 'scroll' && (n.pageScroll || n.indicators)) trackedScroll = true
+          if (n.kind === 'scroll' && n.statusBoundary && platform === 'mobile') statusBar = true
+          if (n.kind === 'picture' && n.transitionTag) sharedImages = true
           if (
             n.kind === 'datePicker' ||
             n.kind === 'slider' ||
@@ -966,7 +970,19 @@ export const compose: ir.Backend = {
     )
     if (module.components.some((each) => each.links))
       own('designsystem', 'Links.kt', template('MavisLinks.kt'))
-    if (trackedScroll) own('designsystem', 'Scroll.kt', template('MavisScroll.kt'))
+    if (trackedScroll)
+      own(
+        'designsystem',
+        'Scroll.kt',
+        template('MavisScroll.kt').replace(
+          '    /* status */\n',
+          statusBar
+            ? '    if(statusBoundary != null) MvStatusBar(remember(state,density,statusBoundary) { derivedStateOf { state.maxValue <= 0 || state.value.toDouble() < minOf(statusBoundary * density, state.maxValue.toDouble()) } }.value)\n'
+            : '',
+        ),
+      )
+    if (statusBar) own('designsystem', 'StatusBar.kt', template('MavisStatusBar.kt'))
+    if (sharedImages || routedModals) own('designsystem', 'Zoom.kt', template('MavisZoom.kt'))
     if (module.stores?.some((s) => s.routeHistory))
       own(
         'designsystem',
@@ -1002,6 +1018,7 @@ export const compose: ir.Backend = {
         'designsystem',
         'RouteHost.kt',
         template('MavisRouteHost.kt')
+          .replace('/* zoom */ false', String(sharedImages))
           .replace('mavis.generated.platform.routeMatches', base + '.platform.routeMatches')
           .replace(
             'androidx.compose.material3.*',
