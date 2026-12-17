@@ -369,6 +369,18 @@ function component(
       out.line(
         `MvPersist(__mvStore, ${quote(s.storageKey!)}, ${codec(s.type, ctx)}) { __mvState.${name(s.name)} }`,
       )
+    if (c.pageEvents) {
+      out.block('if (MvActive.current) {', () => {
+        out.block('DisposableEffect(__mvState) {', () => {
+          if (c.pageEvents?.enter) out.line(`__mvState.${name(c.pageEvents.enter)}()`)
+          out.line(
+            c.pageEvents?.leave
+              ? `onDispose { __mvState.${name(c.pageEvents.leave)}() }`
+              : 'onDispose {}',
+          )
+        })
+      })
+    }
     if (c.leaveGuard) {
       const g = c.leaveGuard
       out.line(
@@ -932,7 +944,7 @@ export const compose: ir.Backend = {
         ? 'import androidx.compose.runtime.*\nimport kotlinx.coroutines.launch'
         : 'import androidx.compose.runtime.*'
       const layers: Layer[] = [
-        ...(s.routeIntent ? (['platform'] as const) : []),
+        ...(s.routeIntent || s.routeInputs || s.routeHooks ? (['platform'] as const) : []),
         ...(storage.json || s.state.some((state) => state.storageKey) ? (['data'] as const) : []),
         ...(helpers.size ? (['util'] as const) : []),
       ]
@@ -1263,6 +1275,11 @@ function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
         }
       })
     }
+    for (const { source, pattern, initial } of s.routeInputs ?? []) {
+      out.line(
+        `internal val ${name(source.name)} = MvRouteInputs<${type(source.type, ctx)}>(${quote(pattern)}, ${expr(initial, ctx)})`,
+      )
+    }
     const restore = s.routeRestore
     if (restore) {
       const list = (paths: string[]) => 'listOf(' + paths.map((p) => quote(p)).join(', ') + ')'
@@ -1300,9 +1317,12 @@ function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
         : initial
       const field = name(state.name)
       const held = type(state.type, ctx)
-      const frame = (diagnostics?.frames ?? restore?.frames ?? s.routeResults)?.find(
-        (f) => f.path === state.name,
-      )
+      const frame = (
+        diagnostics?.frames ??
+        restore?.frames ??
+        s.routeResults ??
+        s.routeHooks?.frames
+      )?.find((f) => f.path === state.name)
       if (frame) {
         const value = '__mv_' + state.name
         const start = restore ? `saved[${quote(frame.name)}] ?: ${seed}` : seed
@@ -1316,12 +1336,31 @@ function store(s: ir.Store, out: ir.Writer, ctx: Context): void {
               out.line(
                 `if (history.blocked(${quote(frame.name)}, ${value}, next) { ${field} = next }) return`,
               )
+            if (diagnostics)
+              out.line(
+                `val operation = if (next.size < ${value}.size) "back" else if (next.size == ${value}.size) "replace" else "push"`,
+              )
+            if (s.routeHooks?.writes.some((w) => w.from)) out.line(`val previous = ${value}`)
+            for (const { source } of s.routeInputs ?? []) {
+              const input = expr(source, ctx)
+              out.line(
+                `${input} = ${name(source.name)}.update(${quote(frame.name)}, ${value}, next, ${input})`,
+              )
+            }
             out.line(`${value} = next`)
             if (s.routeResults) out.line(`MvRouteResults.changed(${quote(frame.name)}, next)`)
             if (restore) out.line('persist()')
+            for (const write of s.routeHooks?.writes ?? []) {
+              const path = (write.from ? 'previous' : 'next') + '.lastOrNull().orEmpty()'
+              out.line(
+                expr(write.target, ctx) + ' = ' + (write.full ? path : 'routePath(' + path + ')'),
+              )
+            }
             if (!diagnostics) return
-            out.line(`diagnostics.event(${quote(frame.name)}, next.lastOrNull().orEmpty())`)
-            out.line('capture("navigation")')
+            out.line(
+              `diagnostics.event(${quote(frame.name)}, next.lastOrNull().orEmpty(), operation)`,
+            )
+            out.line('capture("event")')
           })
         })
       } else if (!state.setting) out.line(`var ${field}: ${held} by mutableStateOf(${seed})`)

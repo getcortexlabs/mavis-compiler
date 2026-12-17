@@ -232,7 +232,8 @@ export function packaged(
     extra.push('"com.google.maps.android:maps-compose:6.7.2"')
   if (has('util/Lists.kt'))
     extra.push('"org.jetbrains.kotlinx:kotlinx-collections-immutable:0.4.0"')
-  if (has('data/Json.kt')) extra.push('"org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1"')
+  if (has('data/Json.kt') || has('model/RouteDiagnostics.kt'))
+    extra.push('"org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1"')
   const coordinates = needed.dependencies[android ? 'android' : 'desktop']
   for (const coordinate of coordinates) extra.push(JSON.stringify(coordinate))
   if (refreshes && !coordinates.some((each) => each.startsWith('androidx.work:work-runtime')))

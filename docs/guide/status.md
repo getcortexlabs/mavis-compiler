@@ -69,6 +69,10 @@ Vue, React and Dart compile to SwiftUI for iOS and macOS and to Compose for Andr
 | Glass                       | `Glass` and `GlassGroup` with a native Apple material and a Compose translucent fallback                                                                                                                                                                                                                                                                                                                                                                 |
 | Styles                      | `<style scoped>` with rules for classes and tags, [inside one another and together](/guide/layout-and-style#selectors), and the same properties as attributes: size, alignment, margin, padding, colors, corners, font, [borders, shadows and text](/guide/layout-and-style#borders-shadows-and-text); [classes and values that change with a condition](/guide/layout-and-style#styles-that-change)                                                     |
 
+## In development for 0.10.0
+
+The [native router](/guide/nativescript#vue-router-ns) supports stacked modal forms, simple entry guards and ref updates after navigation. Local indices can load in the background and the viewer reads v2 diagnostic recordings.
+
 ## New in 0.9.0 {#release}
 
 Version `0.9.0` builds [NativeScript-Vue apps](/guide/nativescript) from `app.ts`. Follow the [quick start](/guide/quick-start#existing-nativescript-app) or generate the iOS and Android projects for [Expenses](/guide/example#nativescript).
@@ -77,7 +81,7 @@ Version `0.9.0` builds [NativeScript-Vue apps](/guide/nativescript) from `app.ts
 - With [vue-router-ns](/guide/nativescript#vue-router-ns), each tab can keep its own stack and restore its scroll position. The guide covers deep links, form replies and native zoom between pages.
 - The compiler also supports [text and numbers in conditions](/guide/conditions-and-lists#a-condition-is-a-boolean), [validation in synchronous functions](/guide/async-and-errors#shared-validation) and [compound CSS selectors](/guide/layout-and-style#selectors).
 
-The adapters recognize code patterns at compile time. Local catalog lookups run synchronously. Open one instance of each form at a time. Check the [NativeScript limits](/guide/nativescript#what-is-not-supported-yet) before migrating an app.
+The adapters recognize code patterns at compile time. Local catalog lookups run synchronously. Check the [NativeScript limits](/guide/nativescript#what-is-not-supported-yet) before migrating an app.
 
 ## Refused
 

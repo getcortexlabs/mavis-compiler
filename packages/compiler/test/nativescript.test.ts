@@ -433,6 +433,28 @@ function next() { selected.value = 0 }
 }
 
 describe('NativeScript-Vue', () => {
+  it('skips decorative private-use glyphs and keeps labels and descriptions readable', () => {
+    const dir = project({
+      'src/App.vue': `<template><Page><StackLayout>
+        <Label text="&#xe001;" isUserInteractionEnabled="false"/>
+        <Label text="Hello" isUserInteractionEnabled="false"/>
+        <Label text="&#xe002;" isUserInteractionEnabled="false" accessibilityLabel="Info"/>
+    </StackLayout></Page></template>`,
+    })
+    for (const target of ['swiftui', 'compose'] as const) {
+      const result = build(dir, 'src/App.vue', target)
+      expect(result.diagnostics).toEqual([])
+      const code = file(result, target === 'swiftui' ? 'App.swift' : 'App.kt')
+      expect(
+        code.split(
+          target === 'swiftui' ? '.accessibilityHidden(true)' : '.mvAccess(hidden = true)',
+        ),
+      ).toHaveLength(2)
+      expect(code).toContain('Info')
+      expect(code).toContain('Hello')
+    }
+  })
+
   it('requires page actions to have an ancestor provider', () => {
     const dir = project({
       'src/state.ts': `import {ref} from 'nativescript-vue'

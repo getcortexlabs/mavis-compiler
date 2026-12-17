@@ -85,39 +85,88 @@ export function readGuard(
     call.getStart() < factory.getEnd()
   )
     return
-  const fn = call.arguments[0]!
+  return guardPolicy(call.arguments[0]!, true)
+}
+
+/** A named function must be a local declaration, never an arbitrary value
+ * obtained from an import, mutable binding or conditional registration. */
+function callback(value: ts.Expression) {
+  if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) return value
+  if (!ts.isIdentifier(value)) return
+  for (const statement of value.getSourceFile().statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === value.text) return statement
+    if (
+      !ts.isVariableStatement(statement) ||
+      !(statement.declarationList.flags & ts.NodeFlags.Const) ||
+      statement.end >= value.getStart()
+    )
+      continue
+    const init = statement.declarationList.declarations.find(
+      (d) => ts.isIdentifier(d.name) && d.name.text === value.text,
+    )?.initializer
+    if (init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init))) return init
+  }
+}
+
+export function guardPolicy(value: ts.Expression, global: boolean): RouteGuard | undefined {
+  const fn = callback(value)
   if (
-    !ts.isArrowFunction(fn) ||
-    fn.modifiers?.length ||
-    fn.parameters.length !== 1 ||
+    !fn?.body ||
     !ts.isBlock(fn.body) ||
-    fn.body.statements.length !== 1
+    fn.asteriskToken ||
+    fn.modifiers?.some((m) => m.kind !== ts.SyntaxKind.AsyncKeyword) ||
+    fn.parameters.length > 3 ||
+    (global && !fn.parameters.length) ||
+    fn.parameters.some((p) => !ts.isIdentifier(p.name) || p.initializer || p.dotDotDotToken)
   )
     return
-  const arg = fn.parameters[0]!
-  if (!ts.isIdentifier(arg.name) || arg.initializer || arg.dotDotDotToken) return
-  const to = arg.name.text
-  const test = fn.body.statements[0]!
+  const [test, otherwise, extra] = fn.body.statements
+  if (
+    !test ||
+    extra ||
+    (otherwise &&
+      (!ts.isReturnStatement(otherwise) ||
+        (otherwise.expression && otherwise.expression.kind !== ts.SyntaxKind.TrueKeyword)))
+  )
+    return
+  const arg = fn.parameters[0]
+  const to = arg?.name.getText()
   if (!ts.isIfStatement(test) || test.elseStatement) return
-  const condition = test.expression
+  let condition = test.expression
+  let meta = ''
+  if (global) {
+    if (
+      !ts.isBinaryExpression(condition) ||
+      condition.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken
+    )
+      return
+    const { left, right } = condition
+    const check = ts.isPropertyAccessExpression(left) ? left : right
+    if (
+      !ts.isPropertyAccessExpression(check) ||
+      !ts.isPropertyAccessExpression(check.expression) ||
+      check.expression.name.text !== 'meta' ||
+      !ts.isIdentifier(check.expression.expression) ||
+      check.expression.expression.text !== to
+    )
+      return
+    meta = check.name.text
+    condition = check === left ? right : left
+  }
+  const ref =
+    ts.isPrefixUnaryExpression(condition) && condition.operator === ts.SyntaxKind.ExclamationToken
+      ? condition.operand
+      : ts.isBinaryExpression(condition) &&
+          condition.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+          condition.right.kind === ts.SyntaxKind.FalseKeyword
+        ? condition.left
+        : undefined
   if (
-    !ts.isBinaryExpression(condition) ||
-    condition.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken
-  )
-    return
-  const { left, right } = condition
-  if (
-    !ts.isPropertyAccessExpression(left) ||
-    !ts.isPropertyAccessExpression(left.expression) ||
-    left.expression.name.text !== 'meta' ||
-    !ts.isIdentifier(left.expression.expression) ||
-    left.expression.expression.text !== to ||
-    !ts.isPrefixUnaryExpression(right) ||
-    right.operator !== ts.SyntaxKind.ExclamationToken ||
-    !ts.isPropertyAccessExpression(right.operand) ||
-    right.operand.name.text !== 'value' ||
-    !ts.isIdentifier(right.operand.expression) ||
-    right.operand.expression.text === to
+    !ref ||
+    !ts.isPropertyAccessExpression(ref) ||
+    ref.name.text !== 'value' ||
+    !ts.isIdentifier(ref.expression) ||
+    fn.parameters.some((p) => p.name.getText() === ref.expression.getText())
   )
     return
   const branch = test.thenStatement
@@ -127,12 +176,17 @@ export function readGuard(
   const result = returned.expression
   const obj = fields(result, ['path', 'query'])
   const path = obj?.get('path') ?? result
-  if (!ts.isStringLiteralLike(path) || !path.text.startsWith('/') || /[?#:]/.test(path.text)) return
+  const reject = result.kind === ts.SyntaxKind.FalseKeyword
+  if (
+    !reject &&
+    (!ts.isStringLiteralLike(path) || !path.text.startsWith('/') || /[?#:]/.test(path.text))
+  )
+    return
   const guard: RouteGuard = {
-    file: call.getSourceFile().fileName,
-    ref: right.operand.expression.text,
-    meta: left.name.text,
-    redirect: path.text,
+    file: value.getSourceFile().fileName,
+    ref: ref.expression.text,
+    meta,
+    redirect: ts.isStringLiteralLike(path) ? path.text : '',
   }
   if (obj?.has('query')) {
     const query = obj.get('query')!
@@ -151,6 +205,61 @@ export function readGuard(
     guard.query = field.name.text
   }
   return guard
+}
+
+/** A committed navigation can project either location to imported text refs.
+ * Reject the entire callback if any side effect cannot be represented. */
+export function afterHook(call: ts.CallExpression, factory: ts.ObjectLiteralExpression) {
+  const owner = factory.parent.parent
+  if (
+    !ts.isVariableDeclaration(owner) ||
+    !ts.isIdentifier(owner.name) ||
+    !ts.isPropertyAccessExpression(call.expression) ||
+    call.expression.name.text !== 'afterEach' ||
+    call.expression.expression.getText() !== owner.name.text ||
+    call.arguments.length !== 1 ||
+    !ts.isExpressionStatement(call.parent) ||
+    !ts.isSourceFile(call.parent.parent) ||
+    call.getStart() < factory.getEnd()
+  )
+    return
+  const fn = callback(call.arguments[0]!)
+  if (
+    !fn?.body ||
+    fn.asteriskToken ||
+    fn.modifiers?.length ||
+    fn.parameters.length < 1 ||
+    fn.parameters.length > 2 ||
+    fn.parameters.some((p) => !ts.isIdentifier(p.name) || p.initializer || p.dotDotDotToken)
+  )
+    return
+  const args = fn.parameters.map((p) => p.name.getText())
+  const effects = []
+  const statements = ts.isBlock(fn.body) ? fn.body.statements : [fn.body]
+  for (const statement of statements) {
+    const expr = ts.isExpressionStatement(statement) ? statement.expression : statement
+    if (!ts.isBinaryExpression(expr) || expr.operatorToken.kind !== ts.SyntaxKind.EqualsToken)
+      return
+    const { left, right } = expr
+    if (
+      !ts.isPropertyAccessExpression(left) ||
+      left.name.text !== 'value' ||
+      !ts.isIdentifier(left.expression) ||
+      args.includes(left.expression.text) ||
+      !ts.isPropertyAccessExpression(right) ||
+      !ts.isIdentifier(right.expression) ||
+      !args.includes(right.expression.text) ||
+      !['path', 'fullPath'].includes(right.name.text)
+    )
+      return
+    effects.push({
+      file: call.getSourceFile().fileName,
+      ref: left.expression.text,
+      from: right.expression.text === args[1],
+      full: right.name.text === 'fullPath',
+    })
+  }
+  return effects.length ? effects : undefined
 }
 
 /** Literal limits can include a product, e.g. 512 * 1024. */

@@ -141,7 +141,7 @@ export function routerAction(node: ts.CallExpression, context: Context): ir.Stat
       ? routeLocation(to, context)
       : lowerExpression(to, context)
     if (target.type.kind !== 'string') throw fail(to, 'Prepare a path or named route')
-    const budget = stores.routeBudgets?.[method] ?? { maxEntries: 16, ttl: 30000 }
+    const budget = stores.routeBudgets?.[method] ?? { maxEntries: 16, ttl: 30000, concurrency: 2 }
     const fn = method === 'preload' ? ir.ROUTE_PRELOAD : ir.ROUTE_PRELOAD_DATA
     const args: ir.Expression[] = [target]
     const strings: ir.ArrayType = { kind: 'array', element: STRING }
@@ -168,7 +168,7 @@ export function routerAction(node: ts.CallExpression, context: Context): ir.Stat
         type: strings,
       })
     }
-    for (const value of [budget.maxEntries, budget.ttl])
+    for (const value of [budget.maxEntries, budget.ttl, budget.concurrency])
       args.push({ kind: 'literal', value, type: { kind: 'double' } })
     context.natives!.ensure(fn, span)
     return { kind: 'call', function: fn, native: true, arguments: args, span }
@@ -242,6 +242,23 @@ export function diagnosticCall(node: ts.Expression, method: string, context: Con
 /** Only scalar observations are exposed. A recording never becomes an unchecked object. */
 export function routeMetric(node: ts.Expression, context: Context): ir.Expression | undefined {
   if (!context.stores?.routeLimits?.maxRecords) return
+  if (
+    ts.isCallExpression(node) &&
+    node.arguments.length === 1 &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.expression.getText() === 'JSON' &&
+    node.expression.name.text === 'stringify' &&
+    diagnosticCall(node.arguments[0]!, 'recording', context)
+  ) {
+    context.natives!.ensure(ir.ROUTE_SNAPSHOT, context.span(node))
+    return {
+      kind: 'invoke',
+      native: true,
+      function: ir.ROUTE_SNAPSHOT,
+      arguments: [],
+      type: STRING,
+    }
+  }
   if (
     ts.isCallExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&

@@ -66,6 +66,7 @@ export const vueFrontend = componentFrontend({
             name,
             ...script,
             ...(source.setup?.guard && { leaveGuard: source.setup.guard }),
+            ...(source.setup?.pageEvents && { pageEvents: source.setup.pageEvents }),
             ...(slots.length && { slots }),
             span,
           },

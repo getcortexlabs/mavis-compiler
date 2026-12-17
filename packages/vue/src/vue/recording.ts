@@ -21,8 +21,8 @@ function formatsRecord(branch: ts.IfStatement, row: string) {
   return literal.templateSpans.every((span) => projection(span.expression))
 }
 
-/** Project the router's bounded buffer into immutable snapshots. Native event
- * payloads have a different schema, so details display exactly the exported JSON. */
+/** Project the router's bounded buffer into immutable snapshots. Keep the
+ * exported JSON at refresh time, even if more events arrive before copying. */
 export function recording(setup: NativeSetup) {
   for (const decl of setup.variables) {
     const init = decl.initializer
@@ -94,7 +94,7 @@ export function recording(setup: NativeSetup) {
       index = names.get('$index'),
       rows = records.name.getText()
     const buffer = router + '.diagnostics?.recording()'
-    setup.replace(decl.initializer!, `ref({retainedBytes:0,droppedRecords:0})`)
+    setup.replace(decl.initializer!, `ref({retainedBytes:0,droppedRecords:0,json:''})`)
     setup.replace(records.initializer!, 'ref<string[]>([])')
     setup.add(
       "import {onMounted as mvMounted} from 'nativescript-vue'\nconst mvKinds=ref<string[]>([])",
@@ -109,7 +109,7 @@ export function recording(setup: NativeSetup) {
       assign,
       `${rows}.value=${buffer}?.records.map(r=>JSON.stringify(r))??[]
     mvKinds.value=${buffer}?.records.map(r=>r.kind)??[]
-    ${decl.name.text}.value={retainedBytes:${buffer}?.retainedBytes??0,droppedRecords:${buffer}?.droppedRecords??0}`,
+    ${decl.name.text}.value={retainedBytes:${buffer}?.retainedBytes??0,droppedRecords:${buffer}?.droppedRecords??0,json:JSON.stringify(${buffer})}`,
     )
     for (const c of setup.calls)
       if (c.expression.getText() === refresh.name.text && !c.arguments.length)
@@ -126,10 +126,7 @@ export function recording(setup: NativeSetup) {
         )
           continue
         const meta = decl.name.text + '.value'
-        setup.replace(
-          s.expression,
-          `Utils.copyToClipboard('{"records":['+${rows}.value.join(',')+'],"retainedBytes":'+String(${meta}.retainedBytes)+',"droppedRecords":'+String(${meta}.droppedRecords)+'}')`,
-        )
+        setup.replace(s.expression, `Utils.copyToClipboard(${meta}.json)`)
       }
     for (const { value, p } of setup.directives('bind', 'text')) {
       const field = current.name.getText() + '?.kind'

@@ -51,7 +51,7 @@ export function readSource(
   const nativeScript = isNativeScript(path)
   const view = routerView(template)
   const router = view && { read: readRoutes(path), span: view.span }
-  const guarded = !!(router && 'guard' in router.read && router.read.guard)
+  const guarded = !!(router && 'routes' in router.read && (router.read.guard || router.read.after))
   const module = buildVirtualModule(
     file,
     path,

@@ -32,6 +32,7 @@ export type Routes = (
       routes: Route[]
       native?: true
       guard?: RouteGuard
+      after?: { file: string; ref: string; from: boolean; full: boolean }[]
       restore?: { key: string; maxAge: number }
       links?: ir.RouteLinks
       preload?: ir.PreloadBudget
@@ -87,6 +88,10 @@ export function routerNavigation(
             type: prop.type,
           },
         })
+        continue
+      }
+      if (prop.routeInput) {
+        props.push({ name: prop.name, value: { kind: 'local', name: prop.name, type: prop.type } })
         continue
       }
       if (prop.routeEntry) {

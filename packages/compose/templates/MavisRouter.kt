@@ -7,6 +7,22 @@ private fun routeParts(path: String): List<String> =
     routePath(path).split('/').filter { it.isNotEmpty() }
 
 /** Whether a path of the app, as `/profile/2`, is one of a route, as `/profile/:id`. */
+/** Arguments for each mounted sheet. Retire the removed suffix on pop or replacement. */
+internal class MvRouteInputs<T>(private val pattern: String, private val fallback: T) {
+    private val values = mutableMapOf<String, MutableMap<Int, T>>()
+
+    fun read(frame: String, depth: Int): T = values[frame]?.get(depth) ?: fallback
+
+    fun update(frame: String, before: List<String>, after: List<String>, incoming: T): T {
+        var kept = 0
+        while (kept < before.size && kept < after.size && before[kept] == after[kept]) kept++
+        values[frame]?.keys?.removeAll { it >= kept }
+        if (after.size <= kept || !routeMatches(after.last(), pattern)) return incoming
+        values.getOrPut(frame) { mutableMapOf() }[after.lastIndex] = incoming
+        return fallback
+    }
+}
+
 fun routeMatches(route: String, pattern: String): Boolean {
     val given = routeParts(route)
     val wanted = routeParts(pattern)
@@ -70,6 +86,7 @@ fun routeNavigate(stack: List<String>, target: String, action: String, patterns:
     if (!target.startsWith('/')) return stack
     val pattern = patterns.getOrNull(routePosition(target, patterns)) ?: return stack
     if (!allowed && pattern in restricted) {
+        if (redirect.isEmpty()) return stack
         val encoded = java.net.URLEncoder.encode(target, "UTF-8").replace("%21", "!").replace("%27", "'")
             .replace("%28", "(").replace("%29", ")").replace("%7E", "~")
         val next = redirect + if (query.isEmpty()) "" else "?$query=$encoded"
@@ -77,7 +94,7 @@ fun routeNavigate(stack: List<String>, target: String, action: String, patterns:
         if (redirect in modals) return if (stack.lastOrNull() == next) stack else stack + next
         return routeStack(stack, next, action, patterns, emptyList(), false)
     }
-    if (pattern in modals) return if (stack.lastOrNull() == target) stack else stack + target
+    if (pattern in modals) return if (action != "pushForResult" && stack.lastOrNull() == target) stack else stack + target
     return routeStack(stack, target, action, patterns, parents, clearHistory)
 }
 
@@ -117,9 +134,38 @@ fun routeLink(url: String, scheme: String, patterns: List<String>): String {
 fun routeFrame(route: String, frames: List<String>, fallback: String): String =
     routeParts(route).firstOrNull()?.takeIf { it in frames } ?: fallback
 
-/** Preparation is synchronous. Cache indices only, never catalog objects. */
+/** Work is bounded independently per cache. A cancelled job cannot repopulate it. */
 internal class MvRouteIndices {
     private val entries = linkedMapOf<List<String>, Pair<Int, Long>>()
+
+    private val loading = mutableMapOf<List<String>, Runnable>()
+    private val workers = java.util.concurrent.ThreadPoolExecutor(
+        1, Int.MAX_VALUE, 15, java.util.concurrent.TimeUnit.SECONDS,
+        java.util.concurrent.LinkedBlockingQueue<Runnable>(),
+        java.util.concurrent.ThreadFactory { job -> Thread(job, "MvRoutePreload").apply { isDaemon = true } }
+    ).apply { allowCoreThreadTimeOut(true) }
+
+    @Synchronized fun prepare(key: List<String>, capacity: Long, ttl: Long, concurrency: Int, lookup: () -> Int) {
+        if (capacity <= 0 || concurrency <= 0 || ttl <= 0 || loading.size >= capacity ||
+            key in loading || get(key) != null) return
+        workers.corePoolSize = minOf(capacity.toInt(), concurrency, 32)
+        val job = object : Runnable {
+            override fun run() {
+                var index = -1
+                try { index = lookup() }
+                finally {
+                    synchronized(this@MvRouteIndices) {
+                        if (loading[key] === this) {
+                            loading.remove(key)
+                            if (index >= 0) put(key, index, capacity, ttl)
+                        }
+                    }
+                }
+            }
+        }
+        loading[key] = job
+        workers.execute(job)
+    }
 
     @Synchronized fun put(key: List<String>, index: Int, capacity: Long, ttl: Long, now: Long = System.nanoTime() / 1_000_000) {
         if (capacity <= 0 || ttl <= 0) return
@@ -129,8 +175,11 @@ internal class MvRouteIndices {
         entries[key] = index to now + ttl
     }
 
-    @Synchronized fun clear() = entries.clear()
-    @Synchronized fun remove(matches: (List<String>) -> Boolean) { entries.keys.removeAll(matches) }
+    @Synchronized fun clear() = remove { true }
+    @Synchronized fun remove(matches: (List<String>) -> Boolean) {
+        loading.keys.filter(matches).forEach { key -> loading.remove(key)?.let(workers::remove) }
+        entries.keys.removeAll(matches)
+    }
 
     @Synchronized fun get(key: List<String>, now: Long = System.nanoTime() / 1_000_000): Int? =
         entries[key]?.takeIf { it.second > now }?.first
@@ -139,20 +188,22 @@ internal class MvRouteIndices {
 private val preparedRoutes = MvRouteIndices()
 private val preparedCatalogs = MvRouteIndices()
 
-fun routePreload(route: String, patterns: List<String>, capacity: Double, ttl: Double) {
+fun routePreload(route: String, patterns: List<String>, capacity: Double, ttl: Double, concurrency: Double = 2.0) {
     if (!route.startsWith('/')) return
-    val index = patterns.indexOfFirst { routeMatches(route, it) }
-    if (index >= 0) preparedRoutes.put(listOf(routePath(route)) + patterns, index, capacity.toLong(), ttl.toLong())
+    preparedRoutes.prepare(listOf(routePath(route)) + patterns, capacity.toLong(), ttl.toLong(), concurrency.toInt()) {
+        patterns.indexOfFirst { routeMatches(route, it) }
+    }
 }
 
 private fun routePosition(route: String, patterns: List<String>): Int =
     preparedRoutes.get(listOf(routePath(route)) + patterns) ?: patterns.indexOfFirst { routeMatches(route, it) }
 
-fun routePreloadData(route: String, pattern: String, param: String, prefix: String, keys: List<String>, capacity: Double, ttl: Double) {
+fun routePreloadData(route: String, pattern: String, param: String, prefix: String, keys: List<String>, capacity: Double, ttl: Double, concurrency: Double = 2.0) {
     if (!routePath(route).startsWith(prefix) || !routeMatches(route, pattern)) return
     val id = routeParam(route, pattern, param)
-    val index = keys.indexOf(id)
-    if (index >= 0) preparedCatalogs.put(listOf(pattern, id), index, capacity.toLong(), ttl.toLong())
+    preparedCatalogs.prepare(listOf(pattern, id), capacity.toLong(), ttl.toLong(), concurrency.toInt()) {
+        keys.indexOf(id)
+    }
 }
 
 fun <Row> routeFind(rows: List<Row>, pattern: String, id: String, matches: (Row) -> Boolean): Row? {
@@ -168,5 +219,5 @@ fun routeClearPreloads() {
 
 fun routeRelease(route: String) {
     preparedRoutes.remove { it.firstOrNull() == routePath(route) }
-    preparedCatalogs.remove { it.size == 2 && routeMatches(route, it[0]) && it[1] in routeParts(route) }
+    preparedCatalogs.remove { it.size == 2 && routeMatches(route, it[0]) && routeParts(route).any { part -> runCatching { URLDecoder.decode(part.replace("+", "%2B"), "UTF-8") }.getOrNull() == it[1] } }
 }

@@ -82,6 +82,7 @@ func routeNavigate(stack: [String], target: String, action: String, patterns: [S
     guard target.hasPrefix("/"), let position = routePosition(target, patterns) else { return stack }
     let pattern = patterns[position]
     if !allowed && restricted.contains(pattern) {
+        if redirect.isEmpty { return stack }
         let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
         guard let encoded = target.addingPercentEncoding(withAllowedCharacters: safe) else { return stack }
         let next = redirect + (query.isEmpty ? "" : "?" + query + "=" + encoded.replacingOccurrences(of: "%20", with: "+"))
@@ -89,7 +90,7 @@ func routeNavigate(stack: [String], target: String, action: String, patterns: [S
         if modals.contains(redirect) { return stack.last == next ? stack : stack + [next] }
         return routeStack(stack: stack, target: next, action: action, patterns: patterns, parents: [], clearHistory: false)
     }
-    if modals.contains(pattern) { return stack.last == target ? stack : stack + [target] }
+    if modals.contains(pattern) { return action != "pushForResult" && stack.last == target ? stack : stack + [target] }
     return routeStack(stack: stack, target: target, action: action, patterns: patterns, parents: parents, clearHistory: clearHistory)
 }
 
@@ -119,8 +120,34 @@ func routeFrame(route: String, frames: [String], fallback: String) -> String {
     return String(first)
 }
 
-/// Native pages and catalogs ship in the binary. Explicit preparation on the
-/// calling thread warms only indices. The two bounded caches never retain rows.
+/// Keep arguments only for the surviving prefix. A repeated URL can own
+/// distinct values in separate sheets, or in different tabs.
+final class MvRouteInputs<Value> {
+    private let fallback: Value
+    private let pattern: String
+    private var values: [String: [Int: Value]] = [:]
+
+    init(_ pattern: String, _ fallback: Value) {
+        self.pattern = pattern
+        self.fallback = fallback
+    }
+
+    func read(_ frame: String, _ depth: Int) -> Value {
+        values[frame]?[depth] ?? fallback
+    }
+
+    func update(_ frame: String, _ before: [String], _ after: [String], _ incoming: inout Value) {
+        let kept = zip(before, after).prefix(while: { $0 == $1 }).count
+        values[frame] = values[frame]?.filter { $0.key < kept }
+        if after.count > kept, let top = after.last, routeMatches(route: top, pattern: pattern) {
+            values[frame, default: [:]].updateValue(incoming, forKey: after.count - 1)
+            incoming = fallback
+        }
+    }
+}
+
+/// Each cache also bounds outstanding work. Closing a preview or clearing the
+/// cache invalidates its token before a worker can publish a stale index.
 final class MvRouteIndices: @unchecked Sendable {
     private struct Entry {
         let key: [String]
@@ -129,10 +156,37 @@ final class MvRouteIndices: @unchecked Sendable {
     }
     private let lock = NSLock()
     private var entries: [Entry] = []
+    private let workers = OperationQueue()
+    private var loading: [[String]: BlockOperation] = [:]
+
+    func prepare(_ key: [String], capacity: Int, ttl: Int, concurrency: Int,
+                 lookup: @escaping @Sendable () -> Int?) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard capacity > 0, ttl > 0, concurrency > 0, loading.count < capacity, loading[key] == nil,
+              !entries.contains(where: { $0.key == key && $0.expires > ProcessInfo.processInfo.systemUptime }) else { return }
+        workers.maxConcurrentOperationCount = min(32, capacity, concurrency)
+        let job = BlockOperation()
+        job.addExecutionBlock { [weak self, weak job] in
+            guard let self, let job, !job.isCancelled else { return }
+            let index = lookup()
+            self.lock.lock()
+            defer { self.lock.unlock() }
+            guard self.loading[key] === job else { return }
+            self.loading[key] = nil
+            if let index { self.insert(key, index, capacity, ttl, ProcessInfo.processInfo.systemUptime) }
+        }
+        loading[key] = job
+        workers.addOperation(job)
+    }
 
     func put(_ key: [String], _ index: Int, capacity: Int, ttl: Int, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         lock.lock()
         defer { lock.unlock() }
+        insert(key, index, capacity, ttl, now)
+    }
+
+    private func insert(_ key: [String], _ index: Int, _ capacity: Int, _ ttl: Int, _ now: TimeInterval) {
         guard capacity > 0 && ttl > 0 else { return }
         entries.removeAll { $0.key == key || $0.expires <= now }
         if entries.count >= capacity { entries.removeFirst(entries.count - capacity + 1) }
@@ -142,12 +196,15 @@ final class MvRouteIndices: @unchecked Sendable {
     func remove(_ matches: ([String]) -> Bool) {
         lock.lock()
         defer { lock.unlock() }
+        for key in loading.keys.filter(matches) { loading.removeValue(forKey: key)?.cancel() }
         entries.removeAll { matches($0.key) }
     }
 
     func clear() {
         lock.lock()
         defer { lock.unlock() }
+        for job in loading.values { job.cancel() }
+        loading.removeAll()
         entries.removeAll()
     }
 
@@ -160,20 +217,22 @@ final class MvRouteIndices: @unchecked Sendable {
 private let preparedRoutes = MvRouteIndices()
 private let preparedCatalogs = MvRouteIndices()
 
-func routePreload(route: String, patterns: [String], capacity: Double, ttl: Double) {
-    guard route.hasPrefix("/"), let index = patterns.firstIndex(where: { routeMatches(route: route, pattern: $0) }) else { return }
-    preparedRoutes.put([routePath(route: route)] + patterns, index, capacity: Int(capacity), ttl: Int(ttl))
+func routePreload(route: String, patterns: [String], capacity: Double, ttl: Double, concurrency: Double = 2) {
+    guard route.hasPrefix("/") else { return }
+    preparedRoutes.prepare([routePath(route: route)] + patterns, capacity: Int(capacity), ttl: Int(ttl), concurrency: Int(concurrency)) {
+        patterns.firstIndex { routeMatches(route: route, pattern: $0) }
+    }
 }
 
 private func routePosition(_ route: String, _ patterns: [String]) -> Int? {
     preparedRoutes.get([routePath(route: route)] + patterns) ?? patterns.firstIndex { routeMatches(route: route, pattern: $0) }
 }
 
-func routePreloadData(route: String, pattern: String, param: String, prefix: String, keys: [String], capacity: Double, ttl: Double) {
+func routePreloadData(route: String, pattern: String, param: String, prefix: String, keys: [String], capacity: Double, ttl: Double, concurrency: Double = 2) {
     guard routePath(route: route).hasPrefix(prefix), routeMatches(route: route, pattern: pattern) else { return }
     let id = routeParam(route: route, pattern: pattern, name: param)
-    if let index = keys.firstIndex(of: id) {
-        preparedCatalogs.put([pattern, id], index, capacity: Int(capacity), ttl: Int(ttl))
+    preparedCatalogs.prepare([pattern, id], capacity: Int(capacity), ttl: Int(ttl), concurrency: Int(concurrency)) {
+        keys.firstIndex(of: id)
     }
 }
 
@@ -193,6 +252,6 @@ func routeRelease(route: String) {
     preparedRoutes.remove { $0.first == routePath(route: route) }
     preparedCatalogs.remove { key in
         key.count == 2 && routeMatches(route: route, pattern: key[0]) &&
-            routeParts(route).contains(Substring(key[1]))
+            routeParts(route).contains { String($0).removingPercentEncoding == key[1] }
     }
 }

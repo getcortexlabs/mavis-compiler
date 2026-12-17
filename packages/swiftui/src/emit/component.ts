@@ -291,6 +291,9 @@ function body(
     view(root, out, site, visibility && `${visibility} ? .visible : .hidden`)
   }
   const modifiers = () => {
+    if (node.pageEvents?.enter) out.line(`.onAppear { ${member(node.pageEvents.enter, site)}() }`)
+    if (node.pageEvents?.leave)
+      out.line(`.onDisappear { ${member(node.pageEvents.leave, site)}() }`)
     if (node.leaveGuard) {
       const g = node.leaveGuard
       out.block('.onAppear {', () => {

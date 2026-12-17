@@ -165,7 +165,33 @@ router.beforeEach((to) => {
 })
 ```
 
-The initial page must be public and outside a modal. Children inherit the protection. When the ref becomes false, each tab keeps its history up to the first protected page. A redirect preserves the original query and fragment in `next`. On the login page, read `const next = route.query.next` before calling `router.back()`. After sign-in, call `router.push(next)` if `typeof next === 'string'`. Scalar query reads return no value for a missing, repeated or bare key.
+The initial page must be public and outside a modal. Children inherit the protection. When the ref becomes false, each tab keeps its history up to the first protected page. A redirect preserves the original query and fragment in `next`. On the login page, read `const next = route.query.next` before calling `router.back()`. After sign-in, call `router.push(next)` if `typeof next === 'string'`. Scalar query reads return no value for a missing, repeated or bare key. Return `false` to keep the current page. The guard may be a local named function, an inline function or an arrow assigned to a constant. The permission check may come first and may use `signedIn.value === false`.
+
+To protect one route without `meta`, declare `beforeEnter` on the record. Guards must agree on the permission and the response to denial. This example blocks entry. The function can be `async` if the decision is immediate. The compiler rejects `await`, multiple policies and extra side effects.
+
+```ts
+const router = createRouter({
+  routes: [
+    { path: '/', component: Home },
+    {
+      path: '/trip',
+      component: Trip,
+      beforeEnter: () => {
+        if (!signedIn.value) return false
+      },
+    },
+  ],
+})
+```
+
+After a committed stack change, `afterEach` can write `path` or `fullPath` to writable string refs imported from a state module. This example keeps the current path and the previous URL. A rejected navigation leaves both values alone.
+
+```ts
+router.afterEach((to, from) => {
+  last.value = to.path
+  prior.value = from.fullPath
+})
+```
 
 Use `modal: true` on a leaf route for a separate native presentation. The example also shows `ios: { detents: ['large'], grabber: true }` and `android: { sheet: { state: 'expanded', skipCollapsed: true } }` inside `modal`. Dismissing a modal keeps the presenting stack.
 
@@ -205,7 +231,7 @@ const position = useTravelScroll()
 const confirmed = await router.pushForResult<boolean>('/notes')
 ```
 
-The destination can call `router.back({ result: true })`. A dismissal without a reply gives the caller no value. Results can be a boolean, string or number. A form can also pass optional scalar props to a leaf modal and receive a scalar or a flat object with those same fields. The local ref or computed value may have a different name from the prop. Omitted inputs reset to their literal defaults or `undefined` on every call. Check the response with `typeof` or `!== undefined` so that cancelling is distinct from returning `false`, zero or an empty string. The generated app keeps inputs and replies in memory, separate from URLs and saved navigation. Open one instance of each form at a time.
+The destination can call `router.back({ result: true })`. A dismissal without a reply gives the caller no value. Results can be a boolean, string or number. A form can also pass optional scalar props to a leaf modal and receive a scalar or a flat object with those same fields. The local ref or computed value may have a different name from the prop. Omitted inputs reset to their literal defaults or `undefined` on every call. Check the response with `typeof` or `!== undefined` so that cancelling is distinct from returning `false`, zero or an empty string. The generated app keeps inputs and replies in memory, separate from URLs and saved navigation. Each `pushForResult` keeps the inputs for that depth and tab. You can open the same form on top of itself and dismiss just the inner instance.
 
 Use consistent literal presentation options for a given route. iOS supports `detents: ['large']` and `detents: ['medium', 'large']` with an optional grabber. Android supports `sheet: { state: 'expanded', skipCollapsed: true }`.
 
@@ -213,7 +239,7 @@ Use consistent literal presentation options for a given route. iOS supports `det
 
 - A catalog can supply a page action through `usePageActions` and a shared injection key. The supported pattern derives the title from membership in a list of IDs and dispatches a toggle. Every path to a consumer needs a provider. A long press on a linked card opens its preview and actions. Moving past the gesture threshold cancels preparation.
 - A local catalog loader resolves synchronously, so a `Deferred` boundary shows its content immediately. A gallery can save its index with `usePageState`. An editor can save a typed draft and ask for confirmation before popping a live, modified page.
-- A diagnostics viewer can refresh the bounded recording and use `Utils.copyToClipboard` to copy a text snapshot. The native JSON contains redacted events, checkpoints and gaps. The event fields differ from the JavaScript router.
+- `Utils.copyToClipboard` copies the diagnostics snapshot from the last refresh. The vue-router-ns viewer reads the v2 recording with navigation events, logical stacks, checkpoints, tab selection and gaps. Each stack change produces an instantaneous event. The recording omits JavaScript execution spans and inspection of the system navigation stack.
 - The layout can use `Screen.mainScreen.widthDIPs` for measured dimensions, individual corner radii, bold spans and a selected accessibility state. The page scroll adapter can change the status bar from light to dark icons when the header scrolls away. The threshold is capped at the last scrollable position on shorter pages.
 - For a typed record with a string `title` and an `image` field, a NativeScript image bound to that field can use the title as its accessible name. Use `accessibilityLabel` to give it a more specific description.
 
@@ -231,11 +257,13 @@ Use a single tagged image inside a zoom link and repeat its tag on the destinati
 
 On iOS 18 and later, SwiftUI zooms the page from the source image. Earlier iOS versions and Reduce Motion use standard navigation. Compose matches the two images by destination, depth and tag in the current stack. The native animation does not run JavaScript transition callbacks.
 
+Use `<Page @navigatedTo="arrive" @navigatedFrom="leave">` to run synchronous local functions without arguments as the page appears and disappears. These events follow the native view lifecycle. An animation may still be running when the view appears.
+
 ### Local route data
 
 The example declares `meta: { loaders: placeData }`. The loader imports a static catalog and finds the first row whose string key equals the path parameter. Destructure `data` and `status` from `useRouteData(placeData)`. The native lookup finishes synchronously with status `success`, including when the row is missing and the data is null.
 
-The binary includes all screens and catalog rows. Explicit `router.preload(to)` and `router.preloadData(to, placeData)` calls prepare indices on the calling thread, one operation at a time. Each cache honors its own `maxEntries` and `ttl` in milliseconds. A positive `concurrency` limit allows this single operation. Speculative data lookup requires a public route, a stable scope and an explicit path prefix check, as in `place-data.ts`. Network loaders, reloads, arbitrary handle lifetimes and general router guards remain unsupported.
+The binary includes every screen and catalog row. `router.preload(to)` and `router.preloadData(to, placeData)` prepare indices in the background. Calls with the same key share outstanding work. Each cache accepts up to `maxEntries` pending jobs and runs up to `concurrency` at once, capped at 32. The `ttl` in milliseconds starts when lookup finishes. Clearing the cache discards late results. If an index is unavailable, navigation performs the local lookup immediately. Speculative data lookup requires a public route, a stable scope and an explicit path prefix check, as in `place-data.ts`. Network loaders, reloads and arbitrary execution policies remain unsupported.
 
 Build the example from the repository root after `npm run build`.
 

@@ -81,6 +81,11 @@ export function store(node: ir.Store, whole: Whole): string {
         }
       })
     }
+    for (const { source, pattern, initial } of node.routeInputs ?? []) {
+      out.line(
+        `@ObservationIgnored let ${identifier(source.name)} = MvRouteInputs<${typeName(source.type)}>(${quote(pattern)}, ${expression(initial, site)})`,
+      )
+    }
     const restore = node.routeRestore
     if (restore) {
       const list = (paths: string[]) => '[' + paths.map(quote).join(', ') + ']'
@@ -117,9 +122,12 @@ export function store(node: ir.Store, whole: Whole): string {
       out.line()
       const field = identifier(state.name)
       const property = `var ${field}: ${typeName(state.type)} = ${seed}`
-      const frame = (diagnostics?.frames ?? restore?.frames ?? node.routeResults)?.find(
-        (f) => f.path === state.name,
-      )
+      const frame = (
+        diagnostics?.frames ??
+        restore?.frames ??
+        node.routeResults ??
+        node.routeHooks?.frames
+      )?.find((f) => f.path === state.name)
       if (frame)
         out.block(property + ' {', () =>
           out.block('didSet {', () => {
@@ -134,13 +142,28 @@ export function store(node: ir.Store, whole: Whole): string {
                 },
               )
             }
+            for (const { source } of node.routeInputs ?? [])
+              out.line(
+                `${identifier(source.name)}.update(${quote(frame.name)}, oldValue, ${field}, &${expression(source, site)})`,
+              )
             if (node.routeResults)
               out.line(`MvRouteResults.changed(${quote(frame.name)}, ${field})`)
             if (restore) out.line('persist()')
-            if (!diagnostics) return
             if (restore) out.line('guard ready else { return }')
-            out.line(`diagnostics.event(${quote(frame.name)}, ${field}.last ?? "")`)
-            out.line('capture("navigation")')
+            for (const write of node.routeHooks?.writes ?? []) {
+              const path = '(' + (write.from ? 'oldValue' : field) + '.last ?? "")'
+              out.line(
+                expression(write.target, site) +
+                  ' = ' +
+                  (write.full ? path : 'routePath(route: ' + path + ')'),
+              )
+            }
+            if (!diagnostics) return
+            out.line(
+              `let operation = ${field}.count < oldValue.count ? "back" : (${field}.count == oldValue.count ? "replace" : "push")`,
+            )
+            out.line(`diagnostics.event(${quote(frame.name)}, ${field}.last ?? "", operation)`)
+            out.line('capture("event")')
           }),
         )
       // Enqueue scalar settings before returning from the setter. Observation

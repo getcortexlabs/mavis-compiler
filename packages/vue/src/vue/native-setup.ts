@@ -19,6 +19,8 @@ export class NativeSetup {
   guard?: import('@rafaelaugusto/mavis-compiler-ir').Component['leaveGuard']
   index?: { key: string; field: string; ref: string; count: number }
   focus?: string
+  formInputs?: { pattern: string; names: string[] }
+  pageEvents?: { enter?: string; leave?: string }
   menu?: {
     preview: string
     prop: string

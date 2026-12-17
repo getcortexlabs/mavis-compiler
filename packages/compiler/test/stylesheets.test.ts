@@ -84,7 +84,7 @@ const PROPERTIES = component(
 .separator { border-bottom-width: 1; border-bottom-color: #eeeeee; text-decoration: line-through; }
 .choice { border-width: 1; border-color: #b0b0b0; min-height: 44; }
 .choice.selected { border-color: #222222; border-width: 2; box-shadow: 0 1 2 rgba(0, 0, 0, 0.08); }
-.field { placeholder-color: #929292; }
+.field { background-color: white; placeholder-color: #929292; }
 .link { text-transform: uppercase; text-decoration: underline; android-elevation: 0; min-width: 120; }
 `,
 )
@@ -159,6 +159,7 @@ describe('stylesheets', () => {
     expect(swift).toContain(
       'MvTextArea(value: name, hint: "Tell us more", hintColor: Color(red: 146 / 255, green: 146 / 255, blue: 146 / 255))',
     )
+    expect(swift).toContain('.scrollContentBackground(.hidden)')
     expect(swift).toContain('.underline()')
     expect(swift).toContain('.textCase(.uppercase)')
     expect(swift).toContain('.frame(minWidth: 120)')
