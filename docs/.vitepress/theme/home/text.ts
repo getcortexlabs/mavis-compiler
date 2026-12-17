@@ -25,7 +25,7 @@ const english = {
       Part,
       string
     >,
-    note(part: Part, source: Language) {
+    note(part: Part, source: Language): string {
       switch (part) {
         case 'bar':
           return 'The toolbar switches from Add to Close and Save while the form is open.'
