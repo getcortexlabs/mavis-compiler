@@ -1,5 +1,7 @@
 # Compilando um app NativeScript
 
+> Os formulários modais empilhados, os novos guards, o preparo concorrente de índices e as gravações v2 exigem a [versão candidata 0.10.0-rc.1](/pt/guide/status#rc). A versão estável é a 0.9.0.
+
 O Mavis Compiler compila um app escrito com [NativeScript-Vue](https://nativescript-vue.org) em SwiftUI para iOS e macOS e em Compose para Android e desktop, sem reescrevê-lo. O app gerado usa a UI da plataforma diretamente e não tem runtime de JavaScript.
 
 Um projeto cujo `package.json` depende de `nativescript-vue` é lido como um app NativeScript. Os templates dele usam os elementos do NativeScript, e o que ele importa de `nativescript-vue` é o que o Vue oferece, como `ref`, `computed` e `watch`:

@@ -69,9 +69,18 @@ Vue, React e Dart compilam para SwiftUI no iOS e no macOS e para Compose no Andr
 | Glass                        | `Glass` e `GlassGroup` com um material nativo da Apple e um fallback translúcido no Compose                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Estilos                      | `<style scoped>` com regras para classes e tags, [umas dentro das outras e juntas](/pt/guide/layout-and-style#selectors), e as mesmas propriedades como atributos: tamanho, alinhamento, margem, padding, cores, cantos, fonte, [bordas, sombras e texto](/pt/guide/layout-and-style#borders-shadows-and-text); [classes e valores que mudam com uma condição](/pt/guide/layout-and-style#styles-that-change)                                                                                   |
 
-## Em desenvolvimento para a versão 0.10.0
+## Versão candidata 0.10.0-rc.1 {#rc}
 
 O [roteador nativo](/pt/guide/nativescript#vue-router-ns) aceita formulários modais empilhados, guards de entrada simples e atualizações de refs após a navegação. O preparo de índices locais roda em segundo plano e o visualizador lê as gravações de diagnóstico v2.
+
+Para experimentar a RC sem alterar as dependências do app, execute na raiz do projeto NativeScript-Vue com as dependências já instaladas. Ajuste a entrada e o nome do app.
+
+```sh
+npx --yes @rafaelaugusto/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target swiftui --out out/rc/ios
+npx --yes @rafaelaugusto/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target compose --out out/rc/android
+```
+
+O canal `next` do npm acompanha as versões de teste. A versão estável em `latest` continua sendo a `0.9.0`. Se você consome o IR diretamente, regenere os arquivos com a versão 31 e use a mesma RC em todos os pacotes Mavis.
 
 ## Novidades da versão 0.9.0 {#release}
 

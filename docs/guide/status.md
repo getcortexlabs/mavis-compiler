@@ -69,9 +69,18 @@ Vue, React and Dart compile to SwiftUI for iOS and macOS and to Compose for Andr
 | Glass                       | `Glass` and `GlassGroup` with a native Apple material and a Compose translucent fallback                                                                                                                                                                                                                                                                                                                                                                 |
 | Styles                      | `<style scoped>` with rules for classes and tags, [inside one another and together](/guide/layout-and-style#selectors), and the same properties as attributes: size, alignment, margin, padding, colors, corners, font, [borders, shadows and text](/guide/layout-and-style#borders-shadows-and-text); [classes and values that change with a condition](/guide/layout-and-style#styles-that-change)                                                     |
 
-## In development for 0.10.0
+## Release candidate 0.10.0-rc.1 {#rc}
 
 The [native router](/guide/nativescript#vue-router-ns) supports stacked modal forms, simple entry guards and ref updates after navigation. Local indices can load in the background and the viewer reads v2 diagnostic recordings.
+
+To try the candidate without changing your dependencies, run these commands at the root of a NativeScript-Vue project with its dependencies installed. Adjust the entry path and app name.
+
+```sh
+npx --yes @rafaelaugusto/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target swiftui --out out/rc/ios
+npx --yes @rafaelaugusto/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target compose --out out/rc/android
+```
+
+The npm `next` channel tracks prereleases. The stable `latest` channel remains on `0.9.0`. If you consume the IR directly, regenerate files with IR version 31 and use the same candidate for every Mavis package.
 
 ## New in 0.9.0 {#release}
 

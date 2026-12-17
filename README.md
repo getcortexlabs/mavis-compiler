@@ -68,6 +68,8 @@ pnpm dlx @rafaelaugusto/mavis-compiler build src/app.ts --app Tasks --target swi
 pnpm dlx @rafaelaugusto/mavis-compiler build src/app.ts --app Tasks --target compose --out android
 ```
 
+To test stacked modal forms, route guards, concurrent preloads and diagnostic recordings, use `@rafaelaugusto/mavis-compiler@0.10.0-rc.1` in the commands above. The [release candidate guide](https://mavis-compiler.rafaelaugusto.dev/guide/status#rc) covers the `next` channel. The stable version remains `0.9.0`.
+
 [Quick start](https://mavis-compiler.rafaelaugusto.dev/guide/quick-start) · [React](https://mavis-compiler.rafaelaugusto.dev/guide/react) · [Dart](https://mavis-compiler.rafaelaugusto.dev/guide/dart) · [NativeScript](https://mavis-compiler.rafaelaugusto.dev/guide/nativescript)
 
 ## At a glance
