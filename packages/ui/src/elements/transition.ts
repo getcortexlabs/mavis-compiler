@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type { ElementReader } from './reader.js'
 
 const TRANSITIONS = ['fade', 'slide', 'scale'] as const satisfies readonly ir.Transition[]

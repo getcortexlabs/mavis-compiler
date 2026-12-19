@@ -5,7 +5,7 @@ description: 'Explore as telas de lista, detalhe e edição do Expenses em Vue, 
 
 # O app de exemplo
 
-O Expenses tem uma lista com filtro, um formulário de lançamento e dois totais sobre vidro. Ative o filtro de despesas em aberto, abra **Groceries**, escolha **Mark as paid** e volte. O filtro continua ativo, Groceries sai da lista e o total pendente cai de 131,40 para 49,00. Compare o código nas três linguagens na [página inicial](/pt/#stage-title) ou navegue pelos [projetos nativos e códigos-fonte](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/expenses).
+O Expenses tem uma lista com filtro, um formulário de lançamento e dois totais sobre vidro. Ative o filtro de despesas em aberto, abra **Groceries**, escolha **Mark as paid** e volte. O filtro continua ativo, Groceries sai da lista e o total pendente cai de 131,40 para 49,00. Compare o código nas três linguagens na [página inicial](/pt/#stage-title) ou navegue pelos [projetos nativos e códigos-fonte](https://github.com/getcortexlabs/mavis-compiler/tree/main/examples/expenses).
 
 Na tela de detalhe, **Edit amount** abre um segundo destino com seu próprio rascunho. Salvar devolve o valor editado para a lista e para o detalhe, enquanto Cancelar ou Voltar descarta o rascunho. [Como o app declara suas telas](/pt/guide/screens#choosing-between-screen-components)
 
@@ -17,12 +17,12 @@ O Xcode abre o pacote como um app. Ele exige iOS 17 e mostra o Liquid Glass a pa
 
 ## Expenses em NativeScript-Vue {#nativescript}
 
-A [versão em NativeScript-Vue](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/expenses/nativescript) tem `package.json`, `src/app.ts` e `src/app.css` próprios. Na raiz do repositório, instale as dependências desse exemplo e gere os dois projetos em pastas separadas.
+A [versão em NativeScript-Vue](https://github.com/getcortexlabs/mavis-compiler/tree/main/examples/expenses/nativescript) tem `package.json`, `src/app.ts` e `src/app.css` próprios. Na raiz do repositório, instale as dependências desse exemplo e gere os dois projetos em pastas separadas.
 
 ```sh
 npm ci --ignore-scripts --prefix examples/expenses/nativescript
-npx @rafaelaugusto/mavis-compiler@0.9.0 build examples/expenses/nativescript/src/app.ts --app Expenses --target swiftui --out out/ios
-npx @rafaelaugusto/mavis-compiler@0.9.0 build examples/expenses/nativescript/src/app.ts --app Expenses --target compose --out out/android
+npx @getcortexlabs/mavis-compiler@0.9.0 build examples/expenses/nativescript/src/app.ts --app Expenses --target swiftui --out out/ios
+npx @getcortexlabs/mavis-compiler@0.9.0 build examples/expenses/nativescript/src/app.ts --app Expenses --target compose --out out/android
 ```
 
 Para testar uma pilha por aba, links diretos e retorno após o login, use o [exemplo Routes](/pt/guide/nativescript#vue-router-ns).
@@ -47,7 +47,7 @@ O [guia do Compose](/pt/guide/compose) inclui os requisitos do Android SDK e os 
 
 ## A tela {#the-screen}
 
-A tela de lista em Vue. A [página inicial](/pt/#stage-title) a compara parte por parte com as versões em React e Dart e com o que o Mavis Compiler escreve a partir delas. Os arquivos completos estão no repositório: [Expenses.tsx](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/expenses/react/Expenses.tsx), [expenses.dart](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/expenses/dart/expenses.dart), o [Views/Expenses.swift](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/expenses/ios/Expenses.swiftpm/Sources/Views/Expenses.swift) do SwiftUI e o [ui/Expenses.kt](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/expenses/android/Expenses/src/main/kotlin/com/example/expenses/ui/Expenses.kt) do Compose.
+A tela de lista em Vue. A [página inicial](/pt/#stage-title) a compara parte por parte com as versões em React e Dart e com o que o Mavis Compiler escreve a partir delas. Os arquivos completos estão no repositório: [Expenses.tsx](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/expenses/react/Expenses.tsx), [expenses.dart](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/expenses/dart/expenses.dart), o [Views/Expenses.swift](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/expenses/ios/Expenses.swiftpm/Sources/Views/Expenses.swift) do SwiftUI e o [ui/Expenses.kt](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/expenses/android/Expenses/src/main/kotlin/com/example/expenses/ui/Expenses.kt) do Compose.
 
 <<< ../../../examples/expenses/src/Expenses.vue [Expenses.vue]
 

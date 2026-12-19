@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { expr, quote as q, type Context } from './kotlin.js'
 
 export function intent(i: NonNullable<ir.Store['routeIntent']>, ctx: Context) {

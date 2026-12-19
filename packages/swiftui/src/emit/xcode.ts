@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 
 const CATALOG = 'Assets.xcassets'
 const ICON = 'AppIcon'

@@ -40,7 +40,7 @@ const messages = (result: ReturnType<typeof compile>) =>
 
 const VUE = `<script setup lang="ts">
 import { ref } from 'vue'
-import { announce } from '@rafaelaugusto/mavis-compiler/native'
+import { announce } from '@getcortexlabs/mavis-compiler/native'
 
 const count = ref(0)
 const busy = ref(false)
@@ -86,8 +86,8 @@ function save() {
 `
 
 const REACT = `import { useState } from 'react'
-import { announce } from '@rafaelaugusto/mavis-compiler/native'
-import { Button, Column, Icon, Image, Pressable, Row, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { announce } from '@getcortexlabs/mavis-compiler/native'
+import { Button, Column, Icon, Image, Pressable, Row, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function App() {
   const [count, setCount] = useState(0)
@@ -268,7 +268,7 @@ describe('accessibility', () => {
     [
       'React',
       'App.tsx',
-      `import { Column, Image } from '@rafaelaugusto/mavis-compiler-react/ui'
+      `import { Column, Image } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function App() {
   return (

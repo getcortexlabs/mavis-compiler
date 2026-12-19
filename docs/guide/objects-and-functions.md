@@ -154,7 +154,7 @@ export interface Page<T> {
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 import type { Page, Task } from './models'
 
 const page = ref<Page<Task>>({ items: [] })

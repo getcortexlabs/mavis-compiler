@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import {
   declareLocal,
   getterResult,
@@ -8,7 +8,7 @@ import {
   refuse,
   type Context,
   namedFunction,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import type { ComponentBindings } from './bindings.js'
 

@@ -11,8 +11,8 @@ description: 'onBackgroundRefresh runs an async function when the system wakes t
 
 ```vue [Vue]
 <script setup lang="ts">
-import { onBackgroundRefresh } from '@rafaelaugusto/mavis-compiler/background'
-import { scheduleNotification } from '@rafaelaugusto/mavis-compiler/native'
+import { onBackgroundRefresh } from '@getcortexlabs/mavis-compiler/background'
+import { scheduleNotification } from '@getcortexlabs/mavis-compiler/native'
 import { refresh, unread } from './inbox'
 
 onBackgroundRefresh(30, async () => {
@@ -27,8 +27,8 @@ onBackgroundRefresh(30, async () => {
 ```
 
 ```tsx [React]
-import { onBackgroundRefresh } from '@rafaelaugusto/mavis-compiler/background'
-import { Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { onBackgroundRefresh } from '@getcortexlabs/mavis-compiler/background'
+import { Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useInboxStore } from './inbox'
 
 export default function App() {

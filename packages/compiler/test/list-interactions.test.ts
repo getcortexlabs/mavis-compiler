@@ -84,7 +84,7 @@ function more() {
 `
 
 const REACT = `import { useState } from 'react'
-import { Column, List, ListItem, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Column, List, ListItem, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 interface Todo {
   id: number

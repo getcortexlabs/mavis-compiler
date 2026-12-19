@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import {
   awaitedResult,
   conform,
@@ -14,7 +14,7 @@ import {
   storedInitial,
   type Context,
   type Signature,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { ReactBindings, imported } from './bindings.js'
 

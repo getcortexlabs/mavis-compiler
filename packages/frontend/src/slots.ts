@@ -1,5 +1,5 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import type { Node } from '@rafaelaugusto/mavis-compiler-ui'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import type { Node } from '@getcortexlabs/mavis-compiler-ui'
 
 /** The names of the components that nodes show, wherever they are among them. */
 export function componentsIn(nodes: Node[]): string[] {

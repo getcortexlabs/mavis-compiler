@@ -1,7 +1,7 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { at, refuse, type Site } from '../site.js'
-import { trace } from '@rafaelaugusto/mavis-compiler-ir'
-import type { Writer } from '@rafaelaugusto/mavis-compiler-ir'
+import { trace } from '@getcortexlabs/mavis-compiler-ir'
+import type { Writer } from '@getcortexlabs/mavis-compiler-ir'
 import { statements } from './statement.js'
 import { together } from './watcher.js'
 

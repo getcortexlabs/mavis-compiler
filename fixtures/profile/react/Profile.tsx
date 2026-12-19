@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Button, Input, Stack, Text, Toggle } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Input, Stack, Text, Toggle } from '@getcortexlabs/mavis-compiler-react/ui'
 
 type Address = { city: string; notes: string[] }
 export default function Profile() {

@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import {
   AuthoredFile,
   createProject,
@@ -21,7 +21,7 @@ import {
   type Project,
   type SharedModel,
   type Typing,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import {
   resolveView,
@@ -32,7 +32,7 @@ import {
   type Room,
   type Node,
   type Sheet,
-} from '@rafaelaugusto/mavis-compiler-ui'
+} from '@getcortexlabs/mavis-compiler-ui'
 import { qualifiedNames } from './homonyms.js'
 import { componentsIn, misplacedSlots } from './slots.js'
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Grid, Stack, Text, Toggle } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Grid, Stack, Text, Toggle } from '@getcortexlabs/mavis-compiler-react/ui'
 import PlanRow from './PlanRow'
 import './Plan.css'
 

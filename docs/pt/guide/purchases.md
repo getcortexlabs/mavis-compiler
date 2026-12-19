@@ -15,7 +15,7 @@ import {
   productPrice,
   purchase,
   restorePurchases,
-} from '@rafaelaugusto/mavis-compiler/native'
+} from '@getcortexlabs/mavis-compiler/native'
 
 const price = ref('')
 const pro = ref(false)

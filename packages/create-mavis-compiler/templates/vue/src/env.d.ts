@@ -1,1 +1,1 @@
-/// <reference types="@rafaelaugusto/mavis-compiler/vue" />
+/// <reference types="@getcortexlabs/mavis-compiler/vue" />

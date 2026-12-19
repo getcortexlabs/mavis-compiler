@@ -1,4 +1,4 @@
-import type { Diagnostic } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Diagnostic } from '@getcortexlabs/mavis-compiler-ir'
 
 export class Refusal extends Error {
   constructor(readonly diagnostic: Diagnostic) {

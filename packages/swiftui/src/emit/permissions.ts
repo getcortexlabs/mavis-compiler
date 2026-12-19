@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 
 /** What each permission imports, and how it is asked for, given the reason that it shows. */
 const ASKING: Readonly<

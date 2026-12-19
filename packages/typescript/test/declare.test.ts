@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { describe, expect, it } from 'vitest'
 import {
   accept,

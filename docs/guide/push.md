@@ -12,7 +12,7 @@ description: 'requestPushToken asks to show notifications and gives the token a 
 ```vue [Vue]
 <script setup lang="ts">
 import { ref } from 'vue'
-import { requestPushToken } from '@rafaelaugusto/mavis-compiler/native'
+import { requestPushToken } from '@getcortexlabs/mavis-compiler/native'
 
 const token = ref('')
 
@@ -31,8 +31,8 @@ async function turnOn() {
 
 ```tsx [React]
 import { useState } from 'react'
-import { requestPushToken } from '@rafaelaugusto/mavis-compiler/native'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { requestPushToken } from '@getcortexlabs/mavis-compiler/native'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Notifications() {
   const [token, setToken] = useState('')

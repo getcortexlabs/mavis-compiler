@@ -1,5 +1,5 @@
 import { dirname, resolve } from 'node:path'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import type { Shown } from '../stores.js'
 import { TEMPLATE_SCOPE } from '../symbols.js'

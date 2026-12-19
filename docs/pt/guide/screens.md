@@ -47,7 +47,7 @@ const path = ref<number[]>([])
 
 ```tsx [React]
 import { useState } from 'react'
-import { Button, Navigation, Screen, Text, Toolbar } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Navigation, Screen, Text, Toolbar } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Expenses() {
   const [path, setPath] = useState<number[]>([])
@@ -189,7 +189,7 @@ export const router = createBrowserRouter([
 
 ```tsx [screens/Profile.tsx]
 import { useNavigate, useParams } from 'react-router'
-import { Button, Screen, Text, Toolbar } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Screen, Text, Toolbar } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Profile() {
   const { id } = useParams()
@@ -237,7 +237,7 @@ export default function App() {
 
 ```tsx [screens/Home.tsx]
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
-import { Button, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Screen } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { RootStackParamList } from '../types'
 
 export default function Home({ navigation }: NativeStackScreenProps<RootStackParamList, 'Home'>) {
@@ -327,6 +327,6 @@ for (final route in path)
 
 Cada entrada do caminho deve produzir exatamente uma tela. Termine uma declaração condicional com um fallback. Em um caminho de modelos, a pilha usa a identidade do objeto da rota, então alterar um campo da despesa mantém a tela dela na pilha. Adicione uma rota nova ao abrir outra tela.
 
-O editor é dono do próprio rascunho. Salvar envia o valor ao pai e remove a entrada do editor. Cancelar e o Voltar nativo descartam o rascunho. Voltar da tela de detalhe retorna à lista filtrada com os totais atuais. [Exemplos completos em Vue, React e Dart](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/expenses)
+O editor é dono do próprio rascunho. Salvar envia o valor ao pai e remove a entrada do editor. Cancelar e o Voltar nativo descartam o rascunho. Voltar da tela de detalhe retorna à lista filtrada com os totais atuais. [Exemplos completos em Vue, React e Dart](https://github.com/getcortexlabs/mavis-compiler/tree/main/examples/expenses)
 
 Um destino com seu próprio controle de Voltar acessível pode definir `back-button-hidden` no Vue, `backButtonHidden` no React ou `backButtonHidden: true` no Dart. O Relay o usa na sua conversa, mantendo o caminho de navegação e o Voltar do sistema Android.

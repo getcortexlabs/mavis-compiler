@@ -41,7 +41,7 @@ Request<List<Book>>(value: books, onChange: (value) => books = value,
 
 ## Calling a request from a function
 
-Use `request()` when an event or component method owns the operation. The call sends immediately and takes the URL, query and body from that invocation. A button, toolbar action or submit handler can call the method directly. Import `request` from `@rafaelaugusto/mavis-compiler/http` in Vue and React. Dart exports it from `package:mavis_compiler/mavis_compiler.dart`.
+Use `request()` when an event or component method owns the operation. The call sends immediately and takes the URL, query and body from that invocation. A button, toolbar action or submit handler can call the method directly. Import `request` from `@getcortexlabs/mavis-compiler/http` in Vue and React. Dart exports it from `package:mavis_compiler/mavis_compiler.dart`.
 
 ::: code-group
 
@@ -97,7 +97,7 @@ function saveTitle(id: string, draft: Draft) {
 }
 ```
 
-Calling the same source location twice in one component instance supersedes the earlier response. Separate call sites and component instances run independently. Superseding a write cannot undo work the server already accepted. The declarative `Request` remains convenient for automatic loads, reactive search and native pull to refresh. The Catalog uses it for browsing and calls `request()` from its create form. [Catalog sources](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/catalog)
+Calling the same source location twice in one component instance supersedes the earlier response. Separate call sites and component instances run independently. Superseding a write cannot undo work the server already accepted. The declarative `Request` remains convenient for automatic loads, reactive search and native pull to refresh. The Catalog uses it for browsing and calls `request()` from its create form. [Catalog sources](https://github.com/getcortexlabs/mavis-compiler/tree/main/examples/catalog)
 
 In an async function, `await fetchJson<T>(url, options)` gives the answer itself, and fails where it is awaited, as [async functions and errors](/guide/async-and-errors) describe. Dart writes it `await fetchJson<List<Book>>(url, method: 'POST', body: book)`, with its options as named arguments.
 
@@ -245,4 +245,4 @@ cd /tmp/mavis-catalog-android/Catalog
 adb shell am start -n com.example.catalog/.MainActivity
 ```
 
-The overlay permits HTTP to `localhost` in this example's debug variant. For a deployed app, use an HTTPS endpoint the device can reach. Generated Android projects declare the internet permission and use the platform's transport security defaults. [Vue example](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/catalog/vue/Catalog.vue) · [React example](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/catalog/react/Catalog.tsx) · [Dart example](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/catalog/dart/catalog.dart)
+The overlay permits HTTP to `localhost` in this example's debug variant. For a deployed app, use an HTTPS endpoint the device can reach. Generated Android projects declare the internet permission and use the platform's transport security defaults. [Vue example](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/catalog/vue/Catalog.vue) · [React example](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/catalog/react/Catalog.tsx) · [Dart example](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/catalog/dart/catalog.dart)

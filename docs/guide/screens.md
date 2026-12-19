@@ -47,7 +47,7 @@ const path = ref<number[]>([])
 
 ```tsx [React]
 import { useState } from 'react'
-import { Button, Navigation, Screen, Text, Toolbar } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Navigation, Screen, Text, Toolbar } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Expenses() {
   const [path, setPath] = useState<number[]>([])
@@ -189,7 +189,7 @@ export const router = createBrowserRouter([
 
 ```tsx [screens/Profile.tsx]
 import { useNavigate, useParams } from 'react-router'
-import { Button, Screen, Text, Toolbar } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Screen, Text, Toolbar } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Profile() {
   const { id } = useParams()
@@ -237,7 +237,7 @@ export default function App() {
 
 ```tsx [screens/Home.tsx]
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
-import { Button, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Screen } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { RootStackParamList } from '../types'
 
 export default function Home({ navigation }: NativeStackScreenProps<RootStackParamList, 'Home'>) {
@@ -327,6 +327,6 @@ for (final route in path)
 
 Every path entry must produce exactly one screen. Finish a conditional declaration with a fallback. For a model path, the stack uses the route object's identity, so changing an expense field keeps its screen on the stack. Append a fresh route when opening another screen.
 
-The editor owns its draft. Save sends the amount to the parent and removes the editor entry. Cancel and native Back discard the draft. Back from the detail screen returns to the filtered list with the current totals. [Complete Vue, React and Dart examples](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/expenses)
+The editor owns its draft. Save sends the amount to the parent and removes the editor entry. Cancel and native Back discard the draft. Back from the detail screen returns to the filtered list with the current totals. [Complete Vue, React and Dart examples](https://github.com/getcortexlabs/mavis-compiler/tree/main/examples/expenses)
 
 A destination with its own accessible Back control can set `back-button-hidden` in Vue, `backButtonHidden` in React or `backButtonHidden: true` in Dart. Relay uses it on its thread while retaining the navigation path and Android system Back.

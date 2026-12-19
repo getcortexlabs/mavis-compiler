@@ -1,4 +1,4 @@
-import type { Position, Span } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Position, Span } from '@getcortexlabs/mavis-compiler-ir'
 
 export interface Range {
   start: number

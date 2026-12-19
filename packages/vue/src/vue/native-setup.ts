@@ -1,4 +1,4 @@
-import { AuthoredFile } from '@rafaelaugusto/mavis-compiler-typescript'
+import { AuthoredFile } from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { NodeTypes, type ElementNode, type TemplateChildNode } from '@vue/compiler-dom'
 import type { Sfc } from './sfc.js'
@@ -16,7 +16,7 @@ export class NativeSetup {
   readonly source: ts.SourceFile
   readonly elements: ElementNode[] = []
   draft?: { key: string; ref: string; original: string }
-  guard?: import('@rafaelaugusto/mavis-compiler-ir').Component['leaveGuard']
+  guard?: import('@getcortexlabs/mavis-compiler-ir').Component['leaveGuard']
   index?: { key: string; field: string; ref: string; count: number }
   focus?: string
   formInputs?: { pattern: string; names: string[] }
@@ -35,7 +35,7 @@ export class NativeSetup {
   readonly needs = new Set<string>()
   readonly presentations: {
     path: string
-    modal: import('@rafaelaugusto/mavis-compiler-ir').RouteModal
+    modal: import('@getcortexlabs/mavis-compiler-ir').RouteModal
   }[] = []
   readonly modules = new Map<string, string>()
   private readonly edits: Edit[] = []

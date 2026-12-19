@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 
 /** The bound props that running something may read before it assigns them, and may assign. */
 interface Summary {

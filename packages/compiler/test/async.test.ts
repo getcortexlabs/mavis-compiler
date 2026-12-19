@@ -40,7 +40,7 @@ const book = `export interface Book {
 }
 `
 
-const api = `import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+const api = `import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 import type { Book } from './book'
 
 export async function loadBooks(): Promise<Book[]> {
@@ -55,7 +55,7 @@ export async function saveBook(book: Book): Promise<void> {
 const sources: Record<string, string> = {
   'Shelf.vue': `<script setup lang="ts">
 import { ref } from 'vue'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 import type { Book } from './book'
 import { loadBooks, saveBook } from './api'
 
@@ -108,8 +108,8 @@ async function tally() {
 </template>
 `,
   'Shelf.tsx': `import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 import type { Book } from './book'
 import { loadBooks, saveBook } from './api'
 
@@ -223,7 +223,7 @@ describe('what is refused about async functions and errors', () => {
       project({
         'App.vue': `<script setup lang="ts">
 import { ref } from 'vue'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 
 const text = ref('')
 ${script}

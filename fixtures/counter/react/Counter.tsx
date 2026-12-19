@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Counter() {
   const [count, setCount] = useState(0)

@@ -1,9 +1,9 @@
-import { componentFrontend } from '@rafaelaugusto/mavis-compiler-frontend'
+import { componentFrontend } from '@getcortexlabs/mavis-compiler-frontend'
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { AuthoredFile } from '@rafaelaugusto/mavis-compiler-typescript'
-import { fromNativeScript, readSheet, type Sheet } from '@rafaelaugusto/mavis-compiler-ui'
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import { AuthoredFile } from '@getcortexlabs/mavis-compiler-typescript'
+import { fromNativeScript, readSheet, type Sheet } from '@getcortexlabs/mavis-compiler-ui'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { globalSheet, isNativeScript } from './vue/nativescript.js'
 
 export { startedComponent, nativeScriptRoot } from './vue/nativescript.js'

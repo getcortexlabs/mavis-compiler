@@ -1,4 +1,4 @@
-import type { BarEntry, Expression, View } from '@rafaelaugusto/mavis-compiler-ir'
+import type { BarEntry, Expression, View } from '@getcortexlabs/mavis-compiler-ir'
 
 const literal = (value?: Expression) => (value?.kind === 'literal' ? value.value : undefined)
 function bar(entry: BarEntry): unknown {

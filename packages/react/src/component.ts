@@ -1,5 +1,5 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import type { Draft, Imported } from '@rafaelaugusto/mavis-compiler-frontend'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import type { Draft, Imported } from '@getcortexlabs/mavis-compiler-frontend'
 import {
   conform,
   declareLocal,
@@ -36,7 +36,7 @@ import {
   endsInChain,
   awaitedResult,
   namedFunction,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { ReactBindings, imported, UI, type Tables } from './bindings.js'
 import { render } from './jsx.js'

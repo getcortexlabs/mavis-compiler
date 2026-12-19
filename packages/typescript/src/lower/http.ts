@@ -1,11 +1,11 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import { declareLocal, refuse, type Context } from './context.js'
 import { lowerExpression } from './expression.js'
 import { lowerBody } from './statement.js'
 import { conform, lowerType } from './type.js'
 
-export const HTTP_MODULE = '@rafaelaugusto/mavis-compiler/http'
+export const HTTP_MODULE = '@getcortexlabs/mavis-compiler/http'
 
 /** Whether a call calls a function of the HTTP module, imported by name or through a namespace. */
 function callsHttp(call: ts.CallExpression, name: string, c: Context): boolean {

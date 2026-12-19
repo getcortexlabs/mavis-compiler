@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 import {
   Navigation,
   Screen,
@@ -15,7 +15,7 @@ import {
   Picker,
   Alert,
   Sheet,
-} from '@rafaelaugusto/mavis-compiler-react/ui'
+} from '@getcortexlabs/mavis-compiler-react/ui'
 import type { Book } from '../book'
 
 export default function ReadingList() {

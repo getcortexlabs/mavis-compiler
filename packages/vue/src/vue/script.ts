@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import {
   conform,
   declareLocal,
@@ -35,7 +35,7 @@ import {
   type Signature,
   isAsyncFunction,
   awaitedResult,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import type { ComponentBindings } from './bindings.js'
 import { importedFromVue, isVueModule } from './imports.js'

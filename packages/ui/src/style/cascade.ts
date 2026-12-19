@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type { Attribute, Element } from '../element.js'
 import { PROPERTIES, type Declared, type Property } from './declared.js'
 import { CODE, COLORS, substitute, type Rule, type Sheet } from './sheet.js'

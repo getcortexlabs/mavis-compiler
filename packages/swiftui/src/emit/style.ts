@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { refuse, type Holder, type Site } from '../site.js'
 import { escaped } from '../swift.js'
 import { shownBy } from './branch.js'

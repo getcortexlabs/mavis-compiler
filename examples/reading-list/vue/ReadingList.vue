@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 import type { Book } from '../book'
 
 const books = ref<Book[]>(stored('books', [{ title: 'Dune', read: false }]))

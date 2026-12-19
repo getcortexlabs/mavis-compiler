@@ -1,4 +1,4 @@
-import { isInstalled, VUE_MODULES } from '@rafaelaugusto/mavis-compiler-typescript'
+import { isInstalled, VUE_MODULES } from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { NATIVESCRIPT_VUE } from './nativescript.js'
 

@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { name, quote, type, type Context } from './kotlin.js'
 
 export function codec(t: ir.Type, ctx: Context): string {

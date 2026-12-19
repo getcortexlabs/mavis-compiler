@@ -5,14 +5,14 @@ description: 'Completion and errors for Mavis Compiler elements in Vue templates
 
 # Editor support
 
-`Column`, `Text`, `Screen` and the other Mavis Compiler elements are not Vue components, so an editor does not know them. `@rafaelaugusto/mavis-compiler/vue` describes each element to Vue's tools. With it, VS Code with the Vue - Official extension and `vue-tsc` complete element names, attributes and events, and mark a mistake where it is written.
+`Column`, `Text`, `Screen` and the other Mavis Compiler elements are not Vue components, so an editor does not know them. `@getcortexlabs/mavis-compiler/vue` describes each element to Vue's tools. With it, VS Code with the Vue - Official extension and `vue-tsc` complete element names, attributes and events, and mark a mistake where it is written.
 
 ## Set up
 
 A project made by the [project creator](/guide/quick-start) is already set up. In another project, add a declaration file to `src`, such as `src/env.d.ts`:
 
 ```ts
-/// <reference types="@rafaelaugusto/mavis-compiler/vue" />
+/// <reference types="@getcortexlabs/mavis-compiler/vue" />
 ```
 
 Turn on strict templates in `tsconfig.json`. Without them, an unknown element, attribute or event is not an error:
@@ -43,7 +43,7 @@ pnpm vue-tsc --noEmit
 
 The editor knows what each element takes. The build still decides what it translates. A few values pass in the editor and are refused by the build, such as `:spacing="8"`: Mavis Compiler reads a spacing that is written out. See [Refusals](/guide/refusals).
 
-React needs no setup. Its elements are typed functions from `@rafaelaugusto/mavis-compiler-react/ui`, built from the same description of each element.
+React needs no setup. Its elements are typed functions from `@getcortexlabs/mavis-compiler-react/ui`, built from the same description of each element.
 
 ## A file named after an element
 

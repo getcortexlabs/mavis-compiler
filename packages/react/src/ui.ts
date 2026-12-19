@@ -4,7 +4,7 @@ import type {
   NavigationAttributes,
   RequestAttributes,
   Style,
-} from '@rafaelaugusto/mavis-compiler-ui'
+} from '@getcortexlabs/mavis-compiler-ui'
 
 type Framed = { className?: string; style?: Style; children?: ReactNode }
 type Holding = { children: ReactNode }

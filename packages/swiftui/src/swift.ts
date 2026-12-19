@@ -1,4 +1,4 @@
-import type { Type } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Type } from '@getcortexlabs/mavis-compiler-ir'
 import { refuse, type Site } from './site.js'
 
 const KEYWORDS = new Set([

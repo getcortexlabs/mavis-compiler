@@ -13,7 +13,7 @@ import {
   Stack,
   Text,
   Toolbar,
-} from '@rafaelaugusto/mavis-compiler-react/ui'
+} from '@getcortexlabs/mavis-compiler-react/ui'
 import './Journal.css'
 
 export default function Journal() {

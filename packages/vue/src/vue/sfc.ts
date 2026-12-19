@@ -1,7 +1,7 @@
-import { Refusal, type AuthoredFile, type Range } from '@rafaelaugusto/mavis-compiler-typescript'
+import { Refusal, type AuthoredFile, type Range } from '@getcortexlabs/mavis-compiler-typescript'
 import type { RootNode } from '@vue/compiler-dom'
 import { parse } from '@vue/compiler-sfc'
-import type { StyleBlock } from '@rafaelaugusto/mavis-compiler-ui'
+import type { StyleBlock } from '@getcortexlabs/mavis-compiler-ui'
 
 export interface Sfc {
   script: Range | undefined

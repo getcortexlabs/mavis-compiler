@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import { placeComponents, type LayoutDraft } from '@rafaelaugusto/mavis-compiler-frontend'
-import { AuthoredFile, changingReads, sharedArrays } from '@rafaelaugusto/mavis-compiler-typescript'
-import { readSheet, type Node } from '@rafaelaugusto/mavis-compiler-ui'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import { placeComponents, type LayoutDraft } from '@getcortexlabs/mavis-compiler-frontend'
+import { AuthoredFile, changingReads, sharedArrays } from '@getcortexlabs/mavis-compiler-typescript'
+import { readSheet, type Node } from '@getcortexlabs/mavis-compiler-ui'
 
 interface DartOutput {
   drafts: {

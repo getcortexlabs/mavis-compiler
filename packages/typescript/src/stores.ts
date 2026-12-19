@@ -1,5 +1,5 @@
 import { basename, relative, sep } from 'node:path'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import { intentCounter } from './intent.js'
 import { staticData } from './constants.js'

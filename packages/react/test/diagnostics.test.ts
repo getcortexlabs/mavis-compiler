@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
-import { compile } from '@rafaelaugusto/mavis-compiler'
+import { compile } from '@getcortexlabs/mavis-compiler'
 
 const modules = fileURLToPath(new URL('../../../node_modules', import.meta.url))
 const roots: string[] = []
@@ -22,7 +22,7 @@ afterEach(() => {
 
 const imports = [
   "import { useState, useRef, useEffect, useMemo, useReducer } from 'react'",
-  "import { Text, Input, Column } from '@rafaelaugusto/mavis-compiler-react/ui'",
+  "import { Text, Input, Column } from '@getcortexlabs/mavis-compiler-react/ui'",
 ].join('\n')
 
 it.each([
@@ -69,7 +69,7 @@ export default function App() {
   const [count, setCount] = R.useState(0)
   return <Child count={count} onSelect={setCount} />
 }`,
-    'Child.tsx': `import { Button as Press } from '@rafaelaugusto/mavis-compiler-react/ui'
+    'Child.tsx': `import { Button as Press } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useState } from 'react'
 interface Props { count: number; onSelect: (amount: number) => void }
 export default ({count: current, onSelect: select}: Props) => {
@@ -87,7 +87,7 @@ export default ({count: current, onSelect: select}: Props) => {
 function navigationProject(screen: string, argument = 'id') {
   return project({
     'App.tsx': `import { useState } from 'react'
-import { Navigation } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Navigation } from '@getcortexlabs/mavis-compiler-react/ui'
 import Page from './Page'
 export default function App() {
   const [path, setPath] = useState<string[]>([])
@@ -96,7 +96,7 @@ export default function App() {
     {path.map(id => <Page key={id} title={${argument}} />)}
   </Navigation>
 }`,
-    'Page.tsx': `import { Screen, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+    'Page.tsx': `import { Screen, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 interface Props { title: string }
 export default function Page({title}: Props) { return ${screen} }`,
   })

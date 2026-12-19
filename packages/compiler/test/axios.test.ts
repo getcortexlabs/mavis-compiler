@@ -118,7 +118,7 @@ async function remove(task: Task) {
 `,
   'Tasks.tsx': `import axios from 'axios'
 import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { Task } from './model'
 
 export default function Tasks() {

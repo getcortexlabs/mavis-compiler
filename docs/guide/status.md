@@ -76,8 +76,8 @@ The [native router](/guide/nativescript#vue-router-ns) supports stacked modal fo
 To try the candidate without changing your dependencies, run these commands at the root of a NativeScript-Vue project with its dependencies installed. Adjust the entry path and app name.
 
 ```sh
-npx --yes @rafaelaugusto/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target swiftui --out out/rc/ios
-npx --yes @rafaelaugusto/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target compose --out out/rc/android
+npx --yes @getcortexlabs/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target swiftui --out out/rc/ios
+npx --yes @getcortexlabs/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target compose --out out/rc/android
 ```
 
 The npm `next` channel tracks prereleases. The stable `latest` channel remains on `0.9.0`. If you consume the IR directly, regenerate files with IR version 31 and use the same candidate for every Mavis package.

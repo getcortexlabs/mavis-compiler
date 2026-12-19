@@ -5,7 +5,7 @@ description: 'Os elementos do Mavis Compiler disponíveis para Vue, React e Dart
 
 # Componentes nativos
 
-Use estes elementos em um template Vue, importe-os de `@rafaelaugusto/mavis-compiler-react/ui` em TSX ou construa-os a partir de `package:mavis_compiler/mavis_compiler.dart` em Dart. A coluna SwiftUI vale para iOS e macOS. A coluna Compose vale para Android e desktop JVM.
+Use estes elementos em um template Vue, importe-os de `@getcortexlabs/mavis-compiler-react/ui` em TSX ou construa-os a partir de `package:mavis_compiler/mavis_compiler.dart` em Dart. A coluna SwiftUI vale para iOS e macOS. A coluna Compose vale para Android e desktop JVM.
 
 ## Telas e navegação {#screens-and-navigation}
 

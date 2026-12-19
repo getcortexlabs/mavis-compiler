@@ -18,7 +18,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-experimental-e8604c" alt="Status: experimental">
-  <a href="https://www.npmjs.com/package/@rafaelaugusto/mavis-compiler"><img src="https://img.shields.io/npm/v/@rafaelaugusto/mavis-compiler?color=cb3837" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/@getcortexlabs/mavis-compiler"><img src="https://img.shields.io/npm/v/@getcortexlabs/mavis-compiler?color=cb3837" alt="npm version"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-f2b84b" alt="MIT license"></a>
 </p>
 
@@ -45,10 +45,12 @@ For SwiftUI this becomes a `View` with an `@State private var count: Int`, a `VS
 
 ## Quick start
 
+The commands below require Mavis Compiler `0.9.0` or later under `@getcortexlabs`. The older `0.1.0-rc.*` releases belong to Mavis UI. If your app uses the personal scope, follow the [migration steps](https://mavis-compiler.rafaelaugusto.dev/guide/quick-start#npm-scope).
+
 With Node.js 22 or later and pnpm:
 
 ```sh
-pnpm create @rafaelaugusto/mavis-compiler my-app --framework vue --platforms mobile,android --yes
+pnpm create @getcortexlabs/mavis-compiler my-app --framework vue --platforms mobile,android --yes
 cd my-app
 pnpm install
 pnpm ios
@@ -57,18 +59,18 @@ pnpm ios
 `pnpm ios` generates `ios/MyApp.swiftpm`, builds it and opens it on an iPhone simulator. `pnpm android` installs and opens the app on a connected device or emulator, and `pnpm dev` does it again on every save. `pnpm build` generates every selected project. To add a native screen to an existing project, run the compiler directly:
 
 ```sh
-pnpm dlx @rafaelaugusto/mavis-compiler build src/Hello.vue --app Hello --out ios
-pnpm dlx @rafaelaugusto/mavis-compiler build src/Hello.vue --app Hello --target compose --out android
+pnpm dlx @getcortexlabs/mavis-compiler build src/Hello.vue --app Hello --out ios
+pnpm dlx @getcortexlabs/mavis-compiler build src/Hello.vue --app Hello --target compose --out android
 ```
 
 For an existing [NativeScript-Vue app](https://mavis-compiler.rafaelaugusto.dev/guide/nativescript), install the app's dependencies and run these commands from its root. Adjust the entry path and app name to match your project.
 
 ```sh
-pnpm dlx @rafaelaugusto/mavis-compiler build src/app.ts --app Tasks --target swiftui --out ios
-pnpm dlx @rafaelaugusto/mavis-compiler build src/app.ts --app Tasks --target compose --out android
+pnpm dlx @getcortexlabs/mavis-compiler build src/app.ts --app Tasks --target swiftui --out ios
+pnpm dlx @getcortexlabs/mavis-compiler build src/app.ts --app Tasks --target compose --out android
 ```
 
-To test stacked modal forms, route guards, concurrent preloads and diagnostic recordings, use `@rafaelaugusto/mavis-compiler@0.10.0-rc.1` in the commands above. The [release candidate guide](https://mavis-compiler.rafaelaugusto.dev/guide/status#rc) covers the `next` channel. The stable version remains `0.9.0`.
+To test stacked modal forms, route guards, concurrent preloads and diagnostic recordings, use `@getcortexlabs/mavis-compiler@0.10.0-rc.1` in the commands above. The [release candidate guide](https://mavis-compiler.rafaelaugusto.dev/guide/status#rc) covers the `next` channel. The stable version remains `0.9.0`.
 
 [Quick start](https://mavis-compiler.rafaelaugusto.dev/guide/quick-start) · [React](https://mavis-compiler.rafaelaugusto.dev/guide/react) · [Dart](https://mavis-compiler.rafaelaugusto.dev/guide/dart) · [NativeScript](https://mavis-compiler.rafaelaugusto.dev/guide/nativescript)
 

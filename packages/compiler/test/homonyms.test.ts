@@ -94,15 +94,15 @@ import NoteRow from './features/notes/components/TaskRow.vue'
 </template>`,
   }
   const react = {
-    'src/features/tasks/components/TaskRow.tsx': `import { Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+    'src/features/tasks/components/TaskRow.tsx': `import { Text } from '@getcortexlabs/mavis-compiler-react/ui'
 export default function TaskRow({ title }: { title: string }) {
   return <Text>{title}</Text>
 }`,
-    'src/features/notes/components/TaskRow.tsx': `import { Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+    'src/features/notes/components/TaskRow.tsx': `import { Text } from '@getcortexlabs/mavis-compiler-react/ui'
 export default function TaskRow({ done }: { done: boolean }) {
   return <Text>{done ? 'Done' : 'Open'}</Text>
 }`,
-    'src/Features.tsx': `import { Column } from '@rafaelaugusto/mavis-compiler-react/ui'
+    'src/Features.tsx': `import { Column } from '@getcortexlabs/mavis-compiler-react/ui'
 import TaskRow from './features/tasks/components/TaskRow'
 import NoteRow from './features/notes/components/TaskRow'
 export default function Features() {

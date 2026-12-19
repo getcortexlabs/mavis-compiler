@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Stack, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Stack, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import InboxRow from './InboxRow'
 import type { Sender, Message } from './models'
 

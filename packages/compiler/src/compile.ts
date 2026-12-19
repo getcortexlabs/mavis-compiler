@@ -18,8 +18,8 @@ import type {
   Platform,
   Span,
   ThemeVariables,
-} from '@rafaelaugusto/mavis-compiler-ir'
-import { readTheme } from '@rafaelaugusto/mavis-compiler-ui'
+} from '@getcortexlabs/mavis-compiler-ir'
+import { readTheme } from '@getcortexlabs/mavis-compiler-ui'
 import {
   asksForPush,
   BACKGROUND,
@@ -30,16 +30,16 @@ import {
   SIGN_IN_WITH_APPLE,
   signsIn,
   visitStatements,
-} from '@rafaelaugusto/mavis-compiler-ir'
+} from '@getcortexlabs/mavis-compiler-ir'
 
 const SENTRY_COCOA = 'https://github.com/getsentry/sentry-cocoa'
 const SENTRY_ANDROID = 'io.sentry:sentry-android:8.68.0'
 const SENTRY_JVM = 'io.sentry:sentry:8.68.0'
-import { startedComponent, vueFrontend } from '@rafaelaugusto/mavis-compiler-vue'
-import { reactFrontend } from '@rafaelaugusto/mavis-compiler-react'
-import { dartFrontend } from '@rafaelaugusto/mavis-compiler-dart'
-import { compose } from '@rafaelaugusto/mavis-compiler-compose'
-import { swiftui } from '@rafaelaugusto/mavis-compiler-swiftui'
+import { startedComponent, vueFrontend } from '@getcortexlabs/mavis-compiler-vue'
+import { reactFrontend } from '@getcortexlabs/mavis-compiler-react'
+import { dartFrontend } from '@getcortexlabs/mavis-compiler-dart'
+import { compose } from '@getcortexlabs/mavis-compiler-compose'
+import { swiftui } from '@getcortexlabs/mavis-compiler-swiftui'
 
 const frontends = new Map([
   ['.vue', vueFrontend],

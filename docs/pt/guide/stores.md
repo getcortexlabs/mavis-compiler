@@ -164,7 +164,7 @@ export function useCart(): Cart {
 ```
 
 ```tsx [Shop.tsx]
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useCart } from './cart'
 import Summary from './Summary'
 
@@ -182,7 +182,7 @@ export default function Shop() {
 ```
 
 ```tsx [Summary.tsx]
-import { Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useCart } from './cart'
 
 export default function Summary() {
@@ -218,7 +218,7 @@ export const useCartStore = create<Cart>()((set) => ({
 ```
 
 ```tsx [Shop.tsx]
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useCartStore } from './cart'
 
 export default function Shop() {

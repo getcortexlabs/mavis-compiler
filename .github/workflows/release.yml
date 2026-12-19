@@ -46,7 +46,8 @@ jobs:
             exit 1
           fi
 
-      - run: node scripts/release.ts check "$TAG"
+      # The original v0.9.0 and v0.10.0-rc.1 tags belong to the personal npm scope.
+      - run: node scripts/release.ts check "${TAG#getcortexlabs/}"
 
       - name: Use an npm that publishes through trusted publishing
         run: npm install --global npm@11.21.3

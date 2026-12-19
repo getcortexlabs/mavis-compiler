@@ -1,4 +1,4 @@
-import type { Range } from '@rafaelaugusto/mavis-compiler-typescript'
+import type { Range } from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 
 /** A `v-for` as the virtual module's loop: what it goes over and the names it binds. */

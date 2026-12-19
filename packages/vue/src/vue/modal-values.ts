@@ -1,7 +1,7 @@
 import ts from 'typescript'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { AuthoredFile } from '@rafaelaugusto/mavis-compiler-typescript'
+import { AuthoredFile } from '@getcortexlabs/mavis-compiler-typescript'
 import { modalOptions } from './route-options.js'
 import { readRoutes } from './router.js'
 import { nativeScriptRoot } from './nativescript.js'

@@ -1,4 +1,4 @@
-import { Box, Button, Grid, Icon, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Box, Button, Grid, Icon, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { Task } from './models'
 import './TaskRow.css'
 

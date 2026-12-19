@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
 import { compile, describeApp } from '../src/compile.js'
-import type { OutputFile } from '@rafaelaugusto/mavis-compiler-ir'
+import type { OutputFile } from '@getcortexlabs/mavis-compiler-ir'
 import { hasDart } from '../../../test/support/dart.js'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))

@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type { Attribute, Element, Event, Node } from './element.js'
 
 const CODE = 'unsupported-nativescript'

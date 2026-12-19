@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { shape } from '../shape.js'
 import ts from 'typescript'
 import { refuse, type Context } from './context.js'

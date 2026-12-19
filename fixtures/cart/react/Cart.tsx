@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Input, Stack, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Input, Stack, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 interface Item {
   name: string

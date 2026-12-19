@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 
 const MESSAGE =
   'An array that is already held somewhere else would be shared by both, which is not supported yet: write a new one, as in [...array]'

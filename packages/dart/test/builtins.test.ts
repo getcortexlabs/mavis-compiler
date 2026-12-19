@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { compile } from '@rafaelaugusto/mavis-compiler'
+import { compile } from '@getcortexlabs/mavis-compiler'
 import { hasDart } from '../../../test/support/dart.js'
 
 const root = mkdtempSync(join(tmpdir(), 'mavis-dart-builtins-'))

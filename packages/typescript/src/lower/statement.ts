@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import { guarded, parsedLocal } from './json.js'
 import { routerAction, diagnosticCall } from './route.js'

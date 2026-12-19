@@ -47,7 +47,7 @@ function add() {
 ```
 
 ```sh
-npx @rafaelaugusto/mavis-compiler build src/app.ts --target swiftui --app Tasks --out build
+npx @getcortexlabs/mavis-compiler build src/app.ts --target swiftui --app Tasks --out build
 ```
 
 ## Starting the app
@@ -203,7 +203,7 @@ A component can use `watch(tab, () => router.diagnostics?.checkpoint(), { flush:
 
 ### Links, saved pages and replies
 
-The [Routes example](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/routes/nativescript/src) registers one custom scheme in `router.ts`. Open `mavisroutes://saved/Lisbon/map` to select Saved and build the parent chain. Back shows Lisbon. Opening `mavisroutes://trips/Rio/plan` while signed out shows the login sheet. The compiler accepts a fixed frame or a list of first path segments with a fallback frame. Unknown routes and malformed links leave the current page in place.
+The [Routes example](https://github.com/getcortexlabs/mavis-compiler/tree/main/examples/routes/nativescript/src) registers one custom scheme in `router.ts`. Open `mavisroutes://saved/Lisbon/map` to select Saved and build the parent chain. Back shows Lisbon. Opening `mavisroutes://trips/Rio/plan` while signed out shows the login sheet. The compiler accepts a fixed frame or a list of first path segments with a fallback frame. Unknown routes and malformed links leave the current page in place.
 
 The `restore` adapter in `history.ts` saves a version 2 snapshot through `ApplicationSettings`. It uses one key and checks the version, timestamp and string paths. Each frame restores its own stack. Expired snapshots, modal sheets and pages that require a missing session stay closed. The tab selection still comes from the app. Avoid putting secrets in route URLs or saved drafts.
 

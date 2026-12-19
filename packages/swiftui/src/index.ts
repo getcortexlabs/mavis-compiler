@@ -22,7 +22,7 @@ import {
   flatTexts,
   Writer,
   type Translations,
-} from '@rafaelaugusto/mavis-compiler-ir'
+} from '@getcortexlabs/mavis-compiler-ir'
 import { escaped } from './swift.js'
 import { nativeFiles } from './emit/native.js'
 import { storageSource } from './emit/storage.js'

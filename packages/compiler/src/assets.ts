@@ -1,4 +1,4 @@
-import { nativeScriptRoot } from '@rafaelaugusto/mavis-compiler-vue'
+import { nativeScriptRoot } from '@getcortexlabs/mavis-compiler-vue'
 import { bundledFonts } from './fonts.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -10,7 +10,7 @@ import {
   type FontFamily,
   type OutputFile,
   type Diagnostic,
-} from '@rafaelaugusto/mavis-compiler-ir'
+} from '@getcortexlabs/mavis-compiler-ir'
 
 /** Resolve assets from the declaring file, even when two child components use the same basename. */
 export function bundledAssets(module: Module, root: string, entry: string) {

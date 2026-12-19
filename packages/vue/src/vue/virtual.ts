@@ -3,9 +3,9 @@ import {
   type AuthoredFile,
   type Origin,
   type Range,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
-import { eventParameters, SENDING } from '@rafaelaugusto/mavis-compiler-ui'
+import { eventParameters, SENDING } from '@getcortexlabs/mavis-compiler-ui'
 import { installedVue } from './imports.js'
 import type { Outline } from './outline.js'
 import type { TemplateElement, TemplateNode } from './template-tree.js'

@@ -14,7 +14,7 @@ import {
   Text,
   TextArea,
   DatePicker,
-} from '@rafaelaugusto/mavis-compiler-react/ui'
+} from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Library() {
   const [tab, setTab] = useState('books')

@@ -1,4 +1,4 @@
-import type { FirebaseProject } from '@rafaelaugusto/mavis-compiler-ir'
+import type { FirebaseProject } from '@getcortexlabs/mavis-compiler-ir'
 
 /** The channel of an app's notifications, which FCM also shows those that come in the background on. */
 export const PUSH_CHANNEL = 'mavis-notifications'

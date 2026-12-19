@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { Module, Platform } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Module, Platform } from '@getcortexlabs/mavis-compiler-ir'
 import { describe, expect, it } from 'vitest'
 import { fixtures } from '../../../test/support/fixtures.js'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'

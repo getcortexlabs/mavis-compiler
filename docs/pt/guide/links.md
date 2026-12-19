@@ -21,7 +21,7 @@ O `mavis.json` nomeia os links que abrem o app: um `scheme` próprio, como em `s
 ```vue [Vue]
 <script setup lang="ts">
 import { ref } from 'vue'
-import { onLink } from '@rafaelaugusto/mavis-compiler/links'
+import { onLink } from '@getcortexlabs/mavis-compiler/links'
 
 const path = ref<string[]>([])
 
@@ -45,8 +45,8 @@ onLink((url) => {
 
 ```tsx [React]
 import { useState } from 'react'
-import { onLink } from '@rafaelaugusto/mavis-compiler/links'
-import { Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { onLink } from '@getcortexlabs/mavis-compiler/links'
+import { Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Shop() {
   const [opened, setOpened] = useState('')

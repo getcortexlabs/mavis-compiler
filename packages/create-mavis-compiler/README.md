@@ -1,4 +1,4 @@
-# @rafaelaugusto/create-mavis-compiler
+# @getcortexlabs/create-mavis-compiler
 
 The creator's platform picker accepts any combination of the four destinations. On the command line, pass a comma-separated list to `--platforms`. The default is iOS.
 
@@ -13,13 +13,13 @@ With Node.js 22+ and pnpm, choose Vue, React or Dart independently of the destin
 
 ```sh
 # Vue for iOS and Android
-pnpm create @rafaelaugusto/mavis-compiler phone-app --platforms mobile,android --yes --no-install
+pnpm create @getcortexlabs/mavis-compiler phone-app --platforms mobile,android --yes --no-install
 
 # React for all four destinations
-pnpm create @rafaelaugusto/mavis-compiler my-app --framework react --platforms mobile,android,desktop,compose-desktop --yes --no-install
+pnpm create @getcortexlabs/mavis-compiler my-app --framework react --platforms mobile,android,desktop,compose-desktop --yes --no-install
 
 # Dart for all four destinations
-pnpm create @rafaelaugusto/mavis-compiler notes --framework dart --platforms mobile,android,desktop,compose-desktop --yes --no-install
+pnpm create @getcortexlabs/mavis-compiler notes --framework dart --platforms mobile,android,desktop,compose-desktop --yes --no-install
 ```
 
 In the starter, `pnpm build` generates a native project for each selected destination. Each run script launches its own platform. A direct `mavis-compiler build` invocation generates one target and platform combination.

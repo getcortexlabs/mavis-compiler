@@ -1,5 +1,5 @@
 {
-  "name": "@rafaelaugusto/mavis-compiler-ir",
+  "name": "@getcortexlabs/mavis-compiler-ir",
   "version": "0.10.0-rc.1",
   "description": "The intermediate representation of Mavis Compiler: what a frontend hands to a backend.",
   "type": "module",
@@ -20,7 +20,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rafaelaugustos/mavis-compiler.git",
+    "url": "git+https://github.com/getcortexlabs/mavis-compiler.git",
     "directory": "packages/ir"
   },
   "homepage": "https://mavis-compiler.rafaelaugusto.dev",

@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type { ElementReader } from './reader.js'
 
 export function textField(element: ElementReader): ir.TextInput | undefined {

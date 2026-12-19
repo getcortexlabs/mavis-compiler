@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { Module, NativeSource, NativeSources } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Module, NativeSource, NativeSources } from '@getcortexlabs/mavis-compiler-ir'
 
 const EXTENSIONS: Record<keyof NativeSources, string> = {
   swift: '.swift',

@@ -59,7 +59,7 @@ function swiftSources(dir: string, result: ReturnType<typeof build>): string[] {
 const vue: Record<string, string> = {
   'App.vue': `<script setup lang="ts">
 import { ref } from 'vue'
-import { onLink } from '@rafaelaugusto/mavis-compiler/links'
+import { onLink } from '@getcortexlabs/mavis-compiler/links'
 
 const path = ref<string[]>([])
 const opened = ref('')
@@ -87,8 +87,8 @@ onLink((url) => {
 
 const react: Record<string, string> = {
   'App.tsx': `import { useState } from 'react'
-import { onLink } from '@rafaelaugusto/mavis-compiler/links'
-import { Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { onLink } from '@getcortexlabs/mavis-compiler/links'
+import { Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Shop() {
   const [opened, setOpened] = useState('')
@@ -169,7 +169,7 @@ import Detail from './Detail.vue'
 </template>
 `,
         'Detail.vue': `<script setup lang="ts">
-import { onLink } from '@rafaelaugusto/mavis-compiler/links'
+import { onLink } from '@getcortexlabs/mavis-compiler/links'
 
 onLink(() => {})
 onLink(() => {})
@@ -195,7 +195,7 @@ import Detail from './Detail.vue'
 </template>
 `,
         'Detail.vue': `<script setup lang="ts">
-import { onLink } from '@rafaelaugusto/mavis-compiler/links'
+import { onLink } from '@getcortexlabs/mavis-compiler/links'
 
 onLink(() => {})
 </script>

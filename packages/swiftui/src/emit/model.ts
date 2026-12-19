@@ -1,7 +1,7 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { at, start, type Site, type Whole } from '../site.js'
 import { escaped, local, modelName, typeName } from '../swift.js'
-import { Writer } from '@rafaelaugusto/mavis-compiler-ir'
+import { Writer } from '@getcortexlabs/mavis-compiler-ir'
 
 /**
  * A class, since an object is shared by whatever holds it, and observable, so a view that read

@@ -267,7 +267,7 @@ export default function App() {
 }
 `,
   'screens/Home.tsx': `import { useNavigate } from 'react-router'
-import { Button, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Screen } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Home() {
   const navigate = useNavigate()
@@ -279,7 +279,7 @@ export default function Home() {
 }
 `,
   'screens/Profile.tsx': `import { useNavigate, useParams } from 'react-router'
-import { Button, Column, Screen, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Screen, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Profile() {
   const { id } = useParams()
@@ -314,7 +314,7 @@ describe('React Router', () => {
       project({
         ...react,
         'screens/Home.tsx': `import { useLocation } from 'react-router'
-import { Screen, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Screen, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Home() {
   const location = useLocation()
@@ -424,7 +424,7 @@ export default function App() {
 }
 `,
   'screens/Home.tsx': `import type { NativeStackScreenProps } from '@react-navigation/native-stack'
-import { Button, Column, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Screen } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { RootStackParamList } from '../types'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>
@@ -442,7 +442,7 @@ export default function Home({ navigation }: Props) {
 `,
   'screens/Profile.tsx': `import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { Button, Column, Screen, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Screen, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { RootStackParamList } from '../types'
 
 export default function Profile() {
@@ -460,7 +460,7 @@ export default function Profile() {
 }
 `,
   'screens/Settings.tsx': `import type { NativeStackScreenProps } from '@react-navigation/native-stack'
-import { Button, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Screen } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { RootStackParamList } from '../types'
 
 export default function Settings({ navigation }: NativeStackScreenProps<RootStackParamList, 'Settings'>) {
@@ -514,7 +514,7 @@ describe('React Navigation', () => {
       project({
         ...navigation,
         'screens/Home.tsx': `import { useIsFocused, useNavigation } from '@react-navigation/native'
-import { Button, Screen } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Screen } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Home() {
   const navigation = useNavigation()

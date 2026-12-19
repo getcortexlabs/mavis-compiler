@@ -1,4 +1,4 @@
-import type { Diagnostic } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Diagnostic } from '@getcortexlabs/mavis-compiler-ir'
 
 export function formatDiagnostic(diagnostic: Diagnostic): string {
   return formatted(diagnostic, 'error')

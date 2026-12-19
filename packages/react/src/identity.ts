@@ -1,5 +1,5 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import type { Imported } from '@rafaelaugusto/mavis-compiler-frontend'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import type { Imported } from '@getcortexlabs/mavis-compiler-frontend'
 import type { ReactBindings } from './bindings.js'
 
 const stringType = { kind: 'string' } as const

@@ -1,5 +1,5 @@
 {
-  "name": "@rafaelaugusto/mavis-compiler-typescript",
+  "name": "@getcortexlabs/mavis-compiler-typescript",
   "version": "0.10.0-rc.1",
   "description": "What Mavis Compiler reads of TypeScript: types, expressions and statements, lowered to its IR.",
   "type": "module",
@@ -19,12 +19,12 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.10.0-rc.1",
+    "@getcortexlabs/mavis-compiler-ir": "0.10.0-rc.1",
     "typescript": "~6.0.3"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rafaelaugustos/mavis-compiler.git",
+    "url": "git+https://github.com/getcortexlabs/mavis-compiler.git",
     "directory": "packages/typescript"
   },
   "homepage": "https://mavis-compiler.rafaelaugusto.dev",

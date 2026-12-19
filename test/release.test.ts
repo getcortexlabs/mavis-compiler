@@ -12,6 +12,16 @@ const all = manifests()
 const version = all[0]!.version
 
 describe('a release', () => {
+  it('publishes every workspace under the organization from the compiler repository', () => {
+    for (const manifest of all) {
+      expect(manifest).toMatchObject({
+        name: expect.stringMatching(/^@getcortexlabs\//),
+        repository: { url: 'git+https://github.com/getcortexlabs/mavis-compiler.git' },
+        publishConfig: { access: 'public' },
+      })
+    }
+  })
+
   it('publishes every package after the ones it depends on', () => {
     const order = inOrder(all).map(({ name }) => name)
     expect([...order].sort()).toEqual(all.map(({ name }) => name).sort())
@@ -22,7 +32,7 @@ describe('a release', () => {
         }
       }
     }
-    expect(order.at(-1)).toBe('@rafaelaugusto/create-mavis-compiler')
+    expect(order.at(-1)).toBe('@getcortexlabs/create-mavis-compiler')
   })
 
   it('refuses packages that depend on each other', () => {
@@ -36,27 +46,27 @@ describe('a release', () => {
     expect(refuseTag(version, all)).toEqual([`${version} is not a version tag, as v0.1.0`])
     expect(refuseTag('v9.9.9', all)).toEqual(
       expect.arrayContaining([
-        `@rafaelaugusto/mavis-compiler is at ${version}`,
-        `@rafaelaugusto/create-mavis-compiler is at ${version}`,
+        `@getcortexlabs/mavis-compiler is at ${version}`,
+        `@getcortexlabs/create-mavis-compiler is at ${version}`,
       ]),
     )
   })
 
   it('refuses a package that names another at a version that is not its own', () => {
-    const ir = { name: '@rafaelaugusto/mavis-compiler-ir', version: '1.0.0' }
+    const ir = { name: '@getcortexlabs/mavis-compiler-ir', version: '1.0.0' }
     const loose = {
-      name: '@rafaelaugusto/mavis-compiler-swiftui',
+      name: '@getcortexlabs/mavis-compiler-swiftui',
       version: '1.0.0',
-      dependencies: { '@rafaelaugusto/mavis-compiler-ir': '^1.0.0', vue: '^3.5.0' },
+      dependencies: { '@getcortexlabs/mavis-compiler-ir': '^1.0.0', vue: '^3.5.0' },
     }
     const tested = {
-      name: '@rafaelaugusto/create-mavis-compiler',
+      name: '@getcortexlabs/create-mavis-compiler',
       version: '1.0.0',
-      devDependencies: { '@rafaelaugusto/mavis-compiler-ir': '0.9.0' },
+      devDependencies: { '@getcortexlabs/mavis-compiler-ir': '0.9.0' },
     }
     expect(refuseTag('v1.0.0', [ir, loose, tested])).toEqual([
-      '@rafaelaugusto/mavis-compiler-swiftui depends on @rafaelaugusto/mavis-compiler-ir@^1.0.0',
-      '@rafaelaugusto/create-mavis-compiler depends on @rafaelaugusto/mavis-compiler-ir@0.9.0',
+      '@getcortexlabs/mavis-compiler-swiftui depends on @getcortexlabs/mavis-compiler-ir@^1.0.0',
+      '@getcortexlabs/create-mavis-compiler depends on @getcortexlabs/mavis-compiler-ir@0.9.0',
     ])
   })
 
@@ -69,9 +79,9 @@ describe('a release', () => {
     const next = all.map((manifest) => withVersion(manifest, '0.2.0', all))
     expect(refuseTag('v0.2.0', next)).toEqual([])
     const compiler = next.find(
-      ({ name }) => name === '@rafaelaugusto/mavis-compiler',
+      ({ name }) => name === '@getcortexlabs/mavis-compiler',
     )! as Manifest & Record<string, unknown>
-    const before = all.find(({ name }) => name === '@rafaelaugusto/mavis-compiler')! as Manifest &
+    const before = all.find(({ name }) => name === '@getcortexlabs/mavis-compiler')! as Manifest &
       Record<string, unknown>
     expect({ ...compiler, version, dependencies: before.dependencies }).toEqual(before)
   })

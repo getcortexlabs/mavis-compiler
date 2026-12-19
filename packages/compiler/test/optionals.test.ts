@@ -92,7 +92,7 @@ function clear() {
 </template>
 `,
   'Shelf.tsx': `import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { Item } from './item'
 
 export default function Shelf({ title }: { title?: string }) {

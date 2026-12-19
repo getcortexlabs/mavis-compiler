@@ -1,11 +1,11 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import type { Route } from '@rafaelaugusto/mavis-compiler-frontend'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import type { Route } from '@getcortexlabs/mavis-compiler-frontend'
 import {
   conform,
   lowerExpression,
   refuse,
   type Context,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { imported } from './bindings.js'
 

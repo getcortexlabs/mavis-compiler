@@ -1,5 +1,5 @@
 {
-  "name": "@rafaelaugusto/mavis-compiler-vue",
+  "name": "@getcortexlabs/mavis-compiler-vue",
   "version": "0.10.0-rc.1",
   "description": "The Vue single-file component frontend for the Mavis Compiler UI vocabulary.",
   "type": "module",
@@ -19,17 +19,17 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.10.0-rc.1",
-    "@rafaelaugusto/mavis-compiler-typescript": "0.10.0-rc.1",
+    "@getcortexlabs/mavis-compiler-ir": "0.10.0-rc.1",
+    "@getcortexlabs/mavis-compiler-typescript": "0.10.0-rc.1",
     "@vue/compiler-dom": "^3.5.47",
     "@vue/compiler-sfc": "^3.5.47",
     "typescript": "~6.0.3",
-    "@rafaelaugusto/mavis-compiler-ui": "0.10.0-rc.1",
-    "@rafaelaugusto/mavis-compiler-frontend": "0.10.0-rc.1"
+    "@getcortexlabs/mavis-compiler-ui": "0.10.0-rc.1",
+    "@getcortexlabs/mavis-compiler-frontend": "0.10.0-rc.1"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rafaelaugustos/mavis-compiler.git",
+    "url": "git+https://github.com/getcortexlabs/mavis-compiler.git",
     "directory": "packages/vue"
   },
   "homepage": "https://mavis-compiler.rafaelaugusto.dev",

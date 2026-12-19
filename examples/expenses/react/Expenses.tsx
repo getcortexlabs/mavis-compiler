@@ -12,7 +12,7 @@ import {
   Text,
   Toggle,
   Toolbar,
-} from '@rafaelaugusto/mavis-compiler-react/ui'
+} from '@getcortexlabs/mavis-compiler-react/ui'
 import ExpenseRow from './ExpenseRow'
 import ExpenseDetail from './ExpenseDetail'
 import ExpenseEditor from './ExpenseEditor'

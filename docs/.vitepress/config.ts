@@ -3,7 +3,7 @@ import { type DefaultTheme, defineConfig } from 'vitepress'
 import { withStatus } from './navigation-status'
 import { portuguese } from './pt'
 
-const repository = 'https://github.com/rafaelaugustos/mavis-compiler'
+const repository = 'https://github.com/getcortexlabs/mavis-compiler'
 const { version } = JSON.parse(
   readFileSync(new URL('../../packages/compiler/package.json', import.meta.url), 'utf8'),
 ) as { version: string }
@@ -158,7 +158,7 @@ const releases: DefaultTheme.NavItemWithChildren = {
   text: `v${version}`,
   items: [
     { text: 'Release notes', link: `${repository}/releases/tag/v${version}` },
-    { text: 'npm', link: 'https://www.npmjs.com/package/@rafaelaugusto/mavis-compiler' },
+    { text: 'npm', link: 'https://www.npmjs.com/package/@getcortexlabs/mavis-compiler' },
     { text: 'All releases', link: `${repository}/releases` },
   ],
 }

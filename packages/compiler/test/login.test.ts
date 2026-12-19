@@ -47,8 +47,8 @@ function swiftSources(dir: string, result: ReturnType<typeof build>): string[] {
 
 const account = `<script setup lang="ts">
 import { ref } from 'vue'
-import { fetchJson, request } from '@rafaelaugusto/mavis-compiler/http'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { fetchJson, request } from '@getcortexlabs/mavis-compiler/http'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 
 interface Credentials {
   email: string
@@ -117,9 +117,9 @@ function refresh() {
 `
 
 const session = `import { useState } from 'react'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 interface Profile {
   name: string
@@ -183,8 +183,8 @@ describe('headers and secure storage', () => {
         project({
           'Odd.vue': `<script setup lang="ts">
 import { ref } from 'vue'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 ${body}
 </script>
 

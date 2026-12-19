@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { request } from '@rafaelaugusto/mavis-compiler/http'
+import { request } from '@getcortexlabs/mavis-compiler/http'
 interface Message {
   id: string
   text: string

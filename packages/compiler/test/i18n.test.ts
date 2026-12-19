@@ -38,7 +38,7 @@ const PT = JSON.stringify({
 
 const WORDS = `<script setup lang="ts">
 import { ref } from 'vue'
-import { t } from '@rafaelaugusto/mavis-compiler/i18n'
+import { t } from '@getcortexlabs/mavis-compiler/i18n'
 
 const count = ref(0)
 const name = ref('Ana')
@@ -149,8 +149,8 @@ describe('translations', () => {
     const { result } = build(
       {
         'Words.tsx': `import { useState } from 'react'
-import { Text } from '@rafaelaugusto/mavis-compiler-react/ui'
-import { t } from '@rafaelaugusto/mavis-compiler/i18n'
+import { Text } from '@getcortexlabs/mavis-compiler-react/ui'
+import { t } from '@getcortexlabs/mavis-compiler/i18n'
 
 export default function Words() {
   const [count] = useState(2)
@@ -193,7 +193,7 @@ export default function Words() {
     const { result } = build(
       {
         'Words.vue': `<script setup lang="ts">
-import { t } from '@rafaelaugusto/mavis-compiler/i18n'
+import { t } from '@getcortexlabs/mavis-compiler/i18n'
 import { ref } from 'vue'
 const name = ref('cart.add')
 </script>

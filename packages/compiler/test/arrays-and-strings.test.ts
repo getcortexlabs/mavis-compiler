@@ -87,7 +87,7 @@ ${models}${logic}${changes}</script>
     <Button text="Run" @click="run()" />
   </Stack>
 </template>`,
-  'Chores.tsx': `import { Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+  'Chores.tsx': `import { Text } from '@getcortexlabs/mavis-compiler-react/ui'
 ${models}export default function Chores() {
 ${logic}  return <Text>{sample()}</Text>
 }`,

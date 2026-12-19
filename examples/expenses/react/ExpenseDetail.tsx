@@ -1,4 +1,4 @@
-import { Button, Column, Screen, Text, Toolbar } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Screen, Text, Toolbar } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { Expense } from '../src/models'
 
 interface Props {

@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 
 /** What Android asks for each permission, by the oldest version that has it at runtime. */
 const ASKED: Readonly<Record<ir.Permission, string>> = {

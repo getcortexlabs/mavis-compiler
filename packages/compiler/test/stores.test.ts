@@ -203,7 +203,7 @@ export default function App() {
   )
 }
 `,
-  'Shop.tsx': `import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+  'Shop.tsx': `import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useCart } from './cart'
 import Summary from './Summary'
 
@@ -219,7 +219,7 @@ export default function Shop() {
   )
 }
 `,
-  'Summary.tsx': `import { Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+  'Summary.tsx': `import { Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useCart } from './cart'
 
 export default function Summary() {
@@ -248,7 +248,7 @@ export const useCartStore = create<Cart>()((set) => ({
   clear: () => set({ items: [], total: 0 }),
 }))
 `,
-  'App.tsx': `import { Column } from '@rafaelaugusto/mavis-compiler-react/ui'
+  'App.tsx': `import { Column } from '@getcortexlabs/mavis-compiler-react/ui'
 import Shop from './Shop'
 
 export default function App() {
@@ -259,7 +259,7 @@ export default function App() {
   )
 }
 `,
-  'Shop.tsx': `import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+  'Shop.tsx': `import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useCartStore } from './cart'
 import Summary from './Summary'
 
@@ -276,7 +276,7 @@ export default function Shop() {
   )
 }
 `,
-  'Summary.tsx': `import { Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+  'Summary.tsx': `import { Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useCartStore } from './cart'
 
 export default function Summary() {
@@ -389,7 +389,7 @@ export function CounterProvider({ children }: { children: ReactNode }) {
 
 export const useCounter = () => useContext(CounterContext)
 `,
-        'App.tsx': `import { Button, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+        'App.tsx': `import { Button, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useCounter } from './counter'
 
 export default function App() {

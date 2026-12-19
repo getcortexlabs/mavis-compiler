@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import { isGlobal } from './builtin.js'
 import { declareLocal, type Context } from './context.js'

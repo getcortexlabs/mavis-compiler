@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Platform } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Platform } from '@getcortexlabs/mavis-compiler-ir'
 import { compile, type Target } from '../src/compile.js'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -22,8 +22,8 @@ export function refresh() {
 `
 
 const VUE = `<script setup lang="ts">
-import { onBackgroundRefresh } from '@rafaelaugusto/mavis-compiler/background'
-import { scheduleNotification } from '@rafaelaugusto/mavis-compiler/native'
+import { onBackgroundRefresh } from '@getcortexlabs/mavis-compiler/background'
+import { scheduleNotification } from '@getcortexlabs/mavis-compiler/native'
 import { refresh, refreshes } from './feed'
 
 onBackgroundRefresh(30, async () => {
@@ -50,8 +50,8 @@ export const useFeedStore = create<Feed>()((set) => ({
 }))
 `
 
-const REACT = `import { onBackgroundRefresh } from '@rafaelaugusto/mavis-compiler/background'
-import { Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+const REACT = `import { onBackgroundRefresh } from '@getcortexlabs/mavis-compiler/background'
+import { Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useFeedStore } from './feed'
 
 export default function App() {

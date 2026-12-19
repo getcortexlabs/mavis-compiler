@@ -76,8 +76,8 @@ O [roteador nativo](/pt/guide/nativescript#vue-router-ns) aceita formulários mo
 Para experimentar a RC sem alterar as dependências do app, execute na raiz do projeto NativeScript-Vue com as dependências já instaladas. Ajuste a entrada e o nome do app.
 
 ```sh
-npx --yes @rafaelaugusto/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target swiftui --out out/rc/ios
-npx --yes @rafaelaugusto/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target compose --out out/rc/android
+npx --yes @getcortexlabs/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target swiftui --out out/rc/ios
+npx --yes @getcortexlabs/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target compose --out out/rc/android
 ```
 
 O canal `next` do npm acompanha as versões de teste. A versão estável em `latest` continua sendo a `0.9.0`. Se você consome o IR diretamente, regenere os arquivos com a versão 31 e use a mesma RC em todos os pacotes Mavis.

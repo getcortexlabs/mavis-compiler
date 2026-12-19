@@ -43,7 +43,7 @@ import {
   readClipboard,
   share,
   showToast,
-} from '@rafaelaugusto/mavis-compiler/native'
+} from '@getcortexlabs/mavis-compiler/native'
 
 const where = ref('')
 const pasted = ref('')
@@ -88,7 +88,7 @@ function copy() {
 `
 
 const REACT = `import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import {
   confirmWithBiometrics,
   copyToClipboard,
@@ -98,7 +98,7 @@ import {
   readClipboard,
   share,
   showToast,
-} from '@rafaelaugusto/mavis-compiler/native'
+} from '@getcortexlabs/mavis-compiler/native'
 
 export default function App() {
   const [where, setWhere] = useState('')
@@ -252,7 +252,7 @@ describe('device APIs', () => {
     const result = build(
       {
         'App.vue': `<script setup lang="ts">
-import { currentLocation } from '@rafaelaugusto/mavis-compiler/native'
+import { currentLocation } from '@getcortexlabs/mavis-compiler/native'
 
 async function locate() {
   const why = 'Finds you'

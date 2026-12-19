@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { request } from '@rafaelaugusto/mavis-compiler/http'
+import { request } from '@getcortexlabs/mavis-compiler/http'
 import {
   Navigation,
   Screen,
@@ -14,7 +14,7 @@ import {
   Image,
   TextArea,
   Button,
-} from '@rafaelaugusto/mavis-compiler-react/ui'
+} from '@getcortexlabs/mavis-compiler-react/ui'
 interface Message {
   id: string
   text: string

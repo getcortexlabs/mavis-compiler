@@ -1,5 +1,5 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import { describeType } from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import { describeType } from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import { refuse, type Context, type Typing } from './context.js'
 import { instantiate } from './declare.js'
@@ -122,4 +122,4 @@ export function conform(
   )
 }
 
-export { describeType } from '@rafaelaugusto/mavis-compiler-ir'
+export { describeType } from '@getcortexlabs/mavis-compiler-ir'

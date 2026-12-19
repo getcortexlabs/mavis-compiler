@@ -5,14 +5,14 @@ description: 'Autocompletar e erros para os elementos do Mavis Compiler em templ
 
 # Suporte do editor
 
-`Column`, `Text`, `Screen` e os outros elementos do Mavis Compiler não são componentes Vue, então o editor não os conhece. `@rafaelaugusto/mavis-compiler/vue` descreve cada elemento para as ferramentas do Vue. Com ele, o VS Code com a extensão Vue - Official e o `vue-tsc` completam nomes de elementos, atributos e eventos, e marcam um erro no lugar em que ele foi escrito.
+`Column`, `Text`, `Screen` e os outros elementos do Mavis Compiler não são componentes Vue, então o editor não os conhece. `@getcortexlabs/mavis-compiler/vue` descreve cada elemento para as ferramentas do Vue. Com ele, o VS Code com a extensão Vue - Official e o `vue-tsc` completam nomes de elementos, atributos e eventos, e marcam um erro no lugar em que ele foi escrito.
 
 ## Configuração {#set-up}
 
 Um projeto criado pelo [criador de projetos](/pt/guide/quick-start) já vem configurado. Em outro projeto, adicione um arquivo de declaração a `src`, como `src/env.d.ts`:
 
 ```ts
-/// <reference types="@rafaelaugusto/mavis-compiler/vue" />
+/// <reference types="@getcortexlabs/mavis-compiler/vue" />
 ```
 
 Ative os templates estritos no `tsconfig.json`. Sem eles, um elemento, atributo ou evento desconhecido não é um erro:
@@ -43,7 +43,7 @@ pnpm vue-tsc --noEmit
 
 O editor sabe o que cada elemento aceita. Quem decide o que é traduzido é o build. Alguns valores passam no editor e são recusados pelo build, como `:spacing="8"`: o Mavis Compiler lê um espaçamento escrito por extenso. Veja [Recusas](/pt/guide/refusals).
 
-O React não precisa de configuração. Seus elementos são funções tipadas de `@rafaelaugusto/mavis-compiler-react/ui`, criadas a partir da mesma descrição de cada elemento.
+O React não precisa de configuração. Seus elementos são funções tipadas de `@getcortexlabs/mavis-compiler-react/ui`, criadas a partir da mesma descrição de cada elemento.
 
 ## Um arquivo com nome de elemento {#a-file-named-after-an-element}
 

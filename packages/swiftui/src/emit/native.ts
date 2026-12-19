@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { handlerName, identifier, typeName } from '../swift.js'
 import { slotMember } from './slot.js'
 

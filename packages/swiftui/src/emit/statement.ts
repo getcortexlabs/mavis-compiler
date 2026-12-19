@@ -1,8 +1,8 @@
 import { http } from './http.js'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { at, before, binding, refuse, type Site } from '../site.js'
 import { escaped, handlerName, local, owned, typeName } from '../swift.js'
-import type { Writer } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Writer } from '@getcortexlabs/mavis-compiler-ir'
 import { branches } from './branch.js'
 import { comparing, expression, fetched, invocation, nativeCall, primary } from './expression.js'
 

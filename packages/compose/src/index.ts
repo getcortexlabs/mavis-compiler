@@ -1,5 +1,5 @@
 import { intent } from './intent.js'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { listBuilders } from './kotlin.js'
 import { readFileSync } from 'node:fs'
 import {

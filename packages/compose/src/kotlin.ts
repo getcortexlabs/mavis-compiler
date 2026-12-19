@@ -1,6 +1,6 @@
 import { http } from './http.js'
 import { codec } from './storage.js'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 
 export interface Context {
   assets?: ir.BundledAssets

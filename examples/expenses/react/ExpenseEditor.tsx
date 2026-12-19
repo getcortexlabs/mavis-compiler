@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Action, Input, Screen, Toolbar } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Action, Input, Screen, Toolbar } from '@getcortexlabs/mavis-compiler-react/ui'
 
 interface Props {
   originalAmount: number

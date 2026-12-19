@@ -39,16 +39,16 @@ A build writes only the files whose contents changed. It removes the files its l
 it no longer generates, as recorded in <out>/${RECORDS}. A build with errors writes nothing.
 
 Build an existing native screen:
-  pnpm dlx @rafaelaugusto/mavis-compiler build src/App.vue --app MyApp --out ios
+  pnpm dlx @getcortexlabs/mavis-compiler build src/App.vue --app MyApp --out ios
 
 Build it again on every change:
-  pnpm dlx @rafaelaugusto/mavis-compiler build src/App.vue --app MyApp --out ios --watch
+  pnpm dlx @getcortexlabs/mavis-compiler build src/App.vue --app MyApp --out ios --watch
 
 Open it on a simulator, and again on every change:
-  pnpm dlx @rafaelaugusto/mavis-compiler build src/App.vue --app MyApp --out ios --watch --run
+  pnpm dlx @getcortexlabs/mavis-compiler build src/App.vue --app MyApp --out ios --watch --run
 
 Create a new Vue project:
-  pnpm create @rafaelaugusto/mavis-compiler my-app --framework vue`
+  pnpm create @getcortexlabs/mavis-compiler my-app --framework vue`
 
 function fail(message: string): never {
   console.error(message)

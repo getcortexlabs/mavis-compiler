@@ -13,7 +13,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { compile, describeApp } from '@rafaelaugusto/mavis-compiler'
+import { compile, describeApp } from '@getcortexlabs/mavis-compiler'
 import { afterEach, describe, expect, it } from 'vitest'
 import { hasDart } from '../../../test/support/dart.js'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
@@ -115,7 +115,7 @@ describe('a project', () => {
   it('gives its editor the Mavis Compiler elements, and flags what is not one', () => {
     const made = project(choices(), '1.2.3')
     expect(file(made, 'src/env.d.ts')).toBe(
-      '/// <reference types="@rafaelaugusto/mavis-compiler/vue" />\n',
+      '/// <reference types="@getcortexlabs/mavis-compiler/vue" />\n',
     )
     expect(JSON.parse(file(made, 'tsconfig.json')).vueCompilerOptions).toEqual({
       strictTemplates: true,
@@ -135,7 +135,7 @@ describe('a project', () => {
   it('builds with the compiler of its creator and what its sources import', () => {
     const root = read(join(repository, 'package.json'))
     expect(JSON.parse(file(project(choices(), '1.2.3'), 'package.json')).devDependencies).toEqual({
-      '@rafaelaugusto/mavis-compiler': '^1.2.3',
+      '@getcortexlabs/mavis-compiler': '^1.2.3',
       vue: root.devDependencies['vue'],
     })
   })
@@ -318,7 +318,7 @@ describe('the creator', () => {
           framework === 'dart' ? 'lib/app.dart' : 'src/App.tsx',
         )
       expect(read(join(app, 'package.json')).devDependencies).toHaveProperty(
-        `@rafaelaugusto/mavis-compiler-${framework}`,
+        `@getcortexlabs/mavis-compiler-${framework}`,
       )
     },
   )
