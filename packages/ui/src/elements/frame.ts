@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type { Node } from '../element.js'
 import type { ElementReader } from './reader.js'
 import { SCREEN } from './room.js'

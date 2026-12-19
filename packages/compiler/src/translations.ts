@@ -6,8 +6,8 @@ import type {
   Span,
   Translated,
   Translations,
-} from '@rafaelaugusto/mavis-compiler-ir'
-import { PLURAL_CATEGORIES, placeholders, translationsOf } from '@rafaelaugusto/mavis-compiler-ir'
+} from '@getcortexlabs/mavis-compiler-ir'
+import { PLURAL_CATEGORIES, placeholders, translationsOf } from '@getcortexlabs/mavis-compiler-ir'
 
 /** Where the translations of an app are, as mavis.json names them. */
 export interface TranslationsConfig {

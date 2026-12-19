@@ -74,9 +74,9 @@ function manifest(choices: Choices, version: string): string {
     ...(platforms.some(isRun) && { devices: 'mavis-compiler devices' }),
   }
   const devDependencies = {
-    '@rafaelaugusto/mavis-compiler': `^${version}`,
+    '@getcortexlabs/mavis-compiler': `^${version}`,
     ...FRAMEWORKS[framework].packages,
-    ...(framework !== 'vue' && { [`@rafaelaugusto/mavis-compiler-${framework}`]: `^${version}` }),
+    ...(framework !== 'vue' && { [`@getcortexlabs/mavis-compiler-${framework}`]: `^${version}` }),
   }
   return `${JSON.stringify({ name, private: true, type: 'module', scripts, devDependencies }, null, 2)}\n`
 }

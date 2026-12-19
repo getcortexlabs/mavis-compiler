@@ -34,7 +34,7 @@ const step = ref(0)
 
 ```tsx [React]
 import { useState } from 'react'
-import { Button, Column, Text, Transition } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text, Transition } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Order() {
   const [open, setOpen] = useState(false)

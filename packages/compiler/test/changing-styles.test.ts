@@ -58,7 +58,7 @@ ${CSS}</style>
 `
 
 const REACT = `import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import './App.css'
 
 export default function App() {

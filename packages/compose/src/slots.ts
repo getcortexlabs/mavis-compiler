@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { eventName, name, reject, type, type Context } from './kotlin.js'
 import type { Parent } from './view.js'
 

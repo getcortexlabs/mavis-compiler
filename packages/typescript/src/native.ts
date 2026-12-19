@@ -1,5 +1,5 @@
 import { relative, sep } from 'node:path'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import { declaredSymbol, scriptSymbol } from './symbols.js'
 import { refuse, type Context, type Typing } from './lower/context.js'
@@ -8,7 +8,7 @@ import { lowerType } from './lower/type.js'
 import { AuthoredFile } from './origin.js'
 import { recover } from './refusal.js'
 
-export const NATIVE_MODULE = '@rafaelaugusto/mavis-compiler/native'
+export const NATIVE_MODULE = '@getcortexlabs/mavis-compiler/native'
 const REQUEST_PERMISSION = 'requestPermission'
 
 /**

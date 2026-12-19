@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import {
   abs,
   accept,

@@ -1,5 +1,5 @@
-import type { RouteGuard } from '@rafaelaugusto/mavis-compiler-frontend'
-import type { RouteModal } from '@rafaelaugusto/mavis-compiler-ir'
+import type { RouteGuard } from '@getcortexlabs/mavis-compiler-frontend'
+import type { RouteModal } from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 
 /** Read only literal settings. Neither the compiler nor the generated app runs router.ts. */
@@ -213,7 +213,7 @@ export function preloadOptions(node: ts.Expression) {
 /** A single custom URL scheme with optional dispatch by first path segment. */
 export function linkOptions(
   node: ts.Expression,
-): import('@rafaelaugusto/mavis-compiler-ir').RouteLinks | undefined {
+): import('@getcortexlabs/mavis-compiler-ir').RouteLinks | undefined {
   const options = fields(node, ['schemes', 'frame'])
   const schemes = options?.get('schemes')
   if (!schemes || !ts.isArrayLiteralExpression(schemes) || schemes.elements.length !== 1) return

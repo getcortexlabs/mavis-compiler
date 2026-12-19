@@ -18,4 +18,4 @@ cd /tmp/mavis-chat/Messenger
 
 Use `examples/messenger/react/Messenger.tsx` ou `examples/messenger/dart/messenger.dart` no mesmo comando para trocar de frontend. Para HTTP local no Android, use o overlay de debug do exemplo Catalog e encaminhe `tcp:8788`. [Configuração da API local no Android](/pt/guide/http#run-the-catalog)
 
-[Código Vue](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/messenger/vue/Messenger.vue) · [Código React](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/messenger/react/Messenger.tsx) · [Código Dart](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/messenger/dart/messenger.dart)
+[Código Vue](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/messenger/vue/Messenger.vue) · [Código React](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/messenger/react/Messenger.tsx) · [Código Dart](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/messenger/dart/messenger.dart)

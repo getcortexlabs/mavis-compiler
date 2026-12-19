@@ -147,7 +147,7 @@ onMounted(() => {
 `,
   'Paged.vue': `<script setup lang="ts">
 import { ref } from 'vue'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 import type { Page, Result, Task } from './model'
 
 const page = ref<Page<Task>>({ items: [] })
@@ -169,7 +169,7 @@ async function load() {
 </template>
 `,
   'Effect.tsx': `import { useEffect, useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { loadTasks, saveTask } from './api'
 import type { Task } from './model'
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import type { FontFamily, OutputFile } from '@rafaelaugusto/mavis-compiler-ir'
+import type { FontFamily, OutputFile } from '@getcortexlabs/mavis-compiler-ir'
 
 interface Face {
   names: Set<string>

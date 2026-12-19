@@ -98,7 +98,7 @@ defineProps<{ lines: Line[] }>()
 </template>
 `,
   'Cart.tsx': `import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { Line } from './line'
 import { isEmpty, price, subtotal } from './money'
 

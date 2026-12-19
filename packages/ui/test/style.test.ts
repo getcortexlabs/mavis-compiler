@@ -1,11 +1,11 @@
-import { AuthoredFile } from '@rafaelaugusto/mavis-compiler-typescript'
+import { AuthoredFile } from '@getcortexlabs/mavis-compiler-typescript'
 import { describe, expect, it } from 'vitest'
 import { span } from '../../../test/support/ir.js'
 import type { Element } from '../src/element.js'
 import { cascade, type Ancestor } from '../src/style/cascade.js'
 import { readColor } from '../src/style/color.js'
 import { readSheet, type Sheet } from '../src/style/sheet.js'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 
 function sheet(css: string): Sheet {
   const diagnostics: ir.Diagnostic[] = []

@@ -41,7 +41,7 @@ Request<List<Book>>(value: books, onChange: (value) => books = value,
 
 ## Chamando uma requisição a partir de uma função {#calling-a-request-from-a-function}
 
-Use `request()` quando um evento ou um método do componente é dono da operação. A chamada envia na hora e pega a URL, a query e o corpo dessa invocação. Um botão, uma ação da barra de ferramentas ou um handler de envio pode chamar o método diretamente. Importe `request` de `@rafaelaugusto/mavis-compiler/http` em Vue e React. O Dart a exporta de `package:mavis_compiler/mavis_compiler.dart`.
+Use `request()` quando um evento ou um método do componente é dono da operação. A chamada envia na hora e pega a URL, a query e o corpo dessa invocação. Um botão, uma ação da barra de ferramentas ou um handler de envio pode chamar o método diretamente. Importe `request` de `@getcortexlabs/mavis-compiler/http` em Vue e React. O Dart a exporta de `package:mavis_compiler/mavis_compiler.dart`.
 
 ::: code-group
 
@@ -97,7 +97,7 @@ function saveTitle(id: string, draft: Draft) {
 }
 ```
 
-Chamar o mesmo ponto do código duas vezes em uma instância de componente faz a resposta anterior ser substituída. Pontos de chamada diferentes e instâncias de componente diferentes rodam de forma independente. Substituir uma escrita não desfaz o trabalho que o servidor já aceitou. A `Request` declarativa continua conveniente para cargas automáticas, busca reativa e o pull to refresh nativo. O Catalog a usa para navegar e chama `request()` no formulário de criação. [Fontes do Catalog](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/catalog)
+Chamar o mesmo ponto do código duas vezes em uma instância de componente faz a resposta anterior ser substituída. Pontos de chamada diferentes e instâncias de componente diferentes rodam de forma independente. Substituir uma escrita não desfaz o trabalho que o servidor já aceitou. A `Request` declarativa continua conveniente para cargas automáticas, busca reativa e o pull to refresh nativo. O Catalog a usa para navegar e chama `request()` no formulário de criação. [Fontes do Catalog](https://github.com/getcortexlabs/mavis-compiler/tree/main/examples/catalog)
 
 Em uma função async, `await fetchJson<T>(url, options)` devolve a própria resposta e falha no ponto em que é aguardada, como descrevem [funções async e erros](/pt/guide/async-and-errors). O Dart a escreve como `await fetchJson<List<Book>>(url, method: 'POST', body: book)`, com as opções como argumentos nomeados.
 
@@ -245,4 +245,4 @@ cd /tmp/mavis-catalog-android/Catalog
 adb shell am start -n com.example.catalog/.MainActivity
 ```
 
-O overlay permite HTTP para `localhost` na variante de debug deste exemplo. Em um app publicado, use um endpoint HTTPS que o dispositivo consiga alcançar. Os projetos Android gerados declaram a permissão de internet e usam os padrões de segurança de transporte da plataforma. [Exemplo em Vue](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/catalog/vue/Catalog.vue) · [Exemplo em React](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/catalog/react/Catalog.tsx) · [Exemplo em Dart](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/catalog/dart/catalog.dart)
+O overlay permite HTTP para `localhost` na variante de debug deste exemplo. Em um app publicado, use um endpoint HTTPS que o dispositivo consiga alcançar. Os projetos Android gerados declaram a permissão de internet e usam os padrões de segurança de transporte da plataforma. [Exemplo em Vue](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/catalog/vue/Catalog.vue) · [Exemplo em React](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/catalog/react/Catalog.tsx) · [Exemplo em Dart](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/catalog/dart/catalog.dart)

@@ -1,6 +1,6 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { at, before, type Site } from '../site.js'
-import type { Writer } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Writer } from '@getcortexlabs/mavis-compiler-ir'
 import { expression } from './expression.js'
 
 interface Branch<Node> {

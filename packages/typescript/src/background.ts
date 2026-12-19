@@ -1,9 +1,9 @@
 import ts from 'typescript'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { refuse, type Context } from './lower/context.js'
 import { lowerBody } from './lower/statement.js'
 
-export const BACKGROUND_MODULE = '@rafaelaugusto/mavis-compiler/background'
+export const BACKGROUND_MODULE = '@getcortexlabs/mavis-compiler/background'
 
 const SHAPE =
   'onBackgroundRefresh takes how often, in minutes, and what to do: onBackgroundRefresh(30, async () => { … })'

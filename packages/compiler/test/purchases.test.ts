@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Platform } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Platform } from '@getcortexlabs/mavis-compiler-ir'
 import { compile, type Target } from '../src/compile.js'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -14,7 +14,7 @@ afterEach(() => {
 
 const SHOP = `<script setup lang="ts">
 import { ref } from 'vue'
-import { isPurchased, productPrice, purchase, restorePurchases } from '@rafaelaugusto/mavis-compiler/native'
+import { isPurchased, productPrice, purchase, restorePurchases } from '@getcortexlabs/mavis-compiler/native'
 
 const status = ref('')
 

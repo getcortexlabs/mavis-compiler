@@ -1,9 +1,9 @@
 import ts from 'typescript'
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { declareLocal, refuse, type Context } from './lower/context.js'
 import { lowerBody } from './lower/statement.js'
 
-export const LINKS_MODULE = '@rafaelaugusto/mavis-compiler/links'
+export const LINKS_MODULE = '@getcortexlabs/mavis-compiler/links'
 
 const STRING: ir.Type = { kind: 'string' }
 const LINK =

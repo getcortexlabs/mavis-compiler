@@ -1,5 +1,5 @@
 {
-  "name": "@rafaelaugusto/mavis-compiler-react",
+  "name": "@getcortexlabs/mavis-compiler-react",
   "version": "0.9.0",
   "description": "Compile React function components and JSX into the Mavis Compiler IR.",
   "type": "module",
@@ -23,16 +23,16 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-typescript": "0.9.0",
+    "@getcortexlabs/mavis-compiler-ir": "0.9.0",
+    "@getcortexlabs/mavis-compiler-typescript": "0.9.0",
     "typescript": "~6.0.3",
-    "@rafaelaugusto/mavis-compiler-ui": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-frontend": "0.9.0",
+    "@getcortexlabs/mavis-compiler-ui": "0.9.0",
+    "@getcortexlabs/mavis-compiler-frontend": "0.9.0",
     "entities": "^7.0.1"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rafaelaugustos/mavis-compiler.git",
+    "url": "git+https://github.com/getcortexlabs/mavis-compiler.git",
     "directory": "packages/react"
   },
   "homepage": "https://mavis-compiler.rafaelaugusto.dev",

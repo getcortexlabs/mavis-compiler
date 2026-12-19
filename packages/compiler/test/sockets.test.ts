@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Platform } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Platform } from '@getcortexlabs/mavis-compiler-ir'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
 import { compile, type Target } from '../src/compile.js'
 
@@ -120,7 +120,7 @@ describe('sockets', () => {
     const { result } = build(
       {
         'Chat.tsx': `import { useState } from 'react'
-import { Screen, Socket, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Screen, Socket, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Chat() {
   const [last, setLast] = useState('')

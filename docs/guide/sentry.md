@@ -18,7 +18,7 @@ The DSN is in the settings of the Sentry project, under Client Keys. `environmen
 
 ```vue
 <script setup lang="ts">
-import { reportError } from '@rafaelaugusto/mavis-compiler/native'
+import { reportError } from '@getcortexlabs/mavis-compiler/native'
 
 async function pay() {
   try {

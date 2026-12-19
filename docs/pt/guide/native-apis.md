@@ -1,6 +1,6 @@
 # APIs do dispositivo
 
-Links, compartilhamento, área de transferência, haptics, biometria, a localização do dispositivo, toasts e anúncios são funções de `@rafaelaugusto/mavis-compiler/native`, que o Dart tem em `package:mavis_compiler/mavis_compiler.dart`. Cada uma é escrita para todos os destinos: sem código nativo e sem permissão para declarar à mão.
+Links, compartilhamento, área de transferência, haptics, biometria, a localização do dispositivo, toasts e anúncios são funções de `@getcortexlabs/mavis-compiler/native`, que o Dart tem em `package:mavis_compiler/mavis_compiler.dart`. Cada uma é escrita para todos os destinos: sem código nativo e sem permissão para declarar à mão.
 
 ::: code-group
 
@@ -15,7 +15,7 @@ import {
   openUrl,
   share,
   showToast,
-} from '@rafaelaugusto/mavis-compiler/native'
+} from '@getcortexlabs/mavis-compiler/native'
 
 const where = ref('')
 

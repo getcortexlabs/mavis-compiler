@@ -1,5 +1,5 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import type { Imported, Shown } from '@rafaelaugusto/mavis-compiler-frontend'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import type { Imported, Shown } from '@getcortexlabs/mavis-compiler-frontend'
 import {
   conform,
   declareLocal,
@@ -12,7 +12,7 @@ import {
   soleResult,
   type Context,
   namedFunction,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import {
   acceptsTextChildren,
   eventParameters,
@@ -20,10 +20,10 @@ import {
   type Element,
   type Given,
   type Node,
-} from '@rafaelaugusto/mavis-compiler-ui'
+} from '@getcortexlabs/mavis-compiler-ui'
 import { decodeHTML } from 'entities'
 import ts from 'typescript'
-import { routerNavigation } from '@rafaelaugusto/mavis-compiler-frontend'
+import { routerNavigation } from '@getcortexlabs/mavis-compiler-frontend'
 import { ROUTER_MODULES } from './router.js'
 import { NAVIGATION_MODULES, stackOf, stackRoutes } from './navigation.js'
 import { isProvider } from './context.js'

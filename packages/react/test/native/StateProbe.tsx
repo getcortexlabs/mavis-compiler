@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Column, Input, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Input, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import ArrayObserver from './ArrayObserver'
 
 export default function StateProbe() {

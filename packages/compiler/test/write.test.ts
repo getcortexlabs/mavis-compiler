@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { OutputFile } from '@rafaelaugusto/mavis-compiler-ir'
+import type { OutputFile } from '@getcortexlabs/mavis-compiler-ir'
 import { afterEach, describe, expect, it } from 'vitest'
 import { describeApp, type CompileOptions } from '../src/compile.js'
 import { build, outputScope, RECORDS, writeOutput } from '../src/write.js'

@@ -28,7 +28,7 @@ afterEach(() => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-const declaration = `import { nativeFunction, nativeView } from '@rafaelaugusto/mavis-compiler/native'
+const declaration = `import { nativeFunction, nativeView } from '@getcortexlabs/mavis-compiler/native'
 
 export const MapView = nativeView<{
   latitude: number
@@ -100,7 +100,7 @@ function tapped(id: string) {
   </Column>
 </template>`,
   'App.tsx': `import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { MapView, greeting, vibrate } from './native/maps'
 
 export default function App() {
@@ -257,7 +257,7 @@ import { scan, badView } from './native/later'
 function go() { scan() }
 </script>
 <template><Button @click="go()">Scan</Button></template>`,
-      'native/later.ts': `import { nativeFunction, nativeView } from '@rafaelaugusto/mavis-compiler/native'
+      'native/later.ts': `import { nativeFunction, nativeView } from '@getcortexlabs/mavis-compiler/native'
 export const scan = nativeFunction<() => Promise<string>>()
 export const badView = nativeView<{ title: string }>()
 `,
@@ -289,7 +289,7 @@ import { MapView } from './native/maps'
 })
 
 describe('the slots of a native view', { timeout: 120_000 }, () => {
-  const card = `import { nativeView, type Slot } from '@rafaelaugusto/mavis-compiler/native'
+  const card = `import { nativeView, type Slot } from '@getcortexlabs/mavis-compiler/native'
 
 export const Card = nativeView<{
   title: string
@@ -322,7 +322,7 @@ import { Card } from './native/card'
     <Card title="Empty" />
   </Column>
 </template>`,
-    'Cards.tsx': `import { Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+    'Cards.tsx': `import { Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { Card } from './native/card'
 
 export default function Cards() {
@@ -404,7 +404,7 @@ export default function Cards() {
 })
 
 describe('natives that finish later', { timeout: 120_000 }, () => {
-  const scanner = `import { nativeFunction } from '@rafaelaugusto/mavis-compiler/native'
+  const scanner = `import { nativeFunction } from '@getcortexlabs/mavis-compiler/native'
 
 export const scanBarcode = nativeFunction<() => Promise<string>>()
 export const pause = nativeFunction<(seconds: number) => Promise<void>>()
@@ -538,7 +538,7 @@ async function go() { await pause(1); await scanBarcode() }
 })
 
 describe('what natives need from the project', { timeout: 120_000 }, () => {
-  const scanner = `import { nativeFunction, requirements } from '@rafaelaugusto/mavis-compiler/native'
+  const scanner = `import { nativeFunction, requirements } from '@getcortexlabs/mavis-compiler/native'
 
 requirements({
   permissions: { camera: 'Scans the barcode of a product', location: 'Shows the stores near you' },
@@ -558,7 +558,7 @@ requirements({
 
 export const scan = nativeFunction<() => string>()
 `
-  const unused = `import { nativeFunction, requirements } from '@rafaelaugusto/mavis-compiler/native'
+  const unused = `import { nativeFunction, requirements } from '@getcortexlabs/mavis-compiler/native'
 
 requirements({ permissions: { microphone: 'Records a note' } })
 
@@ -647,7 +647,7 @@ function go() {
         "import { scan } from './native/scanner'",
         "import { scan } from './native/scanner'\nimport { record } from './native/recorder'",
       ),
-      'native/recorder.ts': `import { nativeFunction, requirements } from '@rafaelaugusto/mavis-compiler/native'
+      'native/recorder.ts': `import { nativeFunction, requirements } from '@getcortexlabs/mavis-compiler/native'
 
 requirements({
   swift: {
@@ -674,7 +674,7 @@ export const record = nativeFunction<() => void>()
   it('says how to write what it cannot read', () => {
     const dir = project({
       'Scan.vue': files['Scan.vue'],
-      'native/scanner.ts': `import { nativeFunction, requirements } from '@rafaelaugusto/mavis-compiler/native'
+      'native/scanner.ts': `import { nativeFunction, requirements } from '@getcortexlabs/mavis-compiler/native'
 
 const reason = 'Scans'
 requirements({ permissions: { camera: reason } })
@@ -851,7 +851,7 @@ describe('asking for a permission', { timeout: 120_000 }, () => {
   const ask = (second = `await requestPermission('location', 'Finds stores near you')`) => ({
     'Ask.vue': `<script setup lang="ts">
 import { ref } from 'vue'
-import { requestPermission } from '@rafaelaugusto/mavis-compiler/native'
+import { requestPermission } from '@getcortexlabs/mavis-compiler/native'
 const status = ref('Not asked')
 async function ask() {
   const camera = await requestPermission('camera', 'Scans the barcode of a product')
@@ -1005,7 +1005,7 @@ async function ask() {
 import { ping } from './native/ping'
 </script>
 <template><Button @click="ping()">Ping</Button></template>`,
-      'native/ping.ts': `import { nativeFunction, requirements } from '@rafaelaugusto/mavis-compiler/native'
+      'native/ping.ts': `import { nativeFunction, requirements } from '@getcortexlabs/mavis-compiler/native'
 
 requirements({ kotlin: { repositories: ['https://jitpack.io'] } })
 
@@ -1019,7 +1019,7 @@ export const ping = nativeFunction<() => void>()
     )
     writeFileSync(
       join(dir, 'native/ping.ts'),
-      `import { nativeFunction, requirements } from '@rafaelaugusto/mavis-compiler/native'
+      `import { nativeFunction, requirements } from '@getcortexlabs/mavis-compiler/native'
 
 requirements({ kotlin: { repositories: ['http://example.com/maven'] } })
 

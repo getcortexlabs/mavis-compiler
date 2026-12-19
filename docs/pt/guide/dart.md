@@ -21,14 +21,14 @@ class Counter extends Component {
 Instale o Node.js 22 ou mais recente, o pnpm e um Dart SDK da versão 3.10 até a série 3.x.
 
 ```sh
-pnpm create @rafaelaugusto/mavis-compiler notes --framework dart --platforms mobile,android --yes
+pnpm create @getcortexlabs/mavis-compiler notes --framework dart --platforms mobile,android --yes
 cd notes
 pnpm install
 dart pub get
 pnpm ios
 ```
 
-Edite `lib/app.dart`. O Pub resolve `package:mavis-compiler` a partir de `node_modules/@rafaelaugusto/mavis-compiler-dart`, então instale os pacotes JavaScript antes de rodar o Pub. O criador de projetos também aceita `--install` para rodar os dois passos. `pnpm build` gera todos os projetos selecionados e `dart analyze lib` checa o app que você escreveu. O primeiro build compila o frontend do Dart em um snapshot de cerca de 65 MB em `.dart_tool/mavis_compiler`, e os builds seguintes partem desse snapshot em menos de um segundo. Uma nova versão do compilador ou dos pacotes resolvidos grava um novo. [Início rápido](/pt/guide/quick-start) · [Despesas em Vue, React e Dart](/pt/guide/example)
+Edite `lib/app.dart`. O Pub resolve `package:mavis-compiler` a partir de `node_modules/@getcortexlabs/mavis-compiler-dart`, então instale os pacotes JavaScript antes de rodar o Pub. O criador de projetos também aceita `--install` para rodar os dois passos. `pnpm build` gera todos os projetos selecionados e `dart analyze lib` checa o app que você escreveu. O primeiro build compila o frontend do Dart em um snapshot de cerca de 65 MB em `.dart_tool/mavis_compiler`, e os builds seguintes partem desse snapshot em menos de um segundo. Uma nova versão do compilador ou dos pacotes resolvidos grava um novo. [Início rápido](/pt/guide/quick-start) · [Despesas em Vue, React e Dart](/pt/guide/example)
 
 ## De Dart para UI nativa {#from-dart-to-native-ui}
 

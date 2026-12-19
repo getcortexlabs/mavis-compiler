@@ -12,7 +12,7 @@ Some things are better written for each platform: a map, the camera, haptics, a 
 A declaration file exports what `nativeView` and `nativeFunction` make, each typed by its props or by its signature:
 
 ```ts [src/native/maps.ts]
-import { nativeFunction, nativeView } from '@rafaelaugusto/mavis-compiler/native'
+import { nativeFunction, nativeView } from '@getcortexlabs/mavis-compiler/native'
 
 export const MapView = nativeView<{
   latitude: number
@@ -75,7 +75,7 @@ function tapped(id: string) {
 
 ```tsx [React]
 import { useState } from 'react'
-import { Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { MapView, greeting, vibrate } from './native/maps'
 
 export default function Places() {
@@ -283,7 +283,7 @@ The coroutine runs in the scope of the composable, so it stops when the composab
 A native view can show views that it is given, where it chooses. A prop of the `Slot` type is a slot: `children` is what is written between the tags, and any other name is a named slot.
 
 ```ts [src/native/card.ts]
-import { nativeView, type Slot } from '@rafaelaugusto/mavis-compiler/native'
+import { nativeView, type Slot } from '@getcortexlabs/mavis-compiler/native'
 
 export const Card = nativeView<{ title: string; header?: Slot; children?: Slot }>()
 ```
@@ -361,7 +361,7 @@ A slot that is given nothing is an empty closure, so the native code always has 
 A native that uses a vendor SDK, or asks for the camera, says so in the file that declares it, with a `requirements` call written in literals:
 
 ```ts [src/native/scanner.ts]
-import { nativeFunction, requirements } from '@rafaelaugusto/mavis-compiler/native'
+import { nativeFunction, requirements } from '@getcortexlabs/mavis-compiler/native'
 
 requirements({
   permissions: { camera: 'Scans the barcode of a product' },
@@ -434,7 +434,7 @@ Only the files whose natives the app uses count. Two of them may ask for the sam
 ```vue [Vue]
 <script setup lang="ts">
 import { ref } from 'vue'
-import { requestPermission } from '@rafaelaugusto/mavis-compiler/native'
+import { requestPermission } from '@getcortexlabs/mavis-compiler/native'
 
 const status = ref('')
 async function scan() {
@@ -448,7 +448,7 @@ async function scan() {
 ```
 
 ```tsx [React]
-import { requestPermission } from '@rafaelaugusto/mavis-compiler/native'
+import { requestPermission } from '@getcortexlabs/mavis-compiler/native'
 
 async function scan() {
   if (!(await requestPermission('camera', 'Scans the barcode of a product'))) {

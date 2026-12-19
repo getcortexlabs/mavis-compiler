@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Button, Stack, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Stack, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Tally() {
   const [score, setScore] = useState(0),

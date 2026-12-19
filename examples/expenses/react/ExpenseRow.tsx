@@ -1,4 +1,4 @@
-import { Box, Button, Column, Grid, Icon, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Box, Button, Column, Grid, Icon, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { Expense } from '../src/models'
 import './ExpenseRow.css'
 

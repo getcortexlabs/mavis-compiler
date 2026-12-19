@@ -2,14 +2,14 @@ import { readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, relative, sep } from 'node:path'
 import ts from 'typescript'
 import { readReactRoutes } from './router.js'
-import { componentFrontend, type Source } from '@rafaelaugusto/mavis-compiler-frontend'
+import { componentFrontend, type Source } from '@getcortexlabs/mavis-compiler-frontend'
 import {
   AuthoredFile,
   Models,
   typeErrors,
   type Context,
-} from '@rafaelaugusto/mavis-compiler-typescript'
-import { readSheet, type Sheet } from '@rafaelaugusto/mavis-compiler-ui'
+} from '@getcortexlabs/mavis-compiler-typescript'
+import { readSheet, type Sheet } from '@getcortexlabs/mavis-compiler-ui'
 import { ReactBindings } from './bindings.js'
 import { lowerComponent } from './component.js'
 import { snapshotHandlers } from './snapshots.js'

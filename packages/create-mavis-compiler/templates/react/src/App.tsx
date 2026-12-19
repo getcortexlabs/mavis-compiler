@@ -11,7 +11,7 @@ import {
   Scroll,
   Text,
   Toolbar,
-} from '@rafaelaugusto/mavis-compiler-react/ui'
+} from '@getcortexlabs/mavis-compiler-react/ui'
 import TaskRow from './TaskRow'
 import type { Task } from './models'
 import './App.css'

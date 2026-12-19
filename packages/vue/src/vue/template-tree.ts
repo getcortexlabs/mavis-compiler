@@ -1,6 +1,6 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import { acceptsTextChildren } from '@rafaelaugusto/mavis-compiler-ui'
-import type { AuthoredFile, Range } from '@rafaelaugusto/mavis-compiler-typescript'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import { acceptsTextChildren } from '@getcortexlabs/mavis-compiler-ui'
+import type { AuthoredFile, Range } from '@getcortexlabs/mavis-compiler-typescript'
 import {
   NodeTypes,
   type DirectiveNode,

@@ -1,7 +1,7 @@
 import ts from 'typescript'
 import { refuse, type Context } from './lower/context.js'
 
-export const STORAGE_MODULE = '@rafaelaugusto/mavis-compiler/storage'
+export const STORAGE_MODULE = '@getcortexlabs/mavis-compiler/storage'
 
 /** Only the exported intrinsic is special. Local functions with the same name remain ordinary calls. */
 export function storedInitial(

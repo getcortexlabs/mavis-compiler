@@ -1,13 +1,13 @@
 # Escrevendo componentes em React
 
-Uma entrada `.tsx` seleciona o frontend React. Ele checa JSX e hooks com TypeScript e gera SwiftUI para iOS e macOS ou Compose para Android e desktop. Importe os elementos nativos de `@rafaelaugusto/mavis-compiler-react/ui` e os hooks de `react`. Cada arquivo exporta uma função de componente síncrona como seu export padrão.
+Uma entrada `.tsx` seleciona o frontend React. Ele checa JSX e hooks com TypeScript e gera SwiftUI para iOS e macOS ou Compose para Android e desktop. Importe os elementos nativos de `@getcortexlabs/mavis-compiler-react/ui` e os hooks de `react`. Cada arquivo exporta uma função de componente síncrona como seu export padrão.
 
 <<< ../../../fixtures/counter/react/Counter.tsx [Counter.tsx]
 
 ## Comece um app em React {#start-a-react-app}
 
 ```sh
-pnpm create @rafaelaugusto/mavis-compiler my-app --framework react --platforms mobile,android --yes
+pnpm create @getcortexlabs/mavis-compiler my-app --framework react --platforms mobile,android --yes
 cd my-app
 pnpm install
 pnpm ios

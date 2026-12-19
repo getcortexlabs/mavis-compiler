@@ -1,4 +1,4 @@
-import type { StandardAction, SymbolName } from '@rafaelaugusto/mavis-compiler-ir'
+import type { StandardAction, SymbolName } from '@getcortexlabs/mavis-compiler-ir'
 
 export type Size = string | number
 

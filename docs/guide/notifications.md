@@ -12,8 +12,8 @@ description: 'scheduleNotification shows a notification later, even with the app
 ```vue [Vue]
 <script setup lang="ts">
 import { ref } from 'vue'
-import { onLink } from '@rafaelaugusto/mavis-compiler/links'
-import { cancelNotification, scheduleNotification } from '@rafaelaugusto/mavis-compiler/native'
+import { onLink } from '@getcortexlabs/mavis-compiler/links'
+import { cancelNotification, scheduleNotification } from '@getcortexlabs/mavis-compiler/native'
 
 const status = ref('')
 
@@ -48,8 +48,8 @@ function forget() {
 
 ```tsx [React]
 import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
-import { cancelNotification, scheduleNotification } from '@rafaelaugusto/mavis-compiler/native'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
+import { cancelNotification, scheduleNotification } from '@getcortexlabs/mavis-compiler/native'
 
 export default function Tea() {
   const [status, setStatus] = useState('')

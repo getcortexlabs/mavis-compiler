@@ -1,5 +1,5 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import type { AuthoredFile, Range } from '@rafaelaugusto/mavis-compiler-typescript'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
+import type { AuthoredFile, Range } from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { isVueModule } from './imports.js'
 import { macros, type Macro } from './macros.js'
@@ -176,8 +176,11 @@ export function readOutline(
       outline.components.push({ name: clause.name.text, from: from.text, span: span(statement) })
     }
     const bindings = clause.namedBindings
-    const isPackage = ts.isStringLiteral(from) && from.text.startsWith('@rafaelaugusto/')
-    if (!isVueModule(from) && !isPackage && bindings && ts.isNamedImports(bindings)) {
+    const isCompiler =
+      ts.isStringLiteral(from) &&
+      (from.text === '@getcortexlabs/mavis-compiler' ||
+        from.text.startsWith('@getcortexlabs/mavis-compiler/'))
+    if (!isVueModule(from) && !isCompiler && bindings && ts.isNamedImports(bindings)) {
       for (const element of bindings.elements) {
         if (element.isTypeOnly) continue
         outline.natives.push(element.name.text)

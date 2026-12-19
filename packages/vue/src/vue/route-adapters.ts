@@ -1,4 +1,4 @@
-import { shape } from '@rafaelaugusto/mavis-compiler-typescript'
+import { shape } from '@getcortexlabs/mavis-compiler-typescript'
 export { shape }
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -172,7 +172,7 @@ export function catalogLoader(node: ts.Expression) {
 /** A small text draft. Check the restore guard and the assignment target together. */
 export function pageDraft(
   call: ts.CallExpression,
-  stores: import('@rafaelaugusto/mavis-compiler-typescript').Stores,
+  stores: import('@getcortexlabs/mavis-compiler-typescript').Stores,
 ) {
   const [key, options] = call.arguments
   if (

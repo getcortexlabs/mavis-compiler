@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { App, FirebaseProject, Platform } from '@rafaelaugusto/mavis-compiler-ir'
+import type { App, FirebaseProject, Platform } from '@getcortexlabs/mavis-compiler-ir'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
 import { compile, type Target } from '../src/compile.js'
 import { firebaseProject, readConfig } from '../src/config.js'
@@ -48,8 +48,8 @@ const firebase: FirebaseProject = read
 const vue: Record<string, string> = {
   'App.vue': `<script setup lang="ts">
 import { ref } from 'vue'
-import { onLink } from '@rafaelaugusto/mavis-compiler/links'
-import { requestPushToken } from '@rafaelaugusto/mavis-compiler/native'
+import { onLink } from '@getcortexlabs/mavis-compiler/links'
+import { requestPushToken } from '@getcortexlabs/mavis-compiler/native'
 
 const path = ref<string[]>([])
 const token = ref('')
@@ -84,8 +84,8 @@ async function turnOn() {
 
 const react: Record<string, string> = {
   'App.tsx': `import { useState } from 'react'
-import { requestPushToken } from '@rafaelaugusto/mavis-compiler/native'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { requestPushToken } from '@getcortexlabs/mavis-compiler/native'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Shop() {
   const [token, setToken] = useState('')

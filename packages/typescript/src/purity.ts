@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 
 type Doing = 'starts an HTTP request' | 'changes state' | 'raises an event' | 'reads a mutable ref'
 

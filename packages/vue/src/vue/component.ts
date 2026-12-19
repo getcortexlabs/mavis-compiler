@@ -1,12 +1,12 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import {
   Models,
   typeErrors,
   type Context,
   type Project,
   type Range,
-} from '@rafaelaugusto/mavis-compiler-typescript'
-import type { Node } from '@rafaelaugusto/mavis-compiler-ui'
+} from '@getcortexlabs/mavis-compiler-typescript'
+import type { Node } from '@getcortexlabs/mavis-compiler-ui'
 import { ComponentBindings } from './bindings.js'
 import { lowerScript, type Script } from './script.js'
 import { TemplateScope } from './scope.js'

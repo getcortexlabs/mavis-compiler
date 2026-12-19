@@ -25,7 +25,7 @@ const logic = `function sample():string {
 const sources = {
   'Arithmetic.vue':
     '<script setup lang="ts">' + logic + '</script><template><Text>{{sample()}}</Text></template>',
-  'Arithmetic.tsx': `import { Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+  'Arithmetic.tsx': `import { Text } from '@getcortexlabs/mavis-compiler-react/ui'
     export default function Arithmetic(){ ${logic}
  return <Text>{sample()}</Text> }`,
   'arithmetic.dart': `import 'package:mavis_compiler/mavis_compiler.dart';

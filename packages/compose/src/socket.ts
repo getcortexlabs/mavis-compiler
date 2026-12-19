@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { expr, name, statements, type Context } from './kotlin.js'
 
 /** A `<Socket>` of a screen, as the `MvSocket` composable that keeps it open. */

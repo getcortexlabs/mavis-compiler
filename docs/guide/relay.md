@@ -4,7 +4,7 @@ Relay opens an English inbox containing 2,000 local conversations, including six
 
 Search reaches the whole inbox. Unread, favorites, groups and the archive filter the same records. New chat opens the contact picker. Sending updates the preview and moves the conversation to the top. Messages and drafts last for the current process. The gauge opens **First**, **Latest** and a six-second native Android frame measurement.
 
-The authored Vue example uses counted loops, indexed reads and remainder to reproduce the generator in the original comparison. The data regression checks the entire inbox and three complete histories against digests from the original, including dates across February 29. All 12 photos and the four Android splash XML resources match the reference files byte for byte. [Vue source](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/relay) · [Original Relay generator](https://github.com/getcortexlabs/nitroui-vue/blob/33d20d8/examples/chat/src/data.ts) · [Counted loops and positions](/guide/variables-and-arrays#counted-loops-and-indexed-reads)
+The authored Vue example uses counted loops, indexed reads and remainder to reproduce the generator in the original comparison. The data regression checks the entire inbox and three complete histories against digests from the original, including dates across February 29. All 12 photos and the four Android splash XML resources match the reference files byte for byte. [Vue source](https://github.com/getcortexlabs/mavis-compiler/tree/main/examples/relay) · [Original Relay generator](https://github.com/getcortexlabs/nitroui-vue/blob/33d20d8/examples/chat/src/data.ts) · [Counted loops and positions](/guide/variables-and-arrays#counted-loops-and-indexed-reads)
 
 ## Run the example
 
@@ -86,4 +86,4 @@ Installed, the Mavis Compiler APK takes 1.3 MB, NitroUI Vue 26.3 MB, NitroUI Rea
 
 On December 9, before 0.7.0 and with the system fade, Mavis Compiler showed the first title at 430 ± 11 ms, tied with NitroUI Vue at 429 ± 19 ms.
 
-[Launches](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/relay/benchmarks/poco-2026-12-13-launch.json) · [0.7.0 launches and scrolling](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/relay/benchmarks/poco-2026-12-13-0.7.0.json) · [December 9](https://github.com/rafaelaugustos/mavis-compiler/blob/main/examples/relay/benchmarks/poco-android16.json)
+[Launches](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/relay/benchmarks/poco-2026-12-13-launch.json) · [0.7.0 launches and scrolling](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/relay/benchmarks/poco-2026-12-13-0.7.0.json) · [December 9](https://github.com/getcortexlabs/mavis-compiler/blob/main/examples/relay/benchmarks/poco-android16.json)

@@ -9,7 +9,7 @@ import type {
   NativeRequirements,
   Platform,
   Span,
-} from '@rafaelaugusto/mavis-compiler-ir'
+} from '@getcortexlabs/mavis-compiler-ir'
 import type { Helper } from './emit/support.js'
 
 /** What holds a view: a stack, by its axis, or layers. */

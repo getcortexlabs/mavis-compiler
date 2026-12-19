@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { Diagnostic, OutputFile } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Diagnostic, OutputFile } from '@getcortexlabs/mavis-compiler-ir'
 import { compile, type CompileOptions } from './compile.js'
 
 /** The directory inside an output directory where each build records the files it wrote. */

@@ -13,7 +13,7 @@ Use `stored(key, initial)` para manter um valor de estado quando alguém fecha e
 
 ```ts [Vue]
 import { ref } from 'vue'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 
 const theme = ref(stored('theme', 'system'))
 function useDarkTheme() {
@@ -23,7 +23,7 @@ function useDarkTheme() {
 
 ```tsx [React]
 import { useState } from 'react'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 
 // Inside the root component
 const [theme, setTheme] = useState(stored('theme', 'system'))
@@ -57,7 +57,7 @@ Um ref de uma [store do Vue](/pt/guide/stores) ou um `useState` de um provider d
 
 ```ts [library.ts]
 import { ref } from 'vue'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 import type { Article } from './article'
 
 export const articles = ref<Article[]>(stored('articles', []))

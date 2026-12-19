@@ -8,7 +8,7 @@ import {
   linkOptions,
   preloadOptions,
 } from './route-options.js'
-import type { Route, Routes, RouteGuard } from '@rafaelaugusto/mavis-compiler-frontend'
+import type { Route, Routes, RouteGuard } from '@getcortexlabs/mavis-compiler-frontend'
 import ts from 'typescript'
 
 const SHAPE =

@@ -1,4 +1,4 @@
-import { Button, Stack, Text, Toggle } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Stack, Text, Toggle } from '@getcortexlabs/mavis-compiler-react/ui'
 import type { Message } from './models'
 
 interface Props {

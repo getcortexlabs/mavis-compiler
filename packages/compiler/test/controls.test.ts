@@ -71,7 +71,7 @@ import {
   TimePicker,
   Video,
   WebView,
-} from '@rafaelaugusto/mavis-compiler-react/ui'
+} from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function App() {
   const [volume, setVolume] = useState(5)

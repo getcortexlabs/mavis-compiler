@@ -4,9 +4,9 @@ import { basename, dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { dartFrontend } from '@rafaelaugusto/mavis-compiler-dart'
-import { reactFrontend } from '@rafaelaugusto/mavis-compiler-react'
-import { vueFrontend } from '@rafaelaugusto/mavis-compiler-vue'
+import { dartFrontend } from '@getcortexlabs/mavis-compiler-dart'
+import { reactFrontend } from '@getcortexlabs/mavis-compiler-react'
+import { vueFrontend } from '@getcortexlabs/mavis-compiler-vue'
 import { hasDart } from '../../../test/support/dart.js'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
 import { bundledAssets } from '../src/assets.js'
@@ -138,8 +138,8 @@ it(
       writeFileSync(
         entry,
         `import {useState} from 'react'
-import {request as send} from '@rafaelaugusto/mavis-compiler/http'
-import {Button} from '@rafaelaugusto/mavis-compiler-react/ui'
+import {request as send} from '@getcortexlabs/mavis-compiler/http'
+import {Button} from '@getcortexlabs/mavis-compiler-react/ui'
 interface Draft { amount: number }
 export default function Editor() {
   const [draft,setDraft]=useState<Draft>({amount:0})
@@ -191,7 +191,7 @@ it(
       writeFileSync(
         entry,
         `<script setup lang="ts">
-import * as net from '@rafaelaugusto/mavis-compiler/http'
+import * as net from '@getcortexlabs/mavis-compiler/http'
 interface Summary { title: string }
 interface Book { title: string; price: number }
 function read(value: Summary) {}

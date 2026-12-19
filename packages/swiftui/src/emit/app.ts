@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { refuse, start, type Whole } from '../site.js'
 import { escaped, identifier } from '../swift.js'
 import { assetCatalog, isXcodeProject, launchEntries, linkEntries, xcodeProject } from './xcode.js'

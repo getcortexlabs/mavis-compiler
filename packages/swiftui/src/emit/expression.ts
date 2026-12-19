@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { before, binding, refuse, type Site } from '../site.js'
 import { doubleLiteral, escaped, identifier, local, owned, typeName } from '../swift.js'
 

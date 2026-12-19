@@ -5,7 +5,7 @@ description: 'authenticate abre a página de um provedor OAuth e devolve o link 
 
 # Login
 
-Três funções embutidas de `@rafaelaugusto/mavis-compiler/native` fazem o login de uma pessoa. Cada uma devolve um texto que o app envia ao seu servidor, que o checa, ou `null` quando a pessoa fecha o que abriu ou nada conseguiu fazer o login dela.
+Três funções embutidas de `@getcortexlabs/mavis-compiler/native` fazem o login de uma pessoa. Cada uma devolve um texto que o app envia ao seu servidor, que o checa, ou `null` quando a pessoa fecha o que abriu ou nada conseguiu fazer o login dela.
 
 | Função embutida                              | Devolve                                                                    |
 | -------------------------------------------- | -------------------------------------------------------------------------- |
@@ -18,7 +18,7 @@ Três funções embutidas de `@rafaelaugusto/mavis-compiler/native` fazem o logi
 ```vue [Vue]
 <script setup lang="ts">
 import { ref } from 'vue'
-import { authenticate, signInWithApple } from '@rafaelaugusto/mavis-compiler/native'
+import { authenticate, signInWithApple } from '@getcortexlabs/mavis-compiler/native'
 
 const status = ref('Signed out')
 
@@ -47,8 +47,8 @@ async function withApple() {
 
 ```tsx [React]
 import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
-import { signInWithGoogle } from '@rafaelaugusto/mavis-compiler/native'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
+import { signInWithGoogle } from '@getcortexlabs/mavis-compiler/native'
 
 export default function SignIn() {
   const [status, setStatus] = useState('Signed out')

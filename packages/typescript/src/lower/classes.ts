@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import { refuse, type Context } from './context.js'
 import { lowerCondition, lowerExpression } from './expression.js'

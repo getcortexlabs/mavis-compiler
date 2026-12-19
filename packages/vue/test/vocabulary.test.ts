@@ -3,7 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
+import { AuthoredFile } from '@getcortexlabs/mavis-compiler-typescript'
 import { vueFrontend } from '../src/index.js'
+import { readOutline } from '../src/vue/outline.js'
+
+it('keeps imports from other packages in the same npm scope visible to the template', () => {
+  const script = `import { request } from '@getcortexlabs/mavis-compiler/http'
+import { MapView } from '@getcortexlabs/maps'`
+  const file = new AuthoredFile('Example.vue', script)
+  const outline = readOutline(file, { start: 0, end: script.length }, [])
+  expect(outline.natives).toEqual(['MapView'])
+  expect(outline.names).toEqual(['MapView'])
+})
 
 function read(template: string, runtime = 'vue') {
   const root = mkdtempSync(join(tmpdir(), 'mavis-vue-'))

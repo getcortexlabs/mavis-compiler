@@ -31,8 +31,8 @@ const { version } = JSON.parse(
 
 export const HELP = `Create Mavis Compiler: a Vue, React or Dart project for native UI
 
-  pnpm create @rafaelaugusto/mavis-compiler
-  pnpm create @rafaelaugusto/mavis-compiler my-app --platforms mobile,desktop,android,compose-desktop
+  pnpm create @getcortexlabs/mavis-compiler
+  pnpm create @getcortexlabs/mavis-compiler my-app --platforms mobile,desktop,android,compose-desktop
 
   --platforms <list>           mobile (iOS), desktop (macOS), android, compose-desktop.
                                Comma separated. Defaults to mobile
@@ -158,7 +158,7 @@ async function made(argv: string[], io: IO): Promise<number> {
 function assumed(given: Given): Answers {
   if (given.name === undefined) {
     throw new Misuse(
-      'Say what the project is called, as in: pnpm create @rafaelaugusto/mavis-compiler my-app',
+      'Say what the project is called, as in: pnpm create @getcortexlabs/mavis-compiler my-app',
     )
   }
   return {

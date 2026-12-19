@@ -1,5 +1,5 @@
 {
-  "name": "@rafaelaugusto/mavis-compiler",
+  "name": "@getcortexlabs/mavis-compiler",
   "version": "0.9.0",
   "description": "An experimental UI compiler that turns components written in Vue, React, or Dart into native SwiftUI and Jetpack Compose code.",
   "type": "module",
@@ -50,13 +50,13 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-ui": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-vue": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-swiftui": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-compose": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-react": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-dart": "0.9.0"
+    "@getcortexlabs/mavis-compiler-ir": "0.9.0",
+    "@getcortexlabs/mavis-compiler-ui": "0.9.0",
+    "@getcortexlabs/mavis-compiler-vue": "0.9.0",
+    "@getcortexlabs/mavis-compiler-swiftui": "0.9.0",
+    "@getcortexlabs/mavis-compiler-compose": "0.9.0",
+    "@getcortexlabs/mavis-compiler-react": "0.9.0",
+    "@getcortexlabs/mavis-compiler-dart": "0.9.0"
   },
   "peerDependencies": {
     "vue": "^3.5.0"
@@ -68,7 +68,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rafaelaugustos/mavis-compiler.git",
+    "url": "git+https://github.com/getcortexlabs/mavis-compiler.git",
     "directory": "packages/compiler"
   },
   "homepage": "https://mavis-compiler.rafaelaugusto.dev",

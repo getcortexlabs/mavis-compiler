@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Button, Stack, Text, range } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Stack, Text, range } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Rating() {
   const [stars, setStars] = useState(5),

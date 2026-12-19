@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
-import type { Route, Routes } from '@rafaelaugusto/mavis-compiler-frontend'
+import type { Route, Routes } from '@getcortexlabs/mavis-compiler-frontend'
 import ts from 'typescript'
 
 /** Where React Router lives, by the name of each package that gives it. */

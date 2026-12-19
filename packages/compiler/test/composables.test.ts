@@ -144,7 +144,7 @@ export function useToggle(initial: boolean) {
   return [on, toggle] as const
 }
 `,
-  'App.tsx': `import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+  'App.tsx': `import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useCounter } from './useCounter'
 import { useToggle } from './useToggle'
 
@@ -214,7 +214,7 @@ const counter = useCounter(1)
     const reactResult = build(
       {
         ...react,
-        'App.tsx': `import { Column } from '@rafaelaugusto/mavis-compiler-react/ui'
+        'App.tsx': `import { Column } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useToggle } from './useToggle'
 
 export default function App() {

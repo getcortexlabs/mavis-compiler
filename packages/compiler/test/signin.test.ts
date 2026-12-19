@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Platform } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Platform } from '@getcortexlabs/mavis-compiler-ir'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
 import { compile, type Target } from '../src/compile.js'
 
@@ -15,7 +15,7 @@ afterEach(() => {
 
 const AUTH = `<script setup lang="ts">
 import { ref } from 'vue'
-import { authenticate, signInWithApple, signInWithGoogle } from '@rafaelaugusto/mavis-compiler/native'
+import { authenticate, signInWithApple, signInWithGoogle } from '@getcortexlabs/mavis-compiler/native'
 
 const result = ref('')
 

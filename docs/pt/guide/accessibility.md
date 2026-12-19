@@ -7,7 +7,7 @@ O VoiceOver, no iPhone, no iPad e no Mac, e o TalkBack, no Android, leem cada vi
 ```vue [Vue]
 <script setup lang="ts">
 import { ref } from 'vue'
-import { announce } from '@rafaelaugusto/mavis-compiler/native'
+import { announce } from '@getcortexlabs/mavis-compiler/native'
 
 const unread = ref(3)
 
@@ -38,8 +38,8 @@ function markRead() {
 
 ```tsx [React]
 import { useState } from 'react'
-import { announce } from '@rafaelaugusto/mavis-compiler/native'
-import { Column, Icon, Image, Pressable, Row, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { announce } from '@getcortexlabs/mavis-compiler/native'
+import { Column, Icon, Image, Pressable, Row, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Inbox() {
   const [unread, setUnread] = useState(3)
@@ -143,7 +143,7 @@ Um `Pressable` e um `Button` recebem o toque em qualquer ponto de um quadrado de
 
 ## Anúncios {#announcements}
 
-`announce(message)` lê uma mensagem em voz alta quando o VoiceOver ou o TalkBack está ligado. Use depois de uma ação cujo resultado nada na tela diz, como "Salvo" ou "3 resultados". É uma função de `@rafaelaugusto/mavis-compiler/native`, como as [APIs do dispositivo](/pt/guide/native-apis), e o Dart a tem em `package:mavis_compiler/mavis_compiler.dart`.
+`announce(message)` lê uma mensagem em voz alta quando o VoiceOver ou o TalkBack está ligado. Use depois de uma ação cujo resultado nada na tela diz, como "Salvo" ou "3 resultados". É uma função de `@getcortexlabs/mavis-compiler/native`, como as [APIs do dispositivo](/pt/guide/native-apis), e o Dart a tem em `package:mavis_compiler/mavis_compiler.dart`.
 
 | Plataforma  | O que faz                                                |
 | ----------- | -------------------------------------------------------- |

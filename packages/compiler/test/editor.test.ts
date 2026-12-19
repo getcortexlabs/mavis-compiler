@@ -17,7 +17,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url))
 const vueTsc = createRequire(import.meta.url).resolve('vue-tsc/bin/vue-tsc.js')
-const TYPES = '@rafaelaugusto/mavis-compiler/vue'
+const TYPES = '@getcortexlabs/mavis-compiler/vue'
 
 const workplace = mkdtempSync(join(tmpdir(), 'mavis-editor-'))
 symlinkSync(join(repository, 'node_modules'), join(workplace, 'node_modules'))

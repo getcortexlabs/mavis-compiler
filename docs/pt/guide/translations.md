@@ -5,12 +5,12 @@ description: 'Textos no idioma da pessoa, com valores e plurais, a partir de um 
 
 # Traduções
 
-`t`, de `@rafaelaugusto/mavis-compiler/i18n`, devolve o texto de uma chave no idioma da pessoa, a partir de um arquivo JSON para cada idioma. Um template do Vue, um componente React, um componente Dart e um store a chamam da mesma forma.
+`t`, de `@getcortexlabs/mavis-compiler/i18n`, devolve o texto de uma chave no idioma da pessoa, a partir de um arquivo JSON para cada idioma. Um template do Vue, um componente React, um componente Dart e um store a chamam da mesma forma.
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import { t } from '@rafaelaugusto/mavis-compiler/i18n'
+import { t } from '@getcortexlabs/mavis-compiler/i18n'
 
 const count = ref(0)
 const name = ref('Ana')

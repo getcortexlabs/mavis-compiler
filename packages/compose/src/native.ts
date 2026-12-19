@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { eventName, name } from './kotlin.js'
 import { slotParameter } from './slots.js'
 

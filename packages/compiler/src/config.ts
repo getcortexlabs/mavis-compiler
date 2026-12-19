@@ -7,7 +7,7 @@ import type {
   Diagnostic,
   FirebaseProject,
   PlistValue,
-} from '@rafaelaugusto/mavis-compiler-ir'
+} from '@getcortexlabs/mavis-compiler-ir'
 
 export const CONFIG = 'mavis.json'
 

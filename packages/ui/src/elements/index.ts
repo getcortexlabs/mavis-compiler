@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type { Given, Node } from '../element.js'
 import type { Sheet } from '../style/sheet.js'
 import { ancestor, type Ancestor } from '../style/cascade.js'

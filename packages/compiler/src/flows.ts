@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
-import type { Diagnostic, Span } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Diagnostic, Span } from '@getcortexlabs/mavis-compiler-ir'
 
 /**
  * One thing a person does or checks, by what the screen shows: the text of a view, the label it is

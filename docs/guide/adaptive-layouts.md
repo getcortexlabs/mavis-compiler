@@ -10,7 +10,7 @@ description: 'windowWidth gives the width of the window, so a view shows a list 
 ```vue
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { windowWidth } from '@rafaelaugusto/mavis-compiler/native'
+import { windowWidth } from '@getcortexlabs/mavis-compiler/native'
 
 const chosen = ref('Welcome')
 const wide = computed(() => windowWidth() >= 700)

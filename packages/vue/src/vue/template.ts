@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import {
   conform,
   declareLocal,
@@ -16,10 +16,10 @@ import {
   type Range,
   type Signature,
   namedFunction,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { shape } from './route-adapters.js'
-import { eventParameters, SENDING } from '@rafaelaugusto/mavis-compiler-ui'
+import { eventParameters, SENDING } from '@getcortexlabs/mavis-compiler-ui'
 import type {
   Attribute,
   Each,
@@ -30,11 +30,11 @@ import type {
   Model,
   Node,
   Slot,
-} from '@rafaelaugusto/mavis-compiler-ui'
+} from '@getcortexlabs/mavis-compiler-ui'
 import type { Loop, TemplateScope } from './scope.js'
 import type { ComponentBindings } from './bindings.js'
 import type { Source } from './source.js'
-import { routerNavigation } from '@rafaelaugusto/mavis-compiler-frontend'
+import { routerNavigation } from '@getcortexlabs/mavis-compiler-frontend'
 import type {
   TemplateBranch,
   TemplateContent,

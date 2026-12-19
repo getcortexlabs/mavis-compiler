@@ -76,11 +76,11 @@ useMotion((motion) => {
     </div>
     <p class="hero-command">
       <span aria-hidden="true">$</span>
-      <code>pnpm create @rafaelaugusto/mavis-compiler</code>
+      <code>pnpm create @getcortexlabs/mavis-compiler</code>
     </p>
     <details class="hero-options">
       <summary>{{ text.hero.options }}</summary>
-      <pre><code>pnpm create @rafaelaugusto/mavis-compiler my-app --framework vue --platforms mobile,android --yes</code></pre>
+      <pre><code>pnpm create @getcortexlabs/mavis-compiler my-app --framework vue --platforms mobile,android --yes</code></pre>
     </details>
   </section>
 </template>

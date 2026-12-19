@@ -1,5 +1,5 @@
 import { relative, sep } from 'node:path'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import { AuthoredFile } from './origin.js'
 import { recover } from './refusal.js'

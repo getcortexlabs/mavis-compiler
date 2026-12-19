@@ -1,5 +1,5 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import type { Context } from '@rafaelaugusto/mavis-compiler-typescript'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
+import type { Context } from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { shape } from './route-adapters.js'
 

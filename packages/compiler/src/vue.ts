@@ -4,7 +4,7 @@ import type {
   Elements,
   NavigationAttributes,
   RequestAttributes,
-} from '@rafaelaugusto/mavis-compiler-ui'
+} from '@getcortexlabs/mavis-compiler-ui'
 import type { VNodeProps } from 'vue'
 
 /** A static attribute is text, so a number or a boolean can be written out: `min-lines="3"`. */

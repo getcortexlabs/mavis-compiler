@@ -26,4 +26,4 @@ Os dois backends nativos consomem a mesma IR. O SwiftUI atende iOS e macOS. O Co
 | `mavis-compiler`        | API do compilador, CLI, seleção de código-fonte e de destino                       |
 | `create-mavis-compiler` | Criador de projetos e código de exemplo                                            |
 
-Os pacotes do compilador usam o escopo `@rafaelaugusto`. O pacote de UI compartilhado depende da IR. Cada backend nativo também depende apenas da IR. Os três frontends compartilham o vocabulário de UI e geram código pelos mesmos backends nativos.
+Os pacotes do compilador usam o escopo `@getcortexlabs`. O pacote de UI compartilhado depende da IR. Cada backend nativo também depende apenas da IR. Os três frontends compartilham o vocabulário de UI e geram código pelos mesmos backends nativos.

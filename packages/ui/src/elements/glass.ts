@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { readColor } from '../style/color.js'
 import { gridLayout } from './grid-layout.js'
 import type { ElementReader } from './reader.js'

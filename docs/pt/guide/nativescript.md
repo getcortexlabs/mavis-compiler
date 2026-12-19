@@ -45,7 +45,7 @@ function add() {
 ```
 
 ```sh
-npx @rafaelaugusto/mavis-compiler build src/app.ts --target swiftui --app Tasks --out build
+npx @getcortexlabs/mavis-compiler build src/app.ts --target swiftui --app Tasks --out build
 ```
 
 ## Iniciando o app {#starting-the-app}
@@ -175,7 +175,7 @@ Um componente pode usar `watch(tab, () => router.diagnostics?.checkpoint(), { fl
 
 ### Links, páginas salvas e respostas
 
-O [exemplo Routes](https://github.com/rafaelaugustos/mavis-compiler/tree/main/examples/routes/nativescript/src) registra um único esquema de URL em `router.ts`. Abra `mavisroutes://saved/Lisbon/map` para selecionar Saved e montar a pilha de páginas. Voltar mostra Lisboa. Abrir `mavisroutes://trips/Rio/plan` sem uma sessão ativa mostra a tela de login. O compilador aceita um frame fixo ou uma lista de segmentos iniciais do caminho e um frame padrão. Links malformados e rotas desconhecidas mantêm a tela atual.
+O [exemplo Routes](https://github.com/getcortexlabs/mavis-compiler/tree/main/examples/routes/nativescript/src) registra um único esquema de URL em `router.ts`. Abra `mavisroutes://saved/Lisbon/map` para selecionar Saved e montar a pilha de páginas. Voltar mostra Lisboa. Abrir `mavisroutes://trips/Rio/plan` sem uma sessão ativa mostra a tela de login. O compilador aceita um frame fixo ou uma lista de segmentos iniciais do caminho e um frame padrão. Links malformados e rotas desconhecidas mantêm a tela atual.
 
 O adaptador de `restore` em `history.ts` salva o histórico na versão 2 com `ApplicationSettings`. Ele usa uma chave e valida a versão, a data e os caminhos em texto. Cada frame recupera a própria pilha. O app descarta históricos vencidos, modais e páginas que exigem uma sessão ausente. A seleção da aba continua sob controle do app. Evite incluir segredos nas URLs e nos rascunhos.
 

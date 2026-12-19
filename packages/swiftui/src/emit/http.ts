@@ -1,5 +1,5 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import type { Writer } from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import type { Writer } from '@getcortexlabs/mavis-compiler-ir'
 import { binding, type Site } from '../site.js'
 import { local, typeName } from '../swift.js'
 import { expression, primary } from './expression.js'

@@ -5,12 +5,12 @@ description: 'Texts in the language of the person, with values and plurals, from
 
 # Translations
 
-`t` from `@rafaelaugusto/mavis-compiler/i18n` gives the text of a key in the language of the person, from a JSON file for each language. A Vue template, a React component, a Dart component and a store all call it the same way.
+`t` from `@getcortexlabs/mavis-compiler/i18n` gives the text of a key in the language of the person, from a JSON file for each language. A Vue template, a React component, a Dart component and a store all call it the same way.
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import { t } from '@rafaelaugusto/mavis-compiler/i18n'
+import { t } from '@getcortexlabs/mavis-compiler/i18n'
 
 const count = ref(0)
 const name = ref('Ana')

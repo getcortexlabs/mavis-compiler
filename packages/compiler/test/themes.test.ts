@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Platform } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Platform } from '@getcortexlabs/mavis-compiler-ir'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
 import { compile, type Target } from '../src/compile.js'
 import { readConfig } from '../src/config.js'
@@ -204,7 +204,7 @@ describe('the theme of an app', () => {
     expect(file(vue, 'Views/Card.swift')).toContain('Color(light: ')
     const react = build(
       {
-        'Card.tsx': `import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+        'Card.tsx': `import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import './Card.css'
 
 export default function Card() {

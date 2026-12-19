@@ -74,7 +74,7 @@ Apple's log has no level for warnings, so a warning is an error whose text start
 `build --watch --run` shows what the app logs in the terminal it runs in, from the moment it opens, until Ctrl+C. Each build that opens the app again shows the log of the new one.
 
 ```sh
-pnpm dlx @rafaelaugusto/mavis-compiler build src/App.vue --app Shop --out ios --watch --run
+pnpm dlx @getcortexlabs/mavis-compiler build src/App.vue --app Shop --out ios --watch --run
 ```
 
 When the app crashes, the terminal says why, and each place in a generated file is followed by the source it was written from:

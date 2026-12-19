@@ -1,4 +1,4 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type ts from 'typescript'
 import { Refusal } from '../refusal.js'
 import type { SharedFunctions } from '../functions.js'

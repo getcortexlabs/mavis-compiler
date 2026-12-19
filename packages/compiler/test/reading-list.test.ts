@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import { vueFrontend } from '@rafaelaugusto/mavis-compiler-vue'
-import { reactFrontend } from '@rafaelaugusto/mavis-compiler-react'
-import { dartFrontend } from '@rafaelaugusto/mavis-compiler-dart'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import { vueFrontend } from '@getcortexlabs/mavis-compiler-vue'
+import { reactFrontend } from '@getcortexlabs/mavis-compiler-react'
+import { dartFrontend } from '@getcortexlabs/mavis-compiler-dart'
 import { hasDart } from '../../../test/support/dart.js'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
 import { compile, describeApp, targets } from '../src/compile.js'
@@ -179,7 +179,7 @@ it.each([
     const entry = join(dir, 'Sample.vue')
     writeFileSync(
       entry,
-      `<script setup lang="ts">\nimport { ref } from 'vue'\nimport { stored as persist } from '@rafaelaugusto/mavis-compiler/storage'\n${code}\n</script>\n<template>${template}</template>`,
+      `<script setup lang="ts">\nimport { ref } from 'vue'\nimport { stored as persist } from '@getcortexlabs/mavis-compiler/storage'\n${code}\n</script>\n<template>${template}</template>`,
     )
     const result = compile({ root: dir, files: [entry] })
     expect(result.files).toEqual([])
@@ -206,7 +206,7 @@ it(
         entry,
         `<script setup lang="ts">
 import { ref } from 'vue'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 import Details from './Details.vue'
 interface Book { title: string }
 interface Shelf { name: string; books: Book[] }
@@ -236,7 +236,7 @@ const emit = defineEmits<{ close: [] }>()
         child,
         `<script setup lang="ts">
 import { ref } from 'vue'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 defineProps<{ title: string }>()
 defineEmits<{ close: [] }>()
 const childState = ref(stored('detail', ''))

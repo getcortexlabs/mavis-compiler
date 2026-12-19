@@ -1,5 +1,5 @@
-import type * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import { holdsObjects, Writer } from '@rafaelaugusto/mavis-compiler-ir'
+import type * as ir from '@getcortexlabs/mavis-compiler-ir'
+import { holdsObjects, Writer } from '@getcortexlabs/mavis-compiler-ir'
 import { at, start, type Whole } from '../site.js'
 import { escaped, identifier, typeName } from '../swift.js'
 import { declared } from './component.js'

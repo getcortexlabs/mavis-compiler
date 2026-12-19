@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { Module } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Module } from '@getcortexlabs/mavis-compiler-ir'
 import { expect, it } from 'vitest'
 import { fixtures } from '../../../test/support/fixtures.js'
 import { compose } from '../src/index.js'

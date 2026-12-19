@@ -5,13 +5,13 @@ description: 'Choose a photo from the library, take one with the camera, show it
 
 # Photos and uploads
 
-`pickPhoto` and `takePhoto`, from `@rafaelaugusto/mavis-compiler/native`, give the `file:` URL of a photo in the app's cache, or `null` when the person chooses or takes none. An `Image` shows it, and `fetchJson` uploads it.
+`pickPhoto` and `takePhoto`, from `@getcortexlabs/mavis-compiler/native`, give the `file:` URL of a photo in the app's cache, or `null` when the person chooses or takes none. An `Image` shows it, and `fetchJson` uploads it.
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import { pickPhoto, takePhoto } from '@rafaelaugusto/mavis-compiler/native'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import { pickPhoto, takePhoto } from '@getcortexlabs/mavis-compiler/native'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 
 interface Caption {
   caption: string

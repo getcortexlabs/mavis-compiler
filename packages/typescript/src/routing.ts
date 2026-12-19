@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type { Stores } from './stores.js'
 
 export type RouteAction = 'push' | 'replace' | 'back' | 'backToRoot'

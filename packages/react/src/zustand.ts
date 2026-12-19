@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import {
   conform,
   declareLocal,
@@ -12,7 +12,7 @@ import {
   type Context,
   type Held,
   type Signature,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { imported } from './bindings.js'
 import type { Member, Provided } from './context.js'

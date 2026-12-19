@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { dirname, join, resolve } from 'node:path'
-import { kotlinPackage } from '@rafaelaugusto/mavis-compiler-compose'
+import { kotlinPackage } from '@getcortexlabs/mavis-compiler-compose'
 import type { Target } from './compile.js'
 import { iosFailure, playOnAndroid } from './drive.js'
 import { DRIVER, DRIVER_FILES } from './driver.js'

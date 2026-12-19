@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import type { Diagnostic, Span } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Diagnostic, Span } from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import type { SharedFunctions } from './functions.js'
 import type { Stores } from './stores.js'

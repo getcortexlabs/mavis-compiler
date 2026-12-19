@@ -74,7 +74,7 @@ O log da Apple não tem um nível para avisos, então um aviso é um erro cujo t
 `build --watch --run` mostra o que o app registra no terminal em que ele roda, desde o momento em que abre até o Ctrl+C. Cada build que abre o app de novo mostra o log do novo.
 
 ```sh
-pnpm dlx @rafaelaugusto/mavis-compiler build src/App.vue --app Shop --out ios --watch --run
+pnpm dlx @getcortexlabs/mavis-compiler build src/App.vue --app Shop --out ios --watch --run
 ```
 
 Quando o app quebra, o terminal diz por quê, e cada ponto de um arquivo gerado é seguido do código-fonte a partir do qual ele foi escrito:

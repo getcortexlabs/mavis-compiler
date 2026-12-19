@@ -5,7 +5,7 @@ description: 'authenticate opens the page of an OAuth provider and gives the lin
 
 # Sign in
 
-Three built-ins of `@rafaelaugusto/mavis-compiler/native` sign a person in. Each gives a text that the app sends to its server, which checks it, or `null` when the person closes what opened or nothing could sign them in.
+Three built-ins of `@getcortexlabs/mavis-compiler/native` sign a person in. Each gives a text that the app sends to its server, which checks it, or `null` when the person closes what opened or nothing could sign them in.
 
 | Built-in                                     | Gives                                                                  |
 | -------------------------------------------- | ---------------------------------------------------------------------- |
@@ -18,7 +18,7 @@ Three built-ins of `@rafaelaugusto/mavis-compiler/native` sign a person in. Each
 ```vue [Vue]
 <script setup lang="ts">
 import { ref } from 'vue'
-import { authenticate, signInWithApple } from '@rafaelaugusto/mavis-compiler/native'
+import { authenticate, signInWithApple } from '@getcortexlabs/mavis-compiler/native'
 
 const status = ref('Signed out')
 
@@ -47,8 +47,8 @@ async function withApple() {
 
 ```tsx [React]
 import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
-import { signInWithGoogle } from '@rafaelaugusto/mavis-compiler/native'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
+import { signInWithGoogle } from '@getcortexlabs/mavis-compiler/native'
 
 export default function SignIn() {
   const [status, setStatus] = useState('Signed out')

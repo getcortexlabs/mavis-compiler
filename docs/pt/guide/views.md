@@ -110,4 +110,4 @@ struct Counter: View {
 | `watchEffect(() => { total.value = a.value })`           | `.onChange(of: a, initial: true) { total = a }`           |
 | `watch([a, b], () => { … })`                             | `.onChange(of: [a, b] as [AnyHashable]) { … }`            |
 
-As dimensões e o posicionamento são resolvidos a partir do layout do Mavis Compiler. Veja [Layout e estilo](/pt/guide/layout-and-style). [`fixtures/`](https://github.com/rafaelaugustos/mavis-compiler/tree/main/fixtures) guarda componentes completos com o Swift que cada um produz.
+As dimensões e o posicionamento são resolvidos a partir do layout do Mavis Compiler. Veja [Layout e estilo](/pt/guide/layout-and-style). [`fixtures/`](https://github.com/getcortexlabs/mavis-compiler/tree/main/fixtures) guarda componentes completos com o Swift que cada um produz.

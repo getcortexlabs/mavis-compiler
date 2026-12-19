@@ -7,7 +7,7 @@ import {
   type OutputFile,
   type Permission,
   type Platform,
-} from '@rafaelaugusto/mavis-compiler-ir'
+} from '@getcortexlabs/mavis-compiler-ir'
 import { name, quote } from './kotlin.js'
 import { folder } from './layout.js'
 import { firebaseValues, PUSH_CHANNEL } from './push.js'

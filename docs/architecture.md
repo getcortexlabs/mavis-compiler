@@ -20,17 +20,17 @@ With N sources and M targets there are N frontends and M backends to write, not 
 
 | Package                                    | What it holds                                                                                                | May import                           |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
-| `@rafaelaugusto/mavis-compiler-ir`         | The IR, spans, diagnostics, the `Frontend` and `Backend` contracts                                           | nothing                              |
-| `@rafaelaugusto/mavis-compiler-typescript` | Typed TypeScript lowered to IR, for any frontend written in it                                               | `ir`                                 |
-| `@rafaelaugusto/mavis-compiler-frontend`   | Shared component graph, models and layout resolution                                                         | `ui`, `ir`, `typescript`             |
-| `@rafaelaugusto/mavis-compiler-dart`       | Dart analyzer, component declarations and typed native views                                                 | `frontend`, `ui`, `ir`, `typescript` |
-| `@rafaelaugusto/mavis-compiler-react`      | TSX, React hooks and typed JSX primitives                                                                    | `frontend`, `ui`, `ir`, `typescript` |
-| `@rafaelaugusto/mavis-compiler-vue`        | Vue SFC syntax and type checking                                                                             | `frontend`, `ui`, `ir`, `typescript` |
-| `@rafaelaugusto/mavis-compiler-ui`         | Portable components, layout and style                                                                        | `ir`                                 |
-| `@rafaelaugusto/mavis-compiler-compose`    | Kotlin and Gradle hosts                                                                                      | `ir`                                 |
-| `@rafaelaugusto/mavis-compiler-swiftui`    | Backend: SwiftUI                                                                                             | `ir`                                 |
-| `@rafaelaugusto/mavis-compiler`            | The pipeline and the command line                                                                            | all of the above                     |
-| `@rafaelaugusto/create-mavis-compiler`     | The starter run by `pnpm create @rafaelaugusto/mavis-compiler`: the questions, and what a project is made of | nothing                              |
+| `@getcortexlabs/mavis-compiler-ir`         | The IR, spans, diagnostics, the `Frontend` and `Backend` contracts                                           | nothing                              |
+| `@getcortexlabs/mavis-compiler-typescript` | Typed TypeScript lowered to IR, for any frontend written in it                                               | `ir`                                 |
+| `@getcortexlabs/mavis-compiler-frontend`   | Shared component graph, models and layout resolution                                                         | `ui`, `ir`, `typescript`             |
+| `@getcortexlabs/mavis-compiler-dart`       | Dart analyzer, component declarations and typed native views                                                 | `frontend`, `ui`, `ir`, `typescript` |
+| `@getcortexlabs/mavis-compiler-react`      | TSX, React hooks and typed JSX primitives                                                                    | `frontend`, `ui`, `ir`, `typescript` |
+| `@getcortexlabs/mavis-compiler-vue`        | Vue SFC syntax and type checking                                                                             | `frontend`, `ui`, `ir`, `typescript` |
+| `@getcortexlabs/mavis-compiler-ui`         | Portable components, layout and style                                                                        | `ir`                                 |
+| `@getcortexlabs/mavis-compiler-compose`    | Kotlin and Gradle hosts                                                                                      | `ir`                                 |
+| `@getcortexlabs/mavis-compiler-swiftui`    | Backend: SwiftUI                                                                                             | `ir`                                 |
+| `@getcortexlabs/mavis-compiler`            | The pipeline and the command line                                                                            | all of the above                     |
+| `@getcortexlabs/create-mavis-compiler`     | The starter run by `pnpm create @getcortexlabs/mavis-compiler`: the questions, and what a project is made of | nothing                              |
 
 `test/layers.test.ts` fails when a package imports one it may not, and when a new package is not
 listed there.
@@ -125,11 +125,11 @@ A diagnostic has a stable `code` (`unsupported-directive`, `unknown-element`), a
 
 ## A frontend
 
-`packages/vue/src/vue/` reads SFCs, script setup, imports, templates, text interpolation and directives. Component bindings and Vue state are type-checked against the project's Vue types. Its output is a tree of elements, instances, branches and loops. The adapter passes these and the scoped stylesheet to `@rafaelaugusto/mavis-compiler-ui`.
+`packages/vue/src/vue/` reads SFCs, script setup, imports, templates, text interpolation and directives. Component bindings and Vue state are type-checked against the project's Vue types. Its output is a tree of elements, instances, branches and loops. The adapter passes these and the scoped stylesheet to `@getcortexlabs/mavis-compiler-ui`.
 
 `packages/dart/lib/src/` resolves imported Dart libraries and lowers component classes. The Node adapter reads scoped CSS, places the resulting views and applies the shared purity and alias checks.
 
-`packages/ui/src/element.ts` defines that input contract. `elements/` resolves each component's attributes, children and events. `Toolbar` and `Action` are interpreted within a `Screen`. `style/` resolves scoped CSS and layout properties. `vocabulary.ts` types the attributes of every element. The React primitives and the Vue editor typings (`@rafaelaugusto/mavis-compiler/vue`) are built from it. The React adapter in `packages/react/src` supplies the same nodes from JSX. Both adapters share graph discovery, model resolution and the UI package. React callbacks capture the values of a render. A functional state updater reads the pending value. The IR records these distinctions so both backends preserve them.
+`packages/ui/src/element.ts` defines that input contract. `elements/` resolves each component's attributes, children and events. `Toolbar` and `Action` are interpreted within a `Screen`. `style/` resolves scoped CSS and layout properties. `vocabulary.ts` types the attributes of every element. The React primitives and the Vue editor typings (`@getcortexlabs/mavis-compiler/vue`) are built from it. The React adapter in `packages/react/src` supplies the same nodes from JSX. Both adapters share graph discovery, model resolution and the UI package. React callbacks capture the values of a render. A functional state updater reads the pending value. The IR records these distinctions so both backends preserve them.
 
 ### Layout
 
@@ -206,7 +206,7 @@ that expects a function of the event's values, so the checker reports a wrong on
 written. A `v-model` given to a component assigns a value of the model's type to its place. A name that the component does not declare is typed `any` there and refused afterwards,
 by name.
 
-`@rafaelaugusto/mavis-compiler-typescript` lowers the nodes. It does not know Vue: the frontend gives it `Bindings`,
+`@getcortexlabs/mavis-compiler-typescript` lowers the nodes. It does not know Vue: the frontend gives it `Bindings`,
 which say which nodes read state, a computed value or a prop (`count.value` and `props.title` in
 the script, `count` and `title` in the template), which name a function, and which calls raise an
 event. Locals are declared by whoever lowers the construct that binds
@@ -267,9 +267,9 @@ conversion, also inside a comparison.
 
 ## A backend
 
-`@rafaelaugusto/mavis-compiler-compose` reads the same IR. `src/kotlin.ts` emits expressions and statements. `src/view.ts` maps layout and controls. `src/index.ts` emits composables with their state holders, observable models and effects. `src/layout.ts` names the package of each file: the app's own package for its entry, and `ui`, `model`, `designsystem`, `data` and `util` below it. `src/project.ts` adds the Android or desktop host and Gradle Wrapper. Foundation controls live in the Kotlin templates shipped with the backend. Shared watcher analysis lives in `packages/ir/src/trace.ts`.
+`@getcortexlabs/mavis-compiler-compose` reads the same IR. `src/kotlin.ts` emits expressions and statements. `src/view.ts` maps layout and controls. `src/index.ts` emits composables with their state holders, observable models and effects. `src/layout.ts` names the package of each file: the app's own package for its entry, and `ui`, `model`, `designsystem`, `data` and `util` below it. `src/project.ts` adds the Android or desktop host and Gradle Wrapper. Foundation controls live in the Kotlin templates shipped with the backend. Shared watcher analysis lives in `packages/ir/src/trace.ts`.
 
-`@rafaelaugusto/mavis-compiler-swiftui` walks the IR and writes Swift, one file per component under `Views/` and one per shared model under `Models/`. `src/emit/` has one
+`@getcortexlabs/mavis-compiler-swiftui` walks the IR and writes Swift, one file per component under `Views/` and one per shared model under `Models/`. `src/emit/` has one
 module per IR family (component, model, view, statement, expression, place, watcher, effect);
 `src/swift.ts` holds what is about Swift itself: names, keywords, literals, escaping.
 
@@ -390,7 +390,7 @@ reads its own style with `box()` and resolves its children with the room it offe
 IR view fits, add one to `packages/ir/src/view.ts` first; the compiler then points at each
 backend that has to handle it.
 
-**A source framework.** Add a package that exports a `Frontend`. Use `@rafaelaugusto/mavis-compiler-typescript` if the
+**A source framework.** Add a package that exports a `Frontend`. Use `@getcortexlabs/mavis-compiler-typescript` if the
 source is TypeScript. List the package in `test/layers.test.ts`.
 
-**A target.** Add a package that exports a `Backend` and imports only `@rafaelaugusto/mavis-compiler-ir`.
+**A target.** Add a package that exports a `Backend` and imports only `@getcortexlabs/mavis-compiler-ir`.

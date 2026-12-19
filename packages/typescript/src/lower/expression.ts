@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import { sharedCalled } from '../functions.js'
 import { nativeAwaited, nativeCalled } from '../native.js'

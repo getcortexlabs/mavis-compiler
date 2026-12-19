@@ -1,10 +1,10 @@
 import ts from 'typescript'
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { refuse, type Context } from './lower/context.js'
 import { lowerExpression } from './lower/expression.js'
 import { describeType } from './lower/type.js'
 
-export const I18N_MODULE = '@rafaelaugusto/mavis-compiler/i18n'
+export const I18N_MODULE = '@getcortexlabs/mavis-compiler/i18n'
 
 const USE =
   "t takes the key of a translation as a string, and its values in an object, as t('cart.items', { count: items.length })"

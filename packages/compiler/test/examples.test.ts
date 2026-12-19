@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Platform } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Platform } from '@getcortexlabs/mavis-compiler-ir'
 import { describe, expect, it } from 'vitest'
 import {
   hasManifestAPI,

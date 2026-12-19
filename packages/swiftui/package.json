@@ -1,5 +1,5 @@
 {
-  "name": "@rafaelaugusto/mavis-compiler-swiftui",
+  "name": "@getcortexlabs/mavis-compiler-swiftui",
   "version": "0.9.0",
   "description": "The SwiftUI backend of Mavis Compiler: its IR to Swift views and apps.",
   "type": "module",
@@ -20,11 +20,11 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.9.0"
+    "@getcortexlabs/mavis-compiler-ir": "0.9.0"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rafaelaugustos/mavis-compiler.git",
+    "url": "git+https://github.com/getcortexlabs/mavis-compiler.git",
     "directory": "packages/swiftui"
   },
   "homepage": "https://mavis-compiler.rafaelaugusto.dev",

@@ -1,5 +1,5 @@
 {
-  "name": "@rafaelaugusto/mavis-compiler-dart",
+  "name": "@getcortexlabs/mavis-compiler-dart",
   "version": "0.9.0",
   "description": "Compile typed Dart components to the Mavis Compiler IR.",
   "type": "module",
@@ -22,14 +22,14 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@rafaelaugusto/mavis-compiler-ir": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-typescript": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-ui": "0.9.0",
-    "@rafaelaugusto/mavis-compiler-frontend": "0.9.0"
+    "@getcortexlabs/mavis-compiler-ir": "0.9.0",
+    "@getcortexlabs/mavis-compiler-typescript": "0.9.0",
+    "@getcortexlabs/mavis-compiler-ui": "0.9.0",
+    "@getcortexlabs/mavis-compiler-frontend": "0.9.0"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rafaelaugustos/mavis-compiler.git",
+    "url": "git+https://github.com/getcortexlabs/mavis-compiler.git",
     "directory": "packages/dart"
   },
   "homepage": "https://mavis-compiler.rafaelaugusto.dev",

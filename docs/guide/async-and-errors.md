@@ -4,10 +4,10 @@ An `async` function of a component, or of a `.ts` file that components import, c
 
 ## Awaiting a request
 
-`fetchJson` sends a request and reads its JSON answer as the type it is given. It is imported from `@rafaelaugusto/mavis-compiler/http`, as `request` is:
+`fetchJson` sends a request and reads its JSON answer as the type it is given. It is imported from `@getcortexlabs/mavis-compiler/http`, as `request` is:
 
 ```ts [api.ts]
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 import type { Book } from './book'
 
 export async function loadBooks(): Promise<Book[]> {

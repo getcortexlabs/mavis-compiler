@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Platform } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Platform } from '@getcortexlabs/mavis-compiler-ir'
 import { hasSwift, typecheck } from '../../../test/support/swift.js'
 import { compile, type Target } from '../src/compile.js'
 
@@ -15,8 +15,8 @@ afterEach(() => {
 
 const PHOTOS = `<script setup lang="ts">
 import { ref } from 'vue'
-import { pickPhoto, takePhoto } from '@rafaelaugusto/mavis-compiler/native'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import { pickPhoto, takePhoto } from '@getcortexlabs/mavis-compiler/native'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 
 interface Caption {
   caption: string
@@ -189,8 +189,8 @@ async function take() {
     const { result } = build(
       `<script setup lang="ts">
 import { ref } from 'vue'
-import { takePhoto } from '@rafaelaugusto/mavis-compiler/native'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import { takePhoto } from '@getcortexlabs/mavis-compiler/native'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 ${script}
 </script>
 

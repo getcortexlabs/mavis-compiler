@@ -1,5 +1,5 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import { AuthoredFile } from '@rafaelaugusto/mavis-compiler-typescript'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import { AuthoredFile } from '@getcortexlabs/mavis-compiler-typescript'
 import { describe, expect, it } from 'vitest'
 import { assign, literal, show, span, state } from '../../../test/support/ir.js'
 import type { Element, Node } from '../src/element.js'

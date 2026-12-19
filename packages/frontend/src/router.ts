@@ -1,6 +1,6 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
-import type { Context } from '@rafaelaugusto/mavis-compiler-typescript'
-import type { Node } from '@rafaelaugusto/mavis-compiler-ui'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
+import type { Context } from '@getcortexlabs/mavis-compiler-typescript'
+import type { Node } from '@getcortexlabs/mavis-compiler-ui'
 
 /** A route of a router: the path it is opened at, and the component it shows. */
 export interface Route {

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Platform } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Platform } from '@getcortexlabs/mavis-compiler-ir'
 
 /** What the views of each platform are checked against: iOS 17 and its equal on a Mac. */
 const SDKS: Record<Platform, { sdk: string; target: string }> = {

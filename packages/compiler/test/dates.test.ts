@@ -51,8 +51,8 @@ function swiftSources(dir: string, result: ReturnType<typeof build>): string[] {
 
 const agenda = `<script setup lang="ts">
 import { computed, ref } from 'vue'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 
 interface Meeting {
   title: string
@@ -103,7 +103,7 @@ async function load() {
 `
 
 const planner = `import { useState } from 'react'
-import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 
 export default function Planner() {
   const [day, setDay] = useState(new Date('2024-01-15T09:00'))

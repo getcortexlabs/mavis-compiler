@@ -26,4 +26,4 @@ Both native backends consume the same IR. SwiftUI targets iOS and macOS. Compose
 | `mavis-compiler`        | Compiler API, CLI, source and target selection                               |
 | `create-mavis-compiler` | Project creator and example source                                           |
 
-The compiler packages use the `@rafaelaugusto` scope. The shared UI package depends on the IR. Each native backend also depends only on the IR. All three frontends share the UI vocabulary and generate code through the same native backends.
+The compiler packages use the `@getcortexlabs` scope. The shared UI package depends on the IR. Each native backend also depends only on the IR. All three frontends share the UI vocabulary and generate code through the same native backends.

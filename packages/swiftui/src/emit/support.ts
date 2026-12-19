@@ -1,4 +1,4 @@
-import type { Writer } from '@rafaelaugusto/mavis-compiler-ir'
+import type { Writer } from '@getcortexlabs/mavis-compiler-ir'
 
 /**
  * What the source has and Swift does not have, or has only on the newest systems, which a file

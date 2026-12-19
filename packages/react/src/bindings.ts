@@ -1,4 +1,4 @@
-import * as ir from '@rafaelaugusto/mavis-compiler-ir'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import {
   conform,
   inlineFunction,
@@ -9,13 +9,13 @@ import {
   type Context,
   type Held,
   type Signature,
-} from '@rafaelaugusto/mavis-compiler-typescript'
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
-import type { Routes } from '@rafaelaugusto/mavis-compiler-frontend'
+import type { Routes } from '@getcortexlabs/mavis-compiler-frontend'
 import type { Member, Provided } from './context.js'
 import { navigated } from './navigation.js'
 
-export const UI = '@rafaelaugusto/mavis-compiler-react/ui'
+export const UI = '@getcortexlabs/mavis-compiler-react/ui'
 
 /** Resolve the import declaration so aliases work and local functions with hook names stay local. */
 export function imported(

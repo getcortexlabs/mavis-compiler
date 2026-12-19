@@ -53,7 +53,7 @@ const vue: Record<string, string> = {
 }
 `,
   'library.ts': `import { computed, ref } from 'vue'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 import type { Article } from './article'
 
 export const articles = ref<Article[]>(stored('articles', []))
@@ -71,7 +71,7 @@ export function visit() {
 `,
   'App.vue': `<script setup lang="ts">
 import { ref } from 'vue'
-import { fetchJson } from '@rafaelaugusto/mavis-compiler/http'
+import { fetchJson } from '@getcortexlabs/mavis-compiler/http'
 import type { Article } from './article'
 import { articles, keep, session, unread, visit, visits } from './library'
 
@@ -103,7 +103,7 @@ async function load() {
 
 const react: Record<string, string> = {
   'notes.tsx': `import { createContext, useContext, useState, type ReactNode } from 'react'
-import { stored } from '@rafaelaugusto/mavis-compiler/storage'
+import { stored } from '@getcortexlabs/mavis-compiler/storage'
 
 interface Notes {
   notes: string[]
@@ -139,7 +139,7 @@ export default function App() {
   )
 }
 `,
-  'Board.tsx': `import { Button, Column, Text } from '@rafaelaugusto/mavis-compiler-react/ui'
+  'Board.tsx': `import { Button, Column, Text } from '@getcortexlabs/mavis-compiler-react/ui'
 import { useNotes } from './notes'
 
 export default function Board() {
