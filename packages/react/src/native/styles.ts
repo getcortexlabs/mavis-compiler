@@ -8,7 +8,7 @@ import type { Attribute } from '@getcortexlabs/mavis-compiler-ui'
 import ts from 'typescript'
 import { imported, type ReactBindings } from '../bindings.js'
 import { REACT_NATIVE } from './project.js'
-import { evaluate, initializerOf, propertyName, unwrapped, type Data } from './static.js'
+import { evaluate, initializerOf, propertyName, selected, unwrapped, type Data } from './static.js'
 
 const CODE = 'unsupported-style'
 
@@ -79,6 +79,8 @@ class StyleReader {
   read(expression: ts.Expression, condition?: ir.Expression, depth = 0): void {
     const node = unwrapped(expression)
     if (depth > 32) return this.refuse(node, 'This style refers to itself')
+    const chosen = selected(node)
+    if (chosen) return this.read(chosen, condition, depth + 1)
     const next = (each: ts.Expression, under = condition) => this.read(each, under, depth + 1)
     if (ts.isArrayLiteralExpression(node)) return node.elements.forEach((each) => next(each))
     if (ts.isObjectLiteralExpression(node)) return this.object(node, condition, depth)

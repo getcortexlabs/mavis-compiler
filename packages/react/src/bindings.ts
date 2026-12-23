@@ -13,7 +13,8 @@ import {
 import ts from 'typescript'
 import type { Routes } from '@getcortexlabs/mavis-compiler-frontend'
 import type { Member, Provided } from './context.js'
-import { evaluate, initializerOf } from './native/static.js'
+import { settledExpression } from './native/settled.js'
+import { evaluate, initializerOf, settledCondition } from './native/static.js'
 import { navigated } from './navigation.js'
 
 export const UI = '@getcortexlabs/mavis-compiler-react/ui'
@@ -306,7 +307,13 @@ export class ReactBindings implements Bindings {
       : undefined
   }
 
+  holds(node: ts.Expression): boolean | undefined {
+    return this.isNative ? settledCondition(node, this.checker) : undefined
+  }
+
   expression(node: ts.Expression, context: Context): ir.Expression | undefined {
+    const known = this.isNative ? settledExpression(node, context) : undefined
+    if (known) return known
     const settled = this.isNative ? this.settled(node, context) : undefined
     if (settled) return settled
     if (ts.isCallExpression(node)) {

@@ -83,7 +83,9 @@ export interface Adapter {
   /** Whether the types that a file of components declares are for every component of the app. */
   shares?(path: string): boolean
   /** What the functions that components share read that is worked out before the app runs. */
-  settles?(project: Project): Bindings['expression']
+  settles?(project: Project): Pick<Bindings, 'expression' | 'holds'>
+  /** Told what the app is compiled for, before any of it is read. */
+  targets?(platform: 'ios' | 'android' | undefined): void
   name: string
   modulePath(path: string): string
   unreadable: string
@@ -769,7 +771,8 @@ function componentName(file: AuthoredFile, given?: string): string {
 export function componentFrontend(adapter: Adapter): ir.Frontend {
   return {
     name: adapter.name,
-    lower({ root, files, theme }) {
+    lower({ root, files, theme, platform }) {
+      adapter.targets?.(platform)
       const paths = modulePaths(resolve(root, files[0] ?? '.'))
       const units = readApp(root, files, adapter, paths, theme)
       const {

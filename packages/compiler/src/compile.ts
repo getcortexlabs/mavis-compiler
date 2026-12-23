@@ -144,7 +144,12 @@ function emitted(
   const source = frontend ?? frontends.get(extname(first)) ?? vueFrontend
   const themed = theme === undefined ? undefined : readThemeFile(root, theme)
   if (themed && 'diagnostics' in themed) return { files: [], diagnostics: themed.diagnostics }
-  const lowering = source.lower({ root, files, ...(themed && { theme: themed.variables }) })
+  const lowering = source.lower({
+    root,
+    files,
+    platform: target === 'swiftui' ? 'ios' : 'android',
+    ...(themed && { theme: themed.variables }),
+  })
   if (lowering.diagnostics.length > 0) return { files: [], diagnostics: lowering.diagnostics }
   lowered(lowering.module)
   const bundled = bundledAssets(lowering.module, root, resolve(root, first))

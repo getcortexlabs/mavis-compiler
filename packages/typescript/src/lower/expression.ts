@@ -769,6 +769,9 @@ function lowerConditional(
   context: Context,
   expected?: ir.Type,
 ): ir.Expression {
+  const settled = context.bindings.holds?.(node.condition)
+  if (settled !== undefined)
+    return lowerExpression(settled ? node.whenTrue : node.whenFalse, context, expected)
   const condition = lowerCondition(node.condition, context)
   if (isErrorCheck(node.condition, context))
     return lowerExpression(node.whenTrue, context, expected)

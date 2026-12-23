@@ -32,7 +32,7 @@ import { nativeElement, returned, type JsxReader } from './native/elements.js'
 import { iconElement, isIcon } from './native/icons.js'
 import { svgElement, svgTag } from './native/svg.js'
 import { NATIVE_MODULES } from './native/project.js'
-import { unwrapped } from './native/static.js'
+import { selected, unwrapped } from './native/static.js'
 import { readStyle } from './native/styles.js'
 import { tabsElement, tabsOf } from './native/tabs.js'
 
@@ -526,26 +526,23 @@ export function render(
       if (declared) declared.fallback = true
       return [{ kind: 'slot', name: shown, fallback: nodes(e.right), span }]
     }
-    if (ts.isConditionalExpression(e))
-      return [
-        {
-          kind: 'when',
-          condition: lowerCondition(e.condition, c),
-          then: nodes(e.whenTrue),
-          else: nodes(e.whenFalse),
-          span,
-        },
-      ]
-    if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
-      return [
-        {
-          kind: 'when',
-          condition: lowerCondition(e.left, c),
-          then: nodes(e.right),
-          else: [],
-          span,
-        },
-      ]
+    const chosen = bindings.isNative ? selected(e) : undefined
+    if (chosen) return nodes(chosen)
+    if (ts.isConditionalExpression(e)) {
+      const settled = bindings.holds(e.condition)
+      if (settled !== undefined) return nodes(settled ? e.whenTrue : e.whenFalse)
+      const condition = lowerCondition(e.condition, c)
+      return [{ kind: 'when', condition, then: nodes(e.whenTrue), else: nodes(e.whenFalse), span }]
+    }
+    if (
+      ts.isBinaryExpression(e) &&
+      e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    ) {
+      const settled = bindings.holds(e.left)
+      if (settled !== undefined) return settled ? nodes(e.right) : []
+      const condition = lowerCondition(e.left, c)
+      return [{ kind: 'when', condition, then: nodes(e.right), else: [], span }]
+    }
     if (
       ts.isCallExpression(e) &&
       ts.isPropertyAccessExpression(e.expression) &&

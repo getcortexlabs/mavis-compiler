@@ -10,6 +10,12 @@ export interface FrontendInput {
   files: string[]
   /** The custom properties that every stylesheet of the app reads, from its theme. */
   theme?: ThemeVariables
+  /**
+   * What the app is compiled for, for a source that is told so as it is bundled, as an app of
+   * React Native is: what it reads of the platform is settled then, and so is what it shows on
+   * that platform alone.
+   */
+  platform?: 'ios' | 'android'
 }
 
 /**
