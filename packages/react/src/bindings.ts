@@ -13,6 +13,17 @@ import {
 import ts from 'typescript'
 import type { Routes } from '@getcortexlabs/mavis-compiler-frontend'
 import type { Member, Provided } from './context.js'
+import {
+  animatedUpdates,
+  isAnimation,
+  isMapping,
+  isShown,
+  refuseUnmade,
+  SHOWN,
+  movedReading,
+  type Moved,
+  type Named,
+} from './native/animated.js'
 import { settledExpression } from './native/settled.js'
 import { evaluate, initializerOf, settledCondition, unwrapped } from './native/static.js'
 import { navigated } from './navigation.js'
@@ -82,6 +93,12 @@ export class ReactBindings implements Bindings {
   route: { symbol: ts.Symbol; name: string } | undefined
   /** The functions that return views, which are laid out where they are called. */
   readonly renderers = new Map<ts.Symbol, Renderer>()
+  /** The numbers that `Animated` moves, by what the component calls each Animated.Value. */
+  readonly moved = new Map<ts.Symbol, Moved>()
+  /** What is worked out from those numbers, as an `interpolate` is, by the name it is given. */
+  readonly mapped = new Map<ts.Symbol, Named>()
+  /** The animations that are given a name before they are started. */
+  readonly composed = new Map<ts.Symbol, Named>()
   private readonly pending = new Map<ts.Symbol, ir.StateReference>()
   /** What one call of a hook declared, by the table it belongs to, while that call is read. */
   private call: Tables | undefined
@@ -90,6 +107,8 @@ export class ReactBindings implements Bindings {
 
   /** `navigate('/profile/7')`, `navigate(path, { replace: true })` and `navigate(-1)`. */
   updates(node: ts.Expression, context: Context): ir.Statement[] | undefined {
+    const animated = this.isNative ? animatedUpdates(node, this, context) : undefined
+    if (animated) return animated
     const navigation =
       ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
         ? this.symbol(node.expression.expression)
@@ -142,6 +161,28 @@ export class ReactBindings implements Bindings {
     ]
   }
 
+  /** `const pulse = Animated.loop(…)` in a function, which is read where it is started or stopped. */
+  declares(node: ts.VariableDeclaration, context: Context): ir.Statement[] | undefined {
+    const names = this.isNative && ts.isIdentifier(node.name) && node.initializer
+    return names && isAnimation(node.initializer!, context) ? [] : undefined
+  }
+
+  /** The number that an expression names, where it names an Animated.Value of the component. */
+  movedValue(node: ts.Node): Moved | undefined {
+    if (this.moved.size === 0) return undefined
+    const isCurrent = ts.isPropertyAccessExpression(node) && node.name.text === 'current'
+    const named = isCurrent ? node.expression : node
+    const moved = ts.isIdentifier(named) ? this.lookup(this.moved, named) : undefined
+    return moved && moved.ref === isCurrent ? moved : undefined
+  }
+
+  /** Whether a name is the same for as long as its component is shown, as an Animated.Value is. */
+  isSteady(node: ts.Expression, context: Context): boolean {
+    if (!this.isNative) return false
+    if (isMapping(node, this, context)) return true
+    return ts.isIdentifier(node) && this.lookup(this.composed, node) !== undefined
+  }
+
   renderer(node: ts.Node): Renderer | undefined {
     const symbol = ts.isIdentifier(node) ? this.symbol(node) : undefined
     return symbol && this.renderers.get(symbol)
@@ -189,6 +230,8 @@ export class ReactBindings implements Bindings {
   }
 
   read(node: ts.Node): Held | undefined {
+    const moved = this.movedValue(node)
+    if (moved && isShown(node)) return { ...moved.state }
     if (ts.isPropertyAccessExpression(node) && this.isParams(node.expression)) {
       const prop = this.props.get(node.name.text)
       return prop && { ...prop }
@@ -345,6 +388,12 @@ export class ReactBindings implements Bindings {
         ? this.holds(node)
         : undefined
     if (routed !== undefined) return { kind: 'literal', value: routed, type: { kind: 'boolean' } }
+    if (this.isNative) refuseUnmade(node, context)
+    const moved = this.isNative ? movedReading(node, this, context) : undefined
+    if (moved && !isShown(node)) throw refuse(context, node, 'unsupported-animation', SHOWN)
+    if (moved?.angle)
+      throw refuse(context, node, 'unsupported-animation', 'An angle is what rotate takes')
+    if (moved) return moved.value
     const known = this.isNative ? settledExpression(node, context) : undefined
     if (known) return known
     const settled = this.isNative ? this.settled(node, context) : undefined

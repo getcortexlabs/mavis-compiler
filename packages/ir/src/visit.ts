@@ -4,7 +4,7 @@ import type { Span } from './span.js'
 import type { CountedLoop, Statement } from './statement.js'
 import type { Type } from './type.js'
 import { drawnValues } from './drawing.js'
-import { pinnedLengths } from './style.js'
+import { pinnedLengths, posed } from './style.js'
 import { controlRead } from './view.js'
 import type {
   Access,
@@ -103,6 +103,12 @@ export function mayFail(body: Statement[]): boolean {
         return reads(node.id)
       case 'sleep':
         return reads(node.delay)
+      case 'motion':
+      case 'still':
+        return false
+      case 'animate':
+      case 'atOnce':
+        return true
     }
   })
 }
@@ -340,6 +346,17 @@ export function types(component: Component): Type[] {
   return found
 }
 
+/** The names of the states of a component that a motion moves, frame after frame. */
+export function movedStates(component: Component): Set<string> {
+  const moved = new Set<string>()
+  visit(component, {
+    statement(node) {
+      if (node.kind === 'animate' && !node.target.store) moved.add(node.target.name)
+    },
+  })
+  return moved
+}
+
 /** Every list of statements that runs on its own: of a function, a watcher, an effect, a view. */
 export function bodies(component: Component): Statement[][] {
   const found = [...component.functions, ...component.watchers, ...component.effects].map(
@@ -475,6 +492,20 @@ export function visitStatements(body: Statement[], visitor: Visitor): void {
       case 'sleep':
         read(node.delay)
         break
+      case 'motion':
+        visitStatements(node.body, visitor)
+        visitStatements(node.ended?.body ?? [], visitor)
+        break
+      case 'animate':
+        visitor.write?.(node.target)
+        read(node.to)
+        if (node.curve.kind === 'tween') read(node.curve.duration)
+        break
+      case 'atOnce':
+        for (const body of node.bodies) visitStatements(body, visitor)
+        break
+      case 'still':
+        break
       case 'send':
         read(node.url)
         if (node.query) read(node.query)
@@ -537,6 +568,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
     const read = (value: Expression) => visitExpression(value, node.span, visitor)
     if ('style' in node) for (const size of Object.values(node.style.measured ?? {})) read(size)
     if ('style' in node) for (const length of pinnedLengths(node.style.pin)) read(length)
+    if ('style' in node) for (const value of posed(node.style.pose)) read(value)
     if ('style' in node) for (const { condition } of node.style.when ?? []) read(condition)
     if ('style' in node) for (const value of accessed(node.access)) read(value)
     const binding = (value: ControlValue, span = node.span) => {

@@ -37,6 +37,7 @@ export type Helper =
   | 'log'
   | 'i18n'
   | 'timers'
+  | 'motion'
   | 'listItems'
 
 export function reject(ctx: Context, code: string, message: string): void {
@@ -529,6 +530,48 @@ export function listBuilders(body: ir.Statement[]): Set<ir.Statement> {
   return builders
 }
 
+/** Where a component keeps a state that a motion moves. */
+export function motionName(state: string): string {
+  return name(`__mvMotion_${state}`)
+}
+
+function motionOf(target: ir.StateReference, ctx: Context): string {
+  return `${ctx.owner}.${motionName(target.name)}`
+}
+
+/** A number written so that Kotlin reads it as one that may have a fraction. */
+function decimal(value: number): string {
+  const written = String(value)
+  return /[.e]/.test(written) ? written : `${written}.0`
+}
+
+function fraction(value: ir.Expression, ctx: Context): string {
+  if (value.kind === 'literal' && typeof value.value === 'number') return decimal(value.value)
+  const written = expr(value, ctx)
+  return ir.present(value.type).kind === 'integer' ? `(${written}).toDouble()` : written
+}
+
+function curve(node: ir.Curve, ctx: Context): string {
+  if (node.kind === 'spring') {
+    const { stiffness, damping, mass, velocity = 0, clamped = false } = node
+    return `MvSpring(${[stiffness, damping, mass, velocity].map(decimal).join(', ')}, ${clamped})`
+  }
+  const { shape, side } = node.easing
+  const values =
+    shape.kind === 'power'
+      ? [shape.exponent]
+      : shape.kind === 'back'
+        ? [shape.overshoot]
+        : shape.kind === 'elastic'
+          ? [shape.bounciness]
+          : shape.kind === 'bezier'
+            ? [shape.x1, shape.y1, shape.x2, shape.y2]
+            : []
+  const drawn = `MvEasing.${shape.kind}${values.length ? `(${values.map(decimal).join(', ')})` : ''}`
+  const eased = side === 'in' ? drawn : `MvEasing.${side}(${drawn})`
+  return `MvTween(${fraction(node.duration, ctx)}, ${eased})`
+}
+
 export function statements(nodes: ir.Statement[], out: ir.Writer, ctx: Context, label = ''): void {
   for (const node of nodes) {
     const here = { ...ctx, span: node.span }
@@ -681,11 +724,61 @@ export function statements(nodes: ir.Statement[], out: ir.Writer, ctx: Context, 
         out.line(`MvTimers.stop(${read(node.id)})`)
         break
       case 'sleep':
+        if (node.moving) {
+          ctx.helpers.add('motion')
+          const moved = ir.movedStates(ctx.component)
+          const heeded = node.moving.filter((each) => moved.has(each.name))
+          out.line(
+            `MvMotion.wait(${[fraction(node.delay, here), ...heeded.map((each) => motionOf(each, ctx))].join(', ')})`,
+          )
+          break
+        }
         ctx.helpers.add('timers')
         out.line(
           `MvTimers.sleep(${node.delay.type.kind === 'integer' ? `${read(node.delay)}.toDouble()` : read(node.delay)})`,
         )
         break
+      case 'motion': {
+        ctx.helpers.add('motion')
+        out.line(`MvMotion.run(`)
+        out.indent(() => {
+          out.line(`${ctx.owner}.__mvScope,`)
+          out.line('work = {')
+          out.indent(() => statements(node.body, out, here))
+          out.line('},')
+          const { ended } = node
+          if (!ended) return
+          out.line(`ended = mvEnded@{ ${ended.finished ? name(ended.finished) : '_'} ->`)
+          out.indent(() => statements(ended.body, out, here, 'mvEnded'))
+          out.line('},')
+        })
+        out.line(')')
+        break
+      }
+      case 'animate':
+        ctx.helpers.add('motion')
+        out.line(
+          `${motionOf(node.target, ctx)}.move(${fraction(node.to, here)}, ${curve(node.curve, here)})`,
+        )
+        break
+      case 'atOnce':
+        ctx.helpers.add('motion')
+        out.line('MvMotion.atOnce(')
+        out.indent(() => {
+          for (const body of node.bodies) {
+            out.line('{')
+            out.indent(() => statements(body, out, here))
+            out.line('},')
+          }
+        })
+        out.line(')')
+        break
+      case 'still': {
+        const moved = ir.movedStates(ctx.component)
+        for (const target of node.targets)
+          if (moved.has(target.name)) out.line(`${motionOf(target, ctx)}.still()`)
+        break
+      }
       case 'log':
         out.line(
           needed(

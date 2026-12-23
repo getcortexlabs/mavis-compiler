@@ -203,6 +203,8 @@ function changingFunctions(
           node.kind === 'put' ||
           node.kind === 'delete'
         if (changes && node.target.kind !== 'local') changing.set(name, 'changes state')
+        if (node.kind === 'motion' || node.kind === 'animate' || node.kind === 'still')
+          changing.set(name, 'changes state')
       },
       expression(node) {
         if (node.kind === 'state' && untracked?.has(node.name))

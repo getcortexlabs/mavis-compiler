@@ -54,6 +54,16 @@ const BOX = [
   'textDecoration',
 ] as const satisfies (keyof Declared)[]
 
+/** The attributes that say how a view is drawn apart from where it is laid, as the app runs. */
+const POSED: Record<keyof ir.Pose, string> = {
+  opacity: 'poseOpacity',
+  x: 'poseX',
+  y: 'poseY',
+  scaleX: 'poseScaleX',
+  scaleY: 'poseScaleY',
+  rotation: 'poseRotation',
+}
+
 /** What a case gives where `box-shadow: none` takes away the shadow there is otherwise. */
 const NO_SHADOW: ir.Shadow = { x: 0, y: 0, blur: 0, color: { red: 0, green: 0, blue: 0, alpha: 0 } }
 
@@ -511,8 +521,16 @@ export class ElementReader {
         this.unread.delete(attr)
       }
     }
+    const pose: ir.Pose = {}
+    for (const [field, name] of Object.entries(POSED) as [keyof ir.Pose, string][]) {
+      const attr = this.measure(name)
+      if (!attr) continue
+      pose[field] = attr.value
+      this.unread.delete(attr)
+    }
     const style: ir.Style = {
       measured: Object.keys(measured).length ? measured : undefined,
+      pose: Object.keys(pose).length ? pose : undefined,
       maxWidth: declared.maxWidth,
       width: across.extent,
       height: down.extent,

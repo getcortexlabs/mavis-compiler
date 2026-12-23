@@ -220,6 +220,20 @@ export function trace(body: ir.Statement[], component: ir.Component): Trace {
         case 'stopTimer':
           reads(node.id)
           break
+        case 'motion':
+          run(node.body, inside, isWatched)
+          if (node.ended) run(node.ended.body, inside, isWatched)
+          break
+        case 'animate':
+          change(node.target, inside, isWatched)
+          reads(node.to)
+          if (node.curve.kind === 'tween') reads(node.curve.duration)
+          break
+        case 'atOnce':
+          for (const body of node.bodies) run(body, inside, isWatched)
+          break
+        case 'still':
+          break
         case 'send':
           reads(node.url)
           if (node.query) reads(node.query)

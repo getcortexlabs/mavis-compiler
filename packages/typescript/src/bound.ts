@@ -173,6 +173,19 @@ export function staleReads(component: ir.Component): ir.Diagnostic[] {
         case 'sleep':
           reads(node.delay)
           break
+        case 'motion':
+          run(node.body, new Set(), writes, reading)
+          if (node.ended) run(node.ended.body, new Set(), writes, reading)
+          break
+        case 'animate':
+          reads(node.to)
+          if (node.curve.kind === 'tween') reads(node.curve.duration)
+          break
+        case 'atOnce':
+          for (const body of node.bodies) run(body, new Set(), writes, reading)
+          break
+        case 'still':
+          break
         case 'send':
           reads(node.url)
           if (node.query) reads(node.query)

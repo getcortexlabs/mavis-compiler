@@ -7,6 +7,7 @@ import {
 import type { Attribute } from '@getcortexlabs/mavis-compiler-ui'
 import ts from 'typescript'
 import { imported, type ReactBindings } from '../bindings.js'
+import { AT_REST, settledPose, writtenPose } from './animated.js'
 import { REACT_NATIVE } from './project.js'
 import { evaluate, initializerOf, propertyName, selected, unwrapped, type Data } from './static.js'
 
@@ -17,6 +18,8 @@ interface Layer {
   name: string
   value: Data | ir.Expression
   condition?: ir.Expression
+  /** What a `transform` that is worked out as the app runs comes to. */
+  pose?: ir.Pose
   span: ir.Span
 }
 
@@ -194,6 +197,11 @@ class StyleReader {
     }
     if (value.getSourceFile() !== this.written.getSourceFile())
       return this.refuse(value, `${name} has to be worked out from constants in a shared style`)
+    if (name === 'transform') {
+      const pose = writtenPose(value, this.context.bindings as ReactBindings, this.context)
+      this.layers.push({ name, value: null, pose, ...(condition && { condition }), span })
+      return
+    }
     const lowered = lowerExpression(value, this.context)
     this.layers.push({ name, value: lowered, ...(condition && { condition }), span })
   }
@@ -491,18 +499,75 @@ export function readStyle(
   read.add('boxShadow')
   for (const layer of of('boxShadow')) give('boxShadow', layer)
 
-  const transform = take('transform')
-  if (transform !== undefined) {
-    const steps = Array.isArray(transform) ? transform : []
-    for (const step of steps) {
-      const [name, value] = step instanceof Map && step.size === 1 ? [...step][0]! : []
-      if (name === 'scale' || name === 'scaleX')
-        give('scaleX', { value: value!, span: span('transform') })
-      if (name === 'scale' || name === 'scaleY')
-        give('scaleY', { value: value!, span: span('transform') })
-      if (!name?.startsWith('scale'))
-        refuse(`transform takes scale, scaleX and scaleY for now`, span('transform'))
+  read.add('transform')
+  const turns = of('transform')
+  const scales = (value: Layer['value']): value is Map<string, Data>[] =>
+    Array.isArray(value) &&
+    value.every(
+      (step) =>
+        step instanceof Map &&
+        step.size === 1 &&
+        ['scale', 'scaleX', 'scaleY'].includes([...step.keys()][0]!) &&
+        typeof [...step.values()][0] === 'number',
+    )
+  const [only, ...more] = turns
+  if (only && !more.length && !only.condition && !only.pose && scales(only.value)) {
+    for (const step of only.value) {
+      const [name, value] = [...step][0]!
+      if (name !== 'scaleY') give('scaleX', { value, span: only.span })
+      if (name !== 'scaleX') give('scaleY', { value, span: only.span })
     }
+  } else if (only) {
+    const poses = turns.flatMap((layer) => {
+      const pose =
+        layer.pose ?? (isExpression(layer.value) ? 'is not read' : settledPose(layer.value))
+      if (typeof pose !== 'string') return [{ pose, condition: layer.condition }]
+      refuse(pose, layer.span)
+      return []
+    })
+    for (const part of ['x', 'y', 'scaleX', 'scaleY', 'rotation'] as const) {
+      let value = AT_REST[part]
+      for (const { pose, condition } of poses) {
+        const told = pose[part] ?? AT_REST[part]
+        if (!condition) value = told
+        else if (!isSame(told, value))
+          value = { kind: 'conditional', condition, then: told, else: value, type: told.type }
+      }
+      if (value !== AT_REST[part] && !isSame(value, AT_REST[part]))
+        attributes.push({
+          name: `pose${part[0]!.toUpperCase()}${part.slice(1)}`,
+          value,
+          span: only.span,
+          written: 'transform',
+        })
+    }
+  }
+
+  const fades = of('opacity')
+  if (fades.some((layer) => isExpression(layer.value))) {
+    read.add('opacity')
+    let value = AT_REST.opacity
+    for (const layer of fades) {
+      const told: ir.Expression | undefined = isExpression(layer.value)
+        ? layer.value
+        : typeof layer.value === 'number'
+          ? { kind: 'literal', value: layer.value, type: { kind: 'double' } }
+          : undefined
+      if (!told) {
+        refuse('opacity takes a number', layer.span)
+        continue
+      }
+      if (!layer.condition) value = told
+      else if (!isSame(told, value))
+        value = {
+          kind: 'conditional',
+          condition: layer.condition,
+          then: told,
+          else: value,
+          type: told.type,
+        }
+    }
+    attributes.push({ name: 'poseOpacity', value, span: fades[0]!.span, written: 'opacity' })
   }
 
   const base = of('fontSize').find(({ condition }) => !condition)?.value
@@ -533,6 +598,11 @@ export function readStyle(
     }
   }
   return attributes
+}
+
+/** Whether two numbers that are written out are the same one. */
+function isSame(left: ir.Expression, right: ir.Expression): boolean {
+  return left.kind === 'literal' && right.kind === 'literal' && left.value === right.value
 }
 
 /** A color as opaque as a shadow is told to be, over what it is by itself. */

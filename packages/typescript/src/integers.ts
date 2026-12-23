@@ -52,6 +52,7 @@ function narrowParts({ models, components }: ir.Parts): ir.Parts {
     ir.visit(component, {
       statement(n) {
         if (n.kind === 'http' && n.result) external(n.result)
+        if (n.kind === 'animate') integers.delete(within(component.name, n.target.name))
       },
       expression(n) {
         if (n.kind === 'fetch' || n.kind === 'jsonEntries') external(n.type)
@@ -574,16 +575,18 @@ class Narrowing {
       viewed.style.measured &&
       Object.fromEntries(Object.entries(viewed.style.measured).map(([k, v]) => [k, this.widen(v)]))
     const pin = viewed.style.pin && ir.repinned(viewed.style.pin, (length) => this.widen(length))
-    if (!when && !access && !measured && !pin) return viewed
+    const pose = viewed.style.pose && ir.reposed(viewed.style.pose, (value) => this.widen(value))
+    if (!when && !access && !measured && !pin && !pose) return viewed
     const retyped = (value: ir.Expression | undefined) => value && this.retype(value)
     return {
       ...viewed,
-      ...((when || measured || pin) && {
+      ...((when || measured || pin || pose) && {
         style: {
           ...viewed.style,
           ...(when && { when }),
           ...(measured && { measured }),
           ...(pin && { pin }),
+          ...(pose && { pose }),
         },
       }),
       ...(access && {
@@ -921,6 +924,28 @@ class Narrowing {
         return { ...node, id: this.retype(node.id) }
       case 'sleep':
         return { ...node, delay: this.retype(node.delay) }
+      case 'motion': {
+        const ended = node.ended
+        const after = ended?.finished ? this.within([bind(ended.finished, false)]) : this
+        return {
+          ...node,
+          body: this.statements(node.body),
+          ...(ended && { ended: { ...ended, body: after.statements(ended.body) } }),
+        }
+      }
+      case 'animate':
+        return {
+          ...node,
+          to: this.widen(node.to),
+          curve:
+            node.curve.kind === 'tween'
+              ? { ...node.curve, duration: this.retype(node.curve.duration) }
+              : node.curve,
+        }
+      case 'atOnce':
+        return { ...node, bodies: node.bodies.map((body) => this.statements(body)) }
+      case 'still':
+        return node
       case 'put':
         return {
           ...node,

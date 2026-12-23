@@ -96,6 +96,78 @@ export declare function Image(props: ViewProps & { source: ImageSourcePropType; 
 export declare const StyleSheet: { create<T extends Record<string, Any>>(styles: T): T; hairlineWidth: number; absoluteFill: Any; absoluteFillObject: Any }
 export declare const Platform: { OS: 'ios' | 'android' | 'web'; Version: number | string; select<T>(choices: { ios?: T; android?: T; native?: T; default?: T }): T }
 export declare const AppRegistry: { registerComponent(name: string, component: () => unknown): void }
+type Ease = (time: number) => number
+export declare const Easing: {
+  linear: Ease; ease: Ease; quad: Ease; cubic: Ease; sin: Ease; circle: Ease; exp: Ease; bounce: Ease
+  step0: Ease; step1: Ease
+  poly(exponent: number): Ease
+  back(overshoot?: number): Ease
+  elastic(bounciness?: number): Ease
+  bezier(x1: number, y1: number, x2: number, y2: number): Ease
+  in(easing: Ease): Ease
+  out(easing: Ease): Ease
+  inOut(easing: Ease): Ease
+}
+export declare namespace Animated {
+  interface Mapping {
+    inputRange: readonly number[]
+    outputRange: readonly number[] | readonly string[]
+    extrapolate?: 'extend' | 'clamp' | 'identity'
+    extrapolateLeft?: 'extend' | 'clamp' | 'identity'
+    extrapolateRight?: 'extend' | 'clamp' | 'identity'
+    easing?: Ease
+  }
+  class Node {
+    interpolate(mapping: Mapping): Node
+  }
+  class Value extends Node {
+    constructor(value: number, config?: { useNativeDriver: boolean })
+    setValue(value: number): void
+    setOffset(offset: number): void
+    stopAnimation(callback?: (value: number) => void): void
+    resetAnimation(callback?: (value: number) => void): void
+    addListener(callback: (state: { value: number }) => void): string
+    removeAllListeners(): void
+  }
+  class ValueXY {
+    constructor(value?: { x: number; y: number })
+    x: Value
+    y: Value
+  }
+  interface CompositeAnimation {
+    start(callback?: (result: { finished: boolean }) => void): void
+    stop(): void
+    reset(): void
+  }
+  interface Timing { toValue: number | Node; duration?: number; delay?: number; easing?: Ease; useNativeDriver: boolean; isInteraction?: boolean }
+  interface Spring {
+    toValue: number | Node; delay?: number; useNativeDriver: boolean; velocity?: number; overshootClamping?: boolean
+    tension?: number; friction?: number; speed?: number; bounciness?: number
+    stiffness?: number; damping?: number; mass?: number
+    restDisplacementThreshold?: number; restSpeedThreshold?: number
+  }
+  function timing(value: Value, config: Timing): CompositeAnimation
+  function spring(value: Value, config: Spring): CompositeAnimation
+  function decay(value: Value, config: { velocity: number; deceleration?: number; useNativeDriver: boolean }): CompositeAnimation
+  function delay(time: number): CompositeAnimation
+  function sequence(animations: CompositeAnimation[]): CompositeAnimation
+  function parallel(animations: CompositeAnimation[], config?: { stopTogether?: boolean }): CompositeAnimation
+  function stagger(time: number, animations: CompositeAnimation[]): CompositeAnimation
+  function loop(animation: CompositeAnimation, config?: { iterations?: number; resetBeforeIteration?: boolean }): CompositeAnimation
+  function add(a: Node | number, b: Node | number): Node
+  function subtract(a: Node | number, b: Node | number): Node
+  function multiply(a: Node | number, b: Node | number): Node
+  function divide(a: Node | number, b: Node | number): Node
+  function modulo(a: Node, modulus: number): Node
+  function diffClamp(a: Node, min: number, max: number): Node
+  function event(mapping: unknown[], config?: unknown): () => void
+  function createAnimatedComponent<T>(component: T): T
+  const View: (props: ViewProps) => ReactElement
+  const Text: (props: TextProps) => ReactElement
+  const Image: (props: ViewProps & { source: ImageSourcePropType; resizeMode?: string; alt?: string }) => ReactElement
+  const ScrollView: (props: ScrollViewProps) => ReactElement
+}
+export declare function useAnimatedValue(initial: number): Animated.Value
 declare global { function require(path: string): number }
 `,
   'node_modules/react-native-safe-area-context/package.json':
