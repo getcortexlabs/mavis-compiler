@@ -111,7 +111,7 @@ function readme(choices: Choices): string {
       : ''
   return `# ${title(name)}
 
-An app written in ${FRAMEWORKS[framework].label} with Mavis Compiler components, which [Mavis Compiler](https://mavis-compiler.rafaelaugusto.dev) compiles to native UI.
+An app written in ${FRAMEWORKS[framework].label} with Mavis Compiler components, which [Mavis Compiler](https://mavis-compiler.getcortexlabs.com) compiles to native UI.
 ${composeRequirements}${framework === 'dart' ? '\nInstall the Dart SDK 3.10 or later in the 3.x series and put dart on PATH.\n' : ''}
 \`\`\`sh
 ${manager} install
@@ -128,7 +128,7 @@ When Mavis Compiler does not translate something, the build stops and says where
 ${FRAMEWORKS[framework].entry}:12:5: error: ${framework === 'dart' ? 'Unsupported Dart expression' : 'Math.min is not supported yet'} [unsupported-expression]
 \`\`\`
 
-What compiles today is in the [guide](https://mavis-compiler.rafaelaugusto.dev/guide/status).
+What compiles today is in the [guide](https://mavis-compiler.getcortexlabs.com/guide/status).
 `
 }
 

@@ -41,7 +41,7 @@ examples/expenses/
 
 A suíte regenera os quatro projetos e os compara. As suítes de React e Dart comparam os 16 layouts com as fixtures de Vue. O workflow do Compose faz o build do APK do Android a partir de cada frontend e exercita os três fluxos de despesas do desktop com um [teste de UI do Compose](https://www.jetbrains.com/help/kotlin-multiplatform-dev/compose-desktop-ui-testing.html). Em um Mac com Xcode, ele também faz a checagem de tipos dos fontes de cada app em conjunto, para iOS e para macOS, e confere cada manifesto com o mesmo que o Xcode usa para ler pacotes.
 
-O guia está em [mavis-compiler.rafaelaugusto.dev](https://mavis-compiler.rafaelaugusto.dev). É um site [VitePress](https://vitepress.dev) em `docs/`, e o que o anima é o [Jolt](https://github.com/rafaelaugustos/jolt). A página inicial cita `examples/expenses` a partir dos próprios arquivos, então o build falha quando uma linha citada deixa de existir.
+O guia está em [mavis-compiler.getcortexlabs.com](https://mavis-compiler.getcortexlabs.com). É um site [VitePress](https://vitepress.dev) em `docs/`, e o que o anima é o [Jolt](https://github.com/rafaelaugustos/jolt). A página inicial cita `examples/expenses` a partir dos próprios arquivos, então o build falha quando uma linha citada deixa de existir.
 
 ```sh
 npm run docs:dev     # the site, served while it is written

@@ -35,7 +35,7 @@
     "url": "git+https://github.com/getcortexlabs/mavis-compiler.git",
     "directory": "packages/react"
   },
-  "homepage": "https://mavis-compiler.rafaelaugusto.dev",
+  "homepage": "https://mavis-compiler.getcortexlabs.com",
   "publishConfig": {
     "access": "public"
   },
