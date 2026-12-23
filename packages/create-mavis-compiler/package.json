@@ -1,6 +1,6 @@
 {
   "name": "@getcortexlabs/create-mavis-compiler",
-  "version": "0.10.0-rc.1",
+  "version": "0.10.0-rc.2",
   "description": "Start a Vue, React or Dart project for SwiftUI, Android Jetpack Compose or Compose Desktop.",
   "type": "module",
   "bin": {
@@ -20,7 +20,7 @@
     "@clack/prompts": "^1.9.0"
   },
   "devDependencies": {
-    "@getcortexlabs/mavis-compiler": "0.10.0-rc.1"
+    "@getcortexlabs/mavis-compiler": "0.10.0-rc.2"
   },
   "repository": {
     "type": "git",

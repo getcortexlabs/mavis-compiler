@@ -1,6 +1,6 @@
 # Compiling a NativeScript app
 
-> Stacked modal forms, the new guards, concurrent index preparation and v2 recordings require the [0.10.0-rc.1 release candidate](/guide/status#rc). The stable version is 0.9.0.
+> Stacked modal forms, the new guards, concurrent index preparation and v2 recordings require the [0.10.0-rc.2 release candidate](/guide/status#rc). The stable version is 0.9.0.
 
 Mavis Compiler compiles an app written with [NativeScript-Vue](https://nativescript-vue.org) into SwiftUI for iOS and macOS and Compose for Android and desktop, without rewriting it. The generated app uses the platform UI directly and has no JavaScript runtime.
 

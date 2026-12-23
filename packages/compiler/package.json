@@ -1,6 +1,6 @@
 {
   "name": "@getcortexlabs/mavis-compiler",
-  "version": "0.10.0-rc.1",
+  "version": "0.10.0-rc.2",
   "description": "An experimental UI compiler that turns components written in Vue, React, or Dart into native SwiftUI and Jetpack Compose code.",
   "type": "module",
   "exports": {
@@ -50,13 +50,13 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@getcortexlabs/mavis-compiler-ir": "0.10.0-rc.1",
-    "@getcortexlabs/mavis-compiler-ui": "0.10.0-rc.1",
-    "@getcortexlabs/mavis-compiler-vue": "0.10.0-rc.1",
-    "@getcortexlabs/mavis-compiler-swiftui": "0.10.0-rc.1",
-    "@getcortexlabs/mavis-compiler-compose": "0.10.0-rc.1",
-    "@getcortexlabs/mavis-compiler-react": "0.10.0-rc.1",
-    "@getcortexlabs/mavis-compiler-dart": "0.10.0-rc.1"
+    "@getcortexlabs/mavis-compiler-ir": "0.10.0-rc.2",
+    "@getcortexlabs/mavis-compiler-ui": "0.10.0-rc.2",
+    "@getcortexlabs/mavis-compiler-vue": "0.10.0-rc.2",
+    "@getcortexlabs/mavis-compiler-swiftui": "0.10.0-rc.2",
+    "@getcortexlabs/mavis-compiler-compose": "0.10.0-rc.2",
+    "@getcortexlabs/mavis-compiler-react": "0.10.0-rc.2",
+    "@getcortexlabs/mavis-compiler-dart": "0.10.0-rc.2"
   },
   "peerDependencies": {
     "vue": "^3.5.0"

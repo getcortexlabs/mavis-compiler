@@ -1,6 +1,6 @@
 {
   "name": "@getcortexlabs/mavis-compiler-compose",
-  "version": "0.10.0-rc.1",
+  "version": "0.10.0-rc.2",
   "description": "The Jetpack Compose and Compose Desktop backend for Mavis Compiler.",
   "type": "module",
   "exports": {
@@ -20,7 +20,7 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@getcortexlabs/mavis-compiler-ir": "0.10.0-rc.1"
+    "@getcortexlabs/mavis-compiler-ir": "0.10.0-rc.2"
   },
   "repository": {
     "type": "git",

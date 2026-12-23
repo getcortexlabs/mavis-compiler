@@ -1,6 +1,6 @@
 # Compilando um app React Native
 
-> Este recurso ainda não está em uma versão publicada. Ele chega na seguinte à `0.10.0-rc.1`.
+> Apps React Native exigem a [versão candidata 0.10.0-rc.2](/pt/guide/status#rc). O suporte é inicial: veja [o que falta](#what-is-not-supported-yet) antes de migrar um app. A versão estável é a 0.9.0.
 
 O Mavis Compiler compila um app escrito com [React Native](https://reactnative.dev) em SwiftUI para iOS e macOS e em Compose para Android e desktop, sem reescrevê-lo. O app gerado usa a UI da plataforma diretamente e não tem runtime de JavaScript.
 
@@ -14,8 +14,8 @@ AppRegistry.registerComponent('Expenses', () => App)
 ```
 
 ```sh
-npx @getcortexlabs/mavis-compiler build index.js --target swiftui --app Expenses --out ios-native
-npx @getcortexlabs/mavis-compiler build index.js --target compose --app Expenses --out android-native
+npx @getcortexlabs/mavis-compiler@0.10.0-rc.2 build index.js --target swiftui --app Expenses --out ios-native
+npx @getcortexlabs/mavis-compiler@0.10.0-rc.2 build index.js --target compose --app Expenses --out android-native
 ```
 
 O `registerRootComponent(App)` do Expo também funciona, assim como passar o `App.tsx` ao compilador. Instale antes as dependências do app, porque o compilador confere o código com os tipos do React Native. Use uma pasta de saída diferente das pastas `ios` e `android` do projeto.

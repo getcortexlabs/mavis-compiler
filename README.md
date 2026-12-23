@@ -22,7 +22,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-f2b84b" alt="MIT license"></a>
 </p>
 
-Write a screen in Vue, React or Dart, or point the compiler at the `app.ts` entry of a NativeScript-Vue project or, in the next release, at the `index.js` of a React Native app. Mavis Compiler checks the source and its imports and generates code you can build with Xcode or Gradle. The app uses the platform's UI toolkit without a JavaScript or Dart runtime. If the compiler encounters an unsupported construct, it stops and reports the file, line and column.
+Write a screen in Vue, React or Dart, or point the compiler at the `app.ts` entry of a NativeScript-Vue project or, in the release candidate, at the `index.js` of a React Native app. Mavis Compiler checks the source and its imports and generates code you can build with Xcode or Gradle. The app uses the platform's UI toolkit without a JavaScript or Dart runtime. If the compiler encounters an unsupported construct, it stops and reports the file, line and column.
 
 ## Example
 
@@ -70,7 +70,7 @@ pnpm dlx @getcortexlabs/mavis-compiler build src/app.ts --app Tasks --target swi
 pnpm dlx @getcortexlabs/mavis-compiler build src/app.ts --app Tasks --target compose --out android
 ```
 
-To test stacked modal forms, route guards, concurrent preloads and diagnostic recordings, use `@getcortexlabs/mavis-compiler@0.10.0-rc.1` in the commands above. The [release candidate guide](https://mavis-compiler.getcortexlabs.com/guide/status#rc) covers the `next` channel. The stable version remains `0.9.0`.
+To compile a [React Native app](https://mavis-compiler.getcortexlabs.com/guide/react-native) from its `index.js`, or to test stacked modal forms, route guards, concurrent preloads and diagnostic recordings, use `@getcortexlabs/mavis-compiler@0.10.0-rc.2` in the commands above. The [release candidate guide](https://mavis-compiler.getcortexlabs.com/guide/status#rc) covers the `next` channel. The stable version remains `0.9.0`.
 
 [Quick start](https://mavis-compiler.getcortexlabs.com/guide/quick-start) · [React](https://mavis-compiler.getcortexlabs.com/guide/react) · [Dart](https://mavis-compiler.getcortexlabs.com/guide/dart) · [NativeScript](https://mavis-compiler.getcortexlabs.com/guide/nativescript)
 
