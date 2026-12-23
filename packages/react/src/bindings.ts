@@ -14,7 +14,7 @@ import ts from 'typescript'
 import type { Routes } from '@getcortexlabs/mavis-compiler-frontend'
 import type { Member, Provided } from './context.js'
 import { settledExpression } from './native/settled.js'
-import { evaluate, initializerOf, settledCondition } from './native/static.js'
+import { evaluate, initializerOf, settledCondition, unwrapped } from './native/static.js'
 import { navigated } from './navigation.js'
 
 export const UI = '@getcortexlabs/mavis-compiler-react/ui'
@@ -78,6 +78,8 @@ export class ReactBindings implements Bindings {
   readonly paramObjects = new Set<ts.Symbol>()
   /** Whether the component is part of a React Native app. */
   isNative = false
+  /** The route a tab is drawn for, while what its options show is read: its name is known then. */
+  route: { symbol: ts.Symbol; name: string } | undefined
   /** The functions that return views, which are laid out where they are called. */
   readonly renderers = new Map<ts.Symbol, Renderer>()
   private readonly pending = new Map<ts.Symbol, ir.StateReference>()
@@ -307,11 +309,42 @@ export class ReactBindings implements Bindings {
       : undefined
   }
 
+  /** The name of the route a tab is drawn for, where an expression reads it as `route.name`. */
+  private routeName(node: ts.Expression): string | undefined {
+    const read = unwrapped(node)
+    return this.route &&
+      ts.isPropertyAccessExpression(read) &&
+      read.name.text === 'name' &&
+      this.checker.getSymbolAtLocation(read.expression) === this.route.symbol
+      ? this.route.name
+      : undefined
+  }
+
   holds(node: ts.Expression): boolean | undefined {
-    return this.isNative ? settledCondition(node, this.checker) : undefined
+    const settled = this.isNative ? settledCondition(node, this.checker) : undefined
+    const read = unwrapped(node)
+    if (settled !== undefined || !this.route || !ts.isBinaryExpression(read)) return settled
+    const { kind } = read.operatorToken
+    const equal =
+      kind === ts.SyntaxKind.EqualsEqualsEqualsToken || kind === ts.SyntaxKind.EqualsEqualsToken
+    const unequal =
+      kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+      kind === ts.SyntaxKind.ExclamationEqualsToken
+    if (!equal && !unequal) return undefined
+    const sides = [unwrapped(read.left), unwrapped(read.right)]
+    const name = sides.map((side) => this.routeName(side)).find((each) => each !== undefined)
+    const text = sides.find(ts.isStringLiteralLike)
+    return name === undefined || !text ? undefined : (text.text === name) === equal
   }
 
   expression(node: ts.Expression, context: Context): ir.Expression | undefined {
+    const route = this.routeName(node)
+    if (route !== undefined) return ir.text(route)
+    const routed =
+      this.route && (ts.isBinaryExpression(node) || ts.isParenthesizedExpression(node))
+        ? this.holds(node)
+        : undefined
+    if (routed !== undefined) return { kind: 'literal', value: routed, type: { kind: 'boolean' } }
     const known = this.isNative ? settledExpression(node, context) : undefined
     if (known) return known
     const settled = this.isNative ? this.settled(node, context) : undefined

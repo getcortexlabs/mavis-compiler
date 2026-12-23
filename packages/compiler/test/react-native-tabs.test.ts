@@ -173,6 +173,23 @@ describe('the tabs of React Navigation in a React Native app', () => {
     expect(check(dir, swift)).toBe('')
   })
 
+  it('settles what an icon asks of the name of its route where it is written', () => {
+    const { swift, ios } = both(`    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarIcon: ({ focused, size }) => (
+          <Dot color={route.name === 'Home' ? (focused ? 'red' : 'blue') : route.name} size={size} />
+        ),
+      })}
+    >
+      <Tab.Screen name="Home" component={Home} />
+      <Tab.Screen name="Search" component={Search} />
+    </Tab.Navigator>`)
+    expect(messages(swift)).toEqual([])
+    expect(ios).toContain('Dot(color: RouterStore.shared.tab == "Home" ? "red" : "blue", size: 24)')
+    expect(ios).toContain('Dot(color: "Search", size: 24)')
+  })
+
   it('opens a tab from any screen with navigate and with jumpTo', () => {
     const screens = `
 type TabList = { Home: undefined; Search: undefined }

@@ -1,6 +1,11 @@
 import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type { Attribute, Element, Node } from '@getcortexlabs/mavis-compiler-ui'
-import { lowerExpression, refuse, type Context } from '@getcortexlabs/mavis-compiler-typescript'
+import {
+  lowerExpression,
+  refuse,
+  type Bindings,
+  type Context,
+} from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { imported } from '../bindings.js'
 import { evaluate, unwrapped } from './static.js'
@@ -548,25 +553,15 @@ function iconOf(
     }
   }
   const before = context.aliases
+  const bindings = context.bindings as Bindings & {
+    route?: { symbol: ts.Symbol; name: string } | undefined
+  }
+  const drawnFor = bindings.route
   context.aliases = aliases
+  bindings.route = route && { symbol: route, name: tab.name }
   try {
-    /** Whether a condition on the name of the route holds for this tab, where it is one. */
-    const holds = (condition: ts.Expression): boolean | undefined => {
-      const node = unwrapped(condition)
-      if (!ts.isBinaryExpression(node)) return undefined
-      const { kind } = node.operatorToken
-      const equal =
-        kind === ts.SyntaxKind.EqualsEqualsEqualsToken || kind === ts.SyntaxKind.EqualsEqualsToken
-      const unequal =
-        kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
-        kind === ts.SyntaxKind.ExclamationEqualsToken
-      if (!equal && !unequal) return undefined
-      const sides = [unwrapped(node.left), unwrapped(node.right)]
-      const named = sides.find(isRouteName)
-      const text = sides.find((side) => ts.isStringLiteralLike(side))
-      if (!named || !text || !ts.isStringLiteralLike(text)) return undefined
-      return (text.text === tab.name) === equal
-    }
+    /** Whether a condition holds for this tab, where the name of its route settles it. */
+    const holds = (condition: ts.Expression) => bindings.holds?.(condition)
     const isRouteName = (node: ts.Expression): boolean =>
       ts.isPropertyAccessExpression(node) &&
       node.name.text === 'name' &&
@@ -630,5 +625,6 @@ function iconOf(
     return reader.nodes(shown)
   } finally {
     context.aliases = before
+    bindings.route = drawnFor
   }
 }
