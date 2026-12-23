@@ -26,4 +26,4 @@ In the starter, `pnpm build` generates a native project for each selected destin
 
 The starter contains `App`, `TaskRow`, a typed model and a run script for each selected platform. Vue is the default and uses `.vue` files. React uses `.tsx` files. Dart uses `lib/app.dart` and requires the Dart SDK. Run `dart pub get` after installing the npm packages. The generated manifest references the creator’s release series. The checked-in Expenses example runs directly with the local compiler.
 
-The creator defaults to pnpm. Choose another manager with `--package-manager npm`, `--package-manager yarn` or `--package-manager bun`. Pass `--yes` for defaults and `--dry-run` to inspect the file list. The [quick start](https://mavis-compiler.rafaelaugusto.dev/guide/quick-start) explains the run scripts.
+The creator defaults to pnpm. Choose another manager with `--package-manager npm`, `--package-manager yarn` or `--package-manager bun`. Pass `--yes` for defaults and `--dry-run` to inspect the file list. The [quick start](https://mavis-compiler.getcortexlabs.com/guide/quick-start) explains the run scripts.
