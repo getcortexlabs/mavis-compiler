@@ -64,7 +64,7 @@ export class SharedFunctions {
   /** The stores, whose refs and computed values the functions read and assign. */
   stores: Stores | undefined
   /** What a function reads that is worked out before the app runs, as a frontend knows it. */
-  settled: Bindings['expression']
+  settled: Pick<Bindings, 'expression' | 'holds'> | undefined
   private readonly read = new Map<Shared, Read | null>()
   private readonly named = new Map<string, Shared>()
   /** The functions of React contexts, which their providers declare. */
@@ -261,7 +261,7 @@ export class SharedFunctions {
         read: () => undefined,
         function: () => undefined,
         emission: () => undefined,
-        ...(this.settled && { expression: this.settled }),
+        ...this.settled,
       },
       locals: new Map(),
       variables: new Map(),

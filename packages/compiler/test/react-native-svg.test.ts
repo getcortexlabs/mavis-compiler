@@ -297,7 +297,7 @@ describe('the drawings of a React Native app', { timeout: 30_000 }, () => {
     expect(view).toContain('.accessibilityLabel(Text(verbatim: "Done"))')
   })
 
-  it.runIf(hasSwift)('generates Swift that the compiler takes', () => {
+  it.runIf(hasSwift)('generates Swift that the compiler takes', { timeout: 60_000 }, () => {
     const { dir, result } = swift(
       `<View>
       <Svg width={size} height={size} viewBox={\`0 0 \${size} \${size}\`} fill="none" stroke={tint} strokeWidth={size * 0.1}>

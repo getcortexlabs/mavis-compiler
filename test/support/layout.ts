@@ -31,6 +31,8 @@ export function layout(view: View): unknown {
       ]
     case 'tabs':
       return [view.kind, view.items.map((t) => [t.id, literal(t.title), layout(t.content)])]
+    case 'deck':
+      return [view.kind, view.items.map((item) => [item.id, layout(item.content)])]
     case 'navigation':
       return [
         view.kind,

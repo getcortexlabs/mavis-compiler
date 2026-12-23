@@ -32,6 +32,9 @@ import { nativeElement, returned, type JsxReader } from './native/elements.js'
 import { iconElement, isIcon } from './native/icons.js'
 import { svgElement, svgTag } from './native/svg.js'
 import { NATIVE_MODULES } from './native/project.js'
+import { selected, unwrapped } from './native/static.js'
+import { readStyle } from './native/styles.js'
+import { tabsElement, tabsOf } from './native/tabs.js'
 
 type Tag = ts.JsxOpeningElement | ts.JsxSelfClosingElement
 const propName = (p: ts.JsxAttribute) => p.name.getText()
@@ -59,11 +62,17 @@ const jsxText = (s: string) =>
       .join(' '),
   )
 
+/** What the style that a component is given says of where it stands and how large it is. */
+const AROUND =
+  /^((pinM|m)argin(Top|Right|Bottom|Left)|pinned|pin(Top|Right|Bottom|Left)|zIndex|grows|whole|width|height|minWidth|minHeight|alignSelf|opacity)$/
+
 export function render(
   expression: ts.Expression,
   imports: Imported,
   bindings: ReactBindings,
   c: Context,
+  slots: ir.SlotDeclaration[] = [],
+  declare?: (state: ir.State) => void,
 ): Node {
   const fail = (node: ts.Node, message: string, code = 'unsupported-jsx'): never => {
     throw refuse(c, node, code, message)
@@ -170,20 +179,40 @@ export function render(
       handlers: ir.Handler[] = [],
       attributes: Attribute[] = []
     const slots: Given[] = []
+    const around: ts.Expression[] = []
     const declared = new Set((shown.slots ?? []).map((slot) => slot.name))
     const between = children(kids)
+    const told = (prop: string) => {
+      if (shown.props.some((each) => each.name === `${prop}Given` && each.type.kind === 'boolean'))
+        args.push({
+          name: `${prop}Given`,
+          value: { kind: 'literal', value: true, type: { kind: 'boolean' } },
+        })
+    }
     if (between.length) {
       if (!declared.has(ir.DEFAULT_SLOT))
-        return fail(tag, 'Component children are not supported', 'unexpected-children')
+        return fail(
+          tag,
+          `${shown.name} takes no children: a component shows what is put between its tags where it reads its children prop`,
+          'unexpected-children',
+        )
       slots.push({ slot: ir.DEFAULT_SLOT, children: between, span })
+      told('children')
     }
     for (const p of props) {
       const name = propName(p),
         decl = shown.props.find((x) => x.name === name)
+      if (shown.boxes?.includes(name)) {
+        const v = attrValue(p)
+        if (!v) return fail(p, `${name} takes a style, as ${name}={styles.card}`)
+        around.push(v)
+        continue
+      }
       if (name !== ir.DEFAULT_SLOT && declared.has(name)) {
         const v = attrValue(p)
         if (!v) return fail(p, `${name} takes views, as ${name}={<Text>…</Text>}`)
         slots.push({ slot: name, children: nodes(v), span: c.span(p) })
+        told(name)
         continue
       }
       const event = shown.events.find(
@@ -201,11 +230,32 @@ export function render(
       }
       attributes.push({ name, value: value(p), span: c.span(p) })
     }
-    return {
+    const held: Node = {
       kind: 'instance',
       shown: { kind: 'instance', component: shown.name, props: args, handlers, span },
       attributes,
       ...(slots.length > 0 && { slots }),
+      span,
+    }
+    if (around.length === 0) return held
+    const box = readStyle(around, c, tag)
+    for (const { name, written, span: at } of box) {
+      if (!AROUND.test(name))
+        c.diagnostics.push({
+          code: 'unsupported-style',
+          message: `${written ?? name} is set in ${shown.name} for now: the style that a component is given moves it and sizes it, with margins, a width and a height, flex, alignSelf, position and opacity`,
+          span: at,
+        })
+    }
+    return {
+      kind: 'element',
+      flexes: true,
+      tag: 'box',
+      written: shown.name,
+      attributes: box.filter(({ name }) => AROUND.test(name)),
+      events: [],
+      model: undefined,
+      children: [held],
       span,
     }
   }
@@ -278,6 +328,46 @@ export function render(
       ts.isPropertyAccessExpression(node.tagName) && node.tagName.name.text === 'Navigator'
         ? stackOf(node.tagName.expression, c.checker)
         : undefined
+    const tabbed =
+      bindings.isNative &&
+      ts.isPropertyAccessExpression(node.tagName) &&
+      node.tagName.name.text === 'Navigator'
+        ? tabsOf(node.tagName.expression, c.checker)
+        : undefined
+    if (tabbed) {
+      const element = ts.isJsxOpeningElement(node) ? node.parent : undefined
+      if (!element || !declare)
+        return fail(
+          node.tagName,
+          'The Navigator of tabs holds its Screens',
+          'unsupported-navigation',
+        )
+      return tabsElement(element, tabbed, {
+        context: c,
+        nodes,
+        shown(component) {
+          const shown = imports.get(component.text)
+          if (!shown)
+            return fail(
+              component,
+              `${component.text} is a component of the app`,
+              'unsupported-navigation',
+            )
+          const at = c.span(component)
+          return {
+            kind: 'instance',
+            shown: { kind: 'instance', component: shown.name, props: [], handlers: [], span: at },
+            attributes: [],
+            span: at,
+          }
+        },
+        state(name, initial, at) {
+          const type = { kind: 'string' as const }
+          declare({ name, type, initial: ir.text(initial), span: at })
+          return { kind: 'state', name, type }
+        },
+      })
+    }
     if (stack) {
       const element = ts.isJsxOpeningElement(node) ? node.parent : undefined
       if (!element)
@@ -423,26 +513,36 @@ export function render(
     )
       return []
     const span = c.span(e)
-    if (ts.isConditionalExpression(e))
-      return [
-        {
-          kind: 'when',
-          condition: lowerCondition(e.condition, c),
-          then: nodes(e.whenTrue),
-          else: nodes(e.whenFalse),
-          span,
-        },
-      ]
-    if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
-      return [
-        {
-          kind: 'when',
-          condition: lowerCondition(e.left, c),
-          then: nodes(e.right),
-          else: [],
-          span,
-        },
-      ]
+    const slot = bindings.slot(e)
+    if (slot) return [{ kind: 'slot', name: slot, fallback: [], span }]
+    const shown =
+      ts.isBinaryExpression(e) &&
+      (e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+        e.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+        ? bindings.slot(unwrapped(e.left))
+        : undefined
+    if (shown && ts.isBinaryExpression(e)) {
+      const declared = slots.find(({ name }) => name === shown)
+      if (declared) declared.fallback = true
+      return [{ kind: 'slot', name: shown, fallback: nodes(e.right), span }]
+    }
+    const chosen = bindings.isNative ? selected(e) : undefined
+    if (chosen) return nodes(chosen)
+    if (ts.isConditionalExpression(e)) {
+      const settled = bindings.holds(e.condition)
+      if (settled !== undefined) return nodes(settled ? e.whenTrue : e.whenFalse)
+      const condition = lowerCondition(e.condition, c)
+      return [{ kind: 'when', condition, then: nodes(e.whenTrue), else: nodes(e.whenFalse), span }]
+    }
+    if (
+      ts.isBinaryExpression(e) &&
+      e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    ) {
+      const settled = bindings.holds(e.left)
+      if (settled !== undefined) return settled ? nodes(e.right) : []
+      const condition = lowerCondition(e.left, c)
+      return [{ kind: 'when', condition, then: nodes(e.right), else: [], span }]
+    }
     if (
       ts.isCallExpression(e) &&
       ts.isPropertyAccessExpression(e.expression) &&

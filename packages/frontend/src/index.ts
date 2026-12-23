@@ -37,12 +37,17 @@ import {
 import { qualifiedNames } from './homonyms.js'
 import { componentsIn, misplacedSlots } from './slots.js'
 
-export type Shown = Pick<ir.Component, 'name' | 'props' | 'events' | 'slots'>
+export type Shown = Pick<ir.Component, 'name' | 'props' | 'events' | 'slots'> & {
+  /** The props that hold a style for its root, which whoever shows it lays around it. */
+  boxes?: readonly string[]
+}
 export type Imported = ReadonlyMap<string, Shown | undefined>
 
 export interface Draft {
   declared: Omit<ir.Component, 'view'>
   root: Node
+  /** The props that hold a style for its root, which whoever shows it lays around it. */
+  boxes?: readonly string[]
   finish?(component: ir.Component): void
 }
 
@@ -78,7 +83,9 @@ export interface Adapter {
   /** Whether the types that a file of components declares are for every component of the app. */
   shares?(path: string): boolean
   /** What the functions that components share read that is worked out before the app runs. */
-  settles?(project: Project): Bindings['expression']
+  settles?(project: Project): Pick<Bindings, 'expression' | 'holds'>
+  /** Told what the app is compiled for, before any of it is read. */
+  targets?(platform: 'ios' | 'android' | undefined): void
   name: string
   modulePath(path: string): string
   unreadable: string
@@ -348,7 +355,13 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
     const views = nativeViews(project, adapter.modulePath(unit.path), natives)
     const imported = new Map([
       ...shows.map(
-        ([local, shown]) => [local, shown?.isWhole ? shown.declared : undefined] as const,
+        ([local, shown]) =>
+          [
+            local,
+            shown?.isWhole
+              ? { ...shown.declared, ...(shown.boxes && { boxes: shown.boxes }) }
+              : undefined,
+          ] as const,
       ),
       ...views,
     ])
@@ -543,6 +556,7 @@ export function placeComponents<T extends LayoutDraft>(
     sheet: owner.sheet,
     room,
     isRoot,
+    rootOf: (component) => byName.get(component)?.root,
     shows({ component, span }, room, screenSlot) {
       shown.set(component, [
         ...(shown.get(component) ?? []),
@@ -757,7 +771,8 @@ function componentName(file: AuthoredFile, given?: string): string {
 export function componentFrontend(adapter: Adapter): ir.Frontend {
   return {
     name: adapter.name,
-    lower({ root, files, theme }) {
+    lower({ root, files, theme, platform }) {
+      adapter.targets?.(platform)
       const paths = modulePaths(resolve(root, files[0] ?? '.'))
       const units = readApp(root, files, adapter, paths, theme)
       const {

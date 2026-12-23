@@ -32,6 +32,11 @@ export interface Bindings {
   /** What a call that changes several things at once does, as `set({ … })` of a Zustand store. */
   updates?(node: ts.Expression, context: Context): ir.Statement[] | undefined
   expression?(node: ts.Expression, context: Context): ir.Expression | undefined
+  /**
+   * Whether a condition holds, where that is settled before the app runs, as what an app asks of
+   * the platform it is compiled for. What the other answer would have run is not read then.
+   */
+  holds?(node: ts.Expression): boolean | undefined
 }
 
 export interface Context {

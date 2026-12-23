@@ -95,7 +95,7 @@ export function Card({ title }: { title: string }) {
     expect(alone.diagnostics).toEqual([])
   })
 
-  it('refuses the props that hold styles and children', () => {
+  it('refuses a prop of a type that it cannot read', () => {
     const files = (props: string) => ({
       'App.tsx': `import type { ReactNode } from 'react'
 import { View } from 'react-native'
@@ -112,9 +112,6 @@ export interface Card { style?: Style }
     expect(refused(files('{ given }: { given: Style }'))).toContain(
       'The type Style is not supported yet',
     )
-    expect(refused(files('{ children }: { children: ReactNode }'))).toEqual([
-      'A component that takes children is not supported yet: give it props and lay them out in it',
-    ])
   })
 
   it('leaves a project written for Mavis Compiler as it was', () => {
@@ -462,9 +459,7 @@ describe('the flexbox of React Native', () => {
   it('refuses what it cannot lay out', () => {
     const view = (style: string) =>
       refused(component(`<View style={styles.box} />`, { styles: `box: { ${style} }` }))
-    expect(view(`position: 'absolute'`)).toEqual([
-      'position is not supported on React Native views yet',
-    ])
+    expect(view(`position: 'static'`)).toEqual(["position: 'static' is not supported yet"])
     expect(view(`flex: 2`)).toEqual(['What grows takes an equal share for now, as with flex: 1'])
     expect(view(`flexWrap: 'wrap'`)).toEqual([
       'flexWrap is not supported on React Native views yet',

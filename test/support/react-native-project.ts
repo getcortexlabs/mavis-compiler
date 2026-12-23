@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { Platform } from '@getcortexlabs/mavis-compiler-ir'
 import { compile, type Target } from '../../packages/compiler/src/compile.js'
 import { REACT_NATIVE_TYPES } from './react-native.js'
 import { typecheck } from './swift.js'
@@ -31,11 +32,17 @@ export function project(files: Record<string, string | Buffer>): string {
 
 export type Built = ReturnType<typeof compile>
 
-export function build(dir: string, entry: string, target: Target): Built {
+export function build(
+  dir: string,
+  entry: string,
+  target: Target,
+  platform: Platform = 'mobile',
+): Built {
   return compile({
     root: dir,
     files: [join(dir, entry)],
     target,
+    platform,
     app: { name: 'Sample', identifier: 'com.example.sample' },
   })
 }
@@ -46,8 +53,8 @@ export const file = (result: Built, name: string) =>
 export const messages = (result: Built) => result.diagnostics.map(({ message }) => message)
 
 /** What the Swift compiler says of the views that were generated, which is nothing when they are right. */
-export function check(dir: string, result: Built): string {
-  const out = join(dir, 'swift')
+export function check(dir: string, result: Built, platform: Platform = 'mobile'): string {
+  const out = join(dir, 'swift', platform)
   const paths = result.files.flatMap(({ path, contents }) => {
     if (!path.endsWith('.swift') || path.endsWith('Package.swift')) return []
     const written = join(out, path)
@@ -55,5 +62,5 @@ export function check(dir: string, result: Built): string {
     writeFileSync(written, contents)
     return [written]
   })
-  return typecheck(paths).stderr
+  return typecheck(paths, platform).stderr
 }

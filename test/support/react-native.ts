@@ -6,6 +6,9 @@ export const REACT_NATIVE_TYPES: Record<string, string> = {
 type Style<T> = T | false | null | undefined | '' | readonly Style<T>[]
 interface Press { pressed: boolean }
 interface Any { [name: string]: unknown }
+export interface ViewStyle extends Any {}
+export interface TextStyle extends Any {}
+export type StyleProp<T> = Style<T>
 interface ViewProps {
   style?: Style<Any>
   children?: ReactNode
@@ -78,7 +81,8 @@ export declare function Switch(props: ViewProps & { value?: boolean; onValueChan
 export declare function ActivityIndicator(props: ViewProps & { animating?: boolean; color?: string; size?: 'small' | 'large' | number }): ReactElement
 export declare function StatusBar(props: { barStyle?: string }): ReactElement
 export declare function Image(props: ViewProps & { source: ImageSourcePropType; resizeMode?: string; alt?: string }): ReactElement
-export declare const StyleSheet: { create<T extends Record<string, Any>>(styles: T): T; hairlineWidth: number }
+export declare const StyleSheet: { create<T extends Record<string, Any>>(styles: T): T; hairlineWidth: number; absoluteFill: Any; absoluteFillObject: Any }
+export declare const Platform: { OS: 'ios' | 'android' | 'web'; Version: number | string; select<T>(choices: { ios?: T; android?: T; native?: T; default?: T }): T }
 export declare const AppRegistry: { registerComponent(name: string, component: () => unknown): void }
 declare global { function require(path: string): number }
 `,
@@ -121,6 +125,33 @@ interface Options {
 export declare function createNativeStackNavigator<List extends object>(): {
   Navigator(props: { children?: ReactNode; initialRouteName?: keyof List; screenOptions?: Options }): ReactElement
   Screen<Name extends keyof List>(props: { name: Name; component: ComponentType<any>; options?: Options }): ReactElement
+}
+`,
+  'node_modules/@react-navigation/bottom-tabs/package.json':
+    '{ "name": "@react-navigation/bottom-tabs", "types": "index.d.ts" }',
+  'node_modules/@react-navigation/bottom-tabs/index.d.ts': `import type { ComponentType, ReactElement, ReactNode } from 'react'
+import type { NavigationProp } from '@react-navigation/native'
+interface Drawn { focused: boolean; color: string; size: number }
+interface Options {
+  title?: string
+  headerShown?: boolean
+  tabBarLabel?: string
+  tabBarShowLabel?: boolean
+  tabBarIcon?: (drawn: Drawn) => ReactNode
+  tabBarBadge?: number | string
+  tabBarActiveTintColor?: string
+  tabBarInactiveTintColor?: string
+  tabBarStyle?: { [name: string]: unknown }
+  tabBarButton?: () => ReactNode
+  lazy?: boolean
+}
+type Given = Options | ((screen: { route: { name: string } }) => Options)
+export interface BottomTabNavigationProp<List extends object> extends NavigationProp<List> {
+  jumpTo<Name extends keyof List>(name: Name): void
+}
+export declare function createBottomTabNavigator<List extends object = Record<string, undefined>>(): {
+  Navigator(props: { children?: ReactNode; initialRouteName?: string; screenOptions?: Given; tabBar?: () => ReactNode }): ReactElement
+  Screen(props: { name: string; component: ComponentType<any>; options?: Given }): ReactElement
 }
 `,
 }

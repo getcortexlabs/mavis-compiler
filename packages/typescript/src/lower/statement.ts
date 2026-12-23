@@ -101,9 +101,25 @@ export function lowerStatements(
   statements: readonly ts.Statement[],
   context: Context,
 ): ir.Statement[] {
-  return statements.flatMap(
-    (statement) => recover(context.diagnostics, () => lowerStatement(statement, context)) ?? [],
-  )
+  const lowered: ir.Statement[] = []
+  for (const statement of statements) {
+    lowered.push(...(recover(context.diagnostics, () => lowerStatement(statement, context)) ?? []))
+    if (leavesWhereSettled(statement, context)) break
+  }
+  return lowered
+}
+
+/**
+ * Whether an `if` that is settled before the app runs always returns or throws, so that what
+ * follows it is never reached and is not read.
+ */
+function leavesWhereSettled(node: ts.Statement, context: Context): boolean {
+  if (!ts.isIfStatement(node)) return false
+  const known = context.bindings.holds?.(node.expression)
+  if (known === undefined) return false
+  const taken = known ? node.thenStatement : node.elseStatement
+  const last = taken && ts.isBlock(taken) ? taken.statements.at(-1) : taken
+  return last !== undefined && (ts.isReturnStatement(last) || ts.isThrowStatement(last))
 }
 
 function lowerStatement(node: ts.Statement, context: Context): ir.Statement[] {
@@ -138,7 +154,8 @@ function lowerStatement(node: ts.Statement, context: Context): ir.Statement[] {
     return [{ kind: 'jump', to, span: context.span(node) }]
   }
   if (ts.isIfStatement(node)) {
-    const known = isResponseOk(node.expression, context)
+    const known =
+      isResponseOk(node.expression, context) ?? context.bindings.holds?.(node.expression)
     if (known === undefined) return [lowerIf(node, context)]
     const taken = known ? node.thenStatement : node.elseStatement
     if (!taken) return []

@@ -573,12 +573,18 @@ class Narrowing {
     const measured =
       viewed.style.measured &&
       Object.fromEntries(Object.entries(viewed.style.measured).map(([k, v]) => [k, this.widen(v)]))
-    if (!when && !access && !measured) return viewed
+    const pin = viewed.style.pin && ir.repinned(viewed.style.pin, (length) => this.widen(length))
+    if (!when && !access && !measured && !pin) return viewed
     const retyped = (value: ir.Expression | undefined) => value && this.retype(value)
     return {
       ...viewed,
-      ...((when || measured) && {
-        style: { ...viewed.style, ...(when && { when }), ...(measured && { measured }) },
+      ...((when || measured || pin) && {
+        style: {
+          ...viewed.style,
+          ...(when && { when }),
+          ...(measured && { measured }),
+          ...(pin && { pin }),
+        },
       }),
       ...(access && {
         access: {
@@ -598,8 +604,14 @@ class Narrowing {
         return { ...node, label: this.retype(node.label) }
       case 'section':
         return { ...node, title: this.retype(node.title), children: this.views(node.children) }
-      case 'form':
       case 'stack':
+        return {
+          ...node,
+          children: this.views(node.children),
+          ...(node.under && { under: this.views(node.under) }),
+          ...(node.over && { over: this.views(node.over) }),
+        }
+      case 'form':
       case 'layers':
         return { ...node, children: this.views(node.children) }
       case 'scroll':
@@ -623,6 +635,12 @@ class Narrowing {
         }
       case 'navigation':
         return this.navigation(node)
+      case 'deck':
+        return {
+          ...node,
+          shown: this.retype(node.shown),
+          items: node.items.map((item) => ({ ...item, content: this.view(item.content) })),
+        }
       case 'datePicker':
         return { ...node, value: this.control(node.value), label: this.retype(node.label) }
       case 'slider':

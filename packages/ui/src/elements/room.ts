@@ -7,7 +7,7 @@ import type { Alignment } from '../style/declared.js'
  * wherever it says to stand. A cell is all its own, and it is as large as the cell. `flex` is as
  * much as it needs, or a share of what the others leave when it grows.
  */
-export type Offer = 'room' | 'content' | 'flex' | Cell | Line
+export type Offer = 'room' | 'content' | 'flex' | Cell | Line | Over
 
 export interface Cell {
   size: ir.Extent
@@ -18,6 +18,20 @@ export interface Line {
   stands: Alignment
   /** Whether the box is only as large as what it holds. */
   hugs?: boolean
+}
+
+/**
+ * Room over the box of what holds it, out of the flow of what that holds: the element is as large
+ * as it is told, as its two sides leave or as it needs, and stands where its sides say or else at
+ * `over`.
+ */
+export interface Over {
+  over: 'start' | 'center' | 'end'
+  /** The element may say where it stands itself, as across a flexible box. */
+  across?: true
+  /** The padding of the box at the start and at the end of the axis, in points. */
+  before: number
+  after: number
 }
 
 export interface Room {
@@ -34,6 +48,12 @@ export function sameRoom(one: Room, other: Room): boolean {
       ? left === right
       : 'size' in left
         ? 'size' in right && left.size === right.size
-        : 'stands' in right && left.stands === right.stands && left.hugs === right.hugs
+        : 'over' in left
+          ? 'over' in right &&
+            left.over === right.over &&
+            left.across === right.across &&
+            left.before === right.before &&
+            left.after === right.after
+          : 'stands' in right && left.stands === right.stands && left.hugs === right.hugs
   return same(one.width, other.width) && same(one.height, other.height)
 }

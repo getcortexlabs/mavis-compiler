@@ -6,9 +6,9 @@ import {
 } from '@getcortexlabs/mavis-compiler-typescript'
 import type { Attribute } from '@getcortexlabs/mavis-compiler-ui'
 import ts from 'typescript'
-import { imported } from '../bindings.js'
+import { imported, type ReactBindings } from '../bindings.js'
 import { REACT_NATIVE } from './project.js'
-import { evaluate, initializerOf, propertyName, unwrapped, type Data } from './static.js'
+import { evaluate, initializerOf, propertyName, selected, unwrapped, type Data } from './static.js'
 
 const CODE = 'unsupported-style'
 
@@ -48,6 +48,8 @@ export function createsStyles(node: ts.Expression, checker: ts.TypeChecker): boo
 /** The properties a `style` comes to, in the order they are written. */
 class StyleReader {
   readonly layers: Layer[] = []
+  /** The props of the component that the style hands on, which whoever shows it lays around it. */
+  readonly handed: { name: string; node: ts.Node }[] = []
 
   constructor(
     private readonly context: Context,
@@ -77,6 +79,8 @@ class StyleReader {
   read(expression: ts.Expression, condition?: ir.Expression, depth = 0): void {
     const node = unwrapped(expression)
     if (depth > 32) return this.refuse(node, 'This style refers to itself')
+    const chosen = selected(node)
+    if (chosen) return this.read(chosen, condition, depth + 1)
     const next = (each: ts.Expression, under = condition) => this.read(each, under, depth + 1)
     if (ts.isArrayLiteralExpression(node)) return node.elements.forEach((each) => next(each))
     if (ts.isObjectLiteralExpression(node)) return this.object(node, condition, depth)
@@ -100,12 +104,35 @@ class StyleReader {
       next(node.whenTrue, both(condition, holds))
       return next(node.whenFalse, both(condition, not(holds)))
     }
+    const handed = (this.context.bindings as Partial<Pick<ReactBindings, 'box'>>).box?.(node)
+    if (handed) {
+      if (condition)
+        return this.refuse(node, `${handed} is given to the root of the component whatever holds`)
+      this.handed.push({ name: handed, node })
+      return
+    }
+    if (this.fillsOver(node)) {
+      const span = this.span(node)
+      const layer = (name: string, value: Data) =>
+        this.layers.push({ name, value, ...(condition && { condition }), span })
+      layer('position', 'absolute')
+      for (const side of ['top', 'right', 'bottom', 'left']) layer(side, 0)
+      return
+    }
     const named = this.named(node)
     if (named) return next(named)
     this.refuse(
       node,
       'A style is an object, a style of StyleSheet.create, or an array of them, each there always or while a condition holds',
     )
+  }
+
+  /** `StyleSheet.absoluteFill` and `StyleSheet.absoluteFillObject`, which lay a view over all of another. */
+  private fillsOver(node: ts.Expression): boolean {
+    if (!ts.isPropertyAccessExpression(node)) return false
+    if (!['absoluteFill', 'absoluteFillObject'].includes(node.name.text)) return false
+    const origin = imported(node.expression, this.context.checker)
+    return origin?.from === REACT_NATIVE && origin.name === 'StyleSheet'
   }
 
   /** What `styles.card` or a constant that holds a style stands for. */
@@ -199,7 +226,6 @@ const USUAL: Record<string, readonly Data[] | undefined> = {
   flexWrap: ['nowrap'],
   fontStyle: ['normal'],
   height: ['auto'],
-  overflow: ['hidden', 'visible'],
   position: ['relative'],
   textAlign: ['auto'],
   width: ['auto'],
@@ -248,6 +274,9 @@ const NAMES: Record<Side, readonly string[]> = {
   Left: ['', 'Horizontal', 'Left', 'Start'],
 }
 
+/** The side that `start` and `end` name, where text is read from left to right. */
+const INLINE: Partial<Record<Side, string>> = { Left: 'start', Right: 'end' }
+
 const SHADOW = new Set(['shadowColor', 'shadowOffset', 'shadowOpacity', 'shadowRadius'])
 
 export interface Defaults {
@@ -259,6 +288,14 @@ export interface Defaults {
  * element is unless its style says otherwise is given as `defaults`, and what its other props say
  * of it that its style may say otherwise, as the `size` of an icon, as `given`.
  */
+/** Whether a JSX tag is the view that its component returns, and not one inside it. */
+function isRootOfComponent(tag: ts.Node): boolean {
+  let node: ts.Node = ts.isJsxOpeningElement(tag) ? tag.parent : tag
+  while (ts.isParenthesizedExpression(node.parent)) node = node.parent
+  const { parent } = node
+  return ts.isReturnStatement(parent) || (ts.isArrowFunction(parent) && parent.body === node)
+}
+
 export function readStyle(
   styles: readonly (ts.Expression | undefined)[],
   context: Context,
@@ -290,6 +327,13 @@ export function readStyle(
     )
     reader.read(isPressing ? (written.body as ts.Expression) : written)
     layers.push(...reader.layers)
+    for (const { name, node } of reader.handed) {
+      if (!isRootOfComponent(at))
+        reader.refuse(
+          node,
+          `${name} is the style that whoever shows the component gives its root: only the view that the component returns takes it, for now`,
+        )
+    }
   }
 
   /** The layers of a property that are seen: the last that is always there, and those after it. */
@@ -345,6 +389,29 @@ export function readStyle(
     return found
   }
 
+  const position = take('position')
+  const isPinned = position === 'absolute'
+  if (isPinned) {
+    give('pinned', { value: true, span: span('position') }, 'position')
+    for (const side of SIDES) {
+      const names = ['inset', side.toLowerCase(), ...(INLINE[side] ? [INLINE[side]] : [])]
+      for (const name of names) read.add(name)
+      const told = names.flatMap(of)
+      const last = told.at(-1)
+      if (!last) continue
+      if (told.some(({ condition }) => condition))
+        refuse(`${last.name} is the same whatever holds, for now`, last.span)
+      else give(`pin${side}`, last, last.name)
+    }
+    const order = take('zIndex')
+    if (order !== undefined) give('zIndex', { value: order, span: span('zIndex') })
+  } else if (position !== undefined && position !== 'relative')
+    refuse(`position: '${String(position)}' is not supported yet`, span('position'))
+  const overflow = take('overflow')
+  if (overflow === 'hidden') give('clips', { value: true, span: span('overflow') }, 'overflow')
+  else if (overflow !== undefined && overflow !== 'visible')
+    refuse(`overflow: '${String(overflow)}' is not supported yet`, span('overflow'))
+
   const direction = chosen('flexDirection', { row: 'horizontal', column: 'vertical' }, 'direction')
   chosen('alignItems', ALIGNMENTS, 'align')
   chosen('alignSelf', ALIGNMENTS, 'alignSelf')
@@ -372,7 +439,7 @@ export function readStyle(
     give('whole', { value: whole.join(' '), span: span(whole[0]!) }, whole.join(' and '))
   for (const name of whole) read.add(name)
 
-  const edges = (prefix: string, suffix = ''): void => {
+  const edges = (prefix: string, suffix = '', as = prefix): void => {
     for (const side of SIDES) {
       const found: Layer[] = []
       for (const part of NAMES[side]) {
@@ -382,10 +449,13 @@ export function readStyle(
         if (own.some(({ condition }) => !condition)) found.length = 0
         found.push(...own)
       }
-      for (const layer of found) give(`${prefix}${side}${suffix}`, layer, layer.name)
+      const changing =
+        as !== prefix && found.find((layer) => layer.condition || isExpression(layer.value))
+      if (changing) refuse(`${changing.name} is the same whatever holds, for now`, changing.span)
+      else for (const layer of found) give(`${as}${side}${suffix}`, layer, layer.name)
     }
   }
-  edges('margin')
+  edges('margin', '', isPinned ? 'pinMargin' : 'margin')
   edges('padding')
   edges('border', 'Width')
   edges('border', 'Color')

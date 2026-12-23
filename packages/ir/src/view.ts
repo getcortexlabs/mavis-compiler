@@ -3,7 +3,8 @@ import type { Span } from './span.js'
 import type { Statement } from './statement.js'
 import type { Background, Color, Edges, Placement, Style } from './style.js'
 
-export type View = Boxed | Screen | Navigation | Tabs | Instance | Slot | When | Each | ListItem
+export type View =
+  Boxed | Screen | Navigation | Tabs | Deck | Instance | Slot | When | Each | ListItem
 
 /**
  * A view that takes up room of its own, with a `style` that says how, and what VoiceOver and
@@ -126,6 +127,15 @@ export interface Stack {
    */
   align?: Placement
   children: View[]
+  /**
+   * Views laid over the box of the stack, out of the flow of its children and with no part in its
+   * size: `under` behind its children, over its background, and `over` in front of them. Each
+   * stands as the `pin` of its style says, and a later one is drawn over an earlier.
+   */
+  under?: View[]
+  over?: View[]
+  /** What it holds and what is laid over it is cut at its edges. */
+  clips?: true
   style: Style
   span: Span
 }
@@ -159,6 +169,18 @@ export interface Scroll {
   axis: Axis
   content: View
   style: Style
+  span: Span
+}
+
+/**
+ * Views of which one is shown at a time, each with all the room of the deck. The others stay as
+ * they were left while they are not shown: they are not drawn, not touched and not read.
+ */
+export interface Deck {
+  kind: 'deck'
+  /** The `id` of the one that is shown, as text. */
+  shown: Expression
+  items: { id: string; content: View }[]
   span: Span
 }
 

@@ -56,6 +56,7 @@ import { isSpreadOnShapes, isSvgModule } from './native/svg.js'
 import { NATIVE_MODULES } from './native/project.js'
 import { evaluate, initializerOf, unwrapped } from './native/static.js'
 import { createsStyles } from './native/styles.js'
+import { makesTabs } from './native/tabs.js'
 import { ROUTER_MODULES } from './router.js'
 import { isNavigationType, makesStack, NAVIGATION_MODULES } from './navigation.js'
 
@@ -212,6 +213,7 @@ function componentFunction(
       s.declarationList.declarations.every(
         ({ name, initializer }) =>
           makesStack(initializer, checker) ||
+          makesTabs(initializer, checker) ||
           (initializer && isFunction(unwrappedFunction(initializer))) ||
           (native && ts.isIdentifier(name) && isSettled(name, checker)),
       )
@@ -264,6 +266,54 @@ function componentFunction(
   return fn
 }
 
+/** Whether a prop holds a style of React Native, as `style` and `containerStyle` do. */
+function holdsStyle(name: string, type: ts.Type, checker: ts.TypeChecker): boolean {
+  if (name !== 'style' && !name.endsWith('Style')) return false
+  const written = checker.typeToString(checker.getNonNullableType(type))
+  return /\b(StyleProp|ViewStyle|TextStyle|ImageStyle)\b/.test(written)
+}
+
+/** Whether a prop holds views, as `ReactNode`, `ReactElement` and `JSX.Element` say. */
+function holdsViews(type: ts.Type, checker: ts.TypeChecker): boolean {
+  const named = (each: ts.Type) => {
+    const name = (each.aliasSymbol ?? each.getSymbol())?.name
+    return name === 'ReactNode' || name === 'ReactElement' || name === 'Element'
+  }
+  if (named(type)) return true
+  const given = checker.getNonNullableType(type)
+  return named(given) || (given.isUnion() && given.types.some(named))
+}
+
+/**
+ * The props for views that the component asks about, as in `icon && <View>{icon}</View>`, by
+ * their names: every reading of one that is not the place where its views are shown.
+ */
+function slotsAsked(fn: FunctionNode, bindings: ReactBindings): string[] {
+  const asked: string[] = []
+  const shows = (node: ts.Node): boolean => {
+    const { parent } = node
+    if (ts.isParenthesizedExpression(parent)) return shows(parent)
+    if (ts.isJsxExpression(parent)) return !ts.isJsxAttribute(parent.parent)
+    const falls =
+      ts.isBinaryExpression(parent) &&
+      parent.left === node &&
+      (parent.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+        parent.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+    return falls && shows(parent)
+  }
+  const visit = (node: ts.Node): void => {
+    const slot = ts.isBindingElement(node.parent) ? undefined : bindings.slot(node)
+    if (slot && !shows(node)) {
+      const name = [...bindings.slotProps].find(([, each]) => each === slot)?.[0]
+      if (name) asked.push(name)
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  if (fn.body) visit(fn.body)
+  return asked
+}
+
 function declareProps(
   fn: FunctionNode,
   bindings: ReactBindings,
@@ -281,6 +331,12 @@ function declareProps(
     )
   const type = c.checker.getTypeAtLocation(param)
   const navigation = new Set<string>()
+  const pattern = ts.isObjectBindingPattern(param.name) ? param.name : undefined
+  const initial = new Map<string, ts.Expression>()
+  for (const e of pattern?.elements ?? []) {
+    if (e.initializer && !e.dotDotDotToken && ts.isIdentifier(e.name))
+      initial.set((e.propertyName ?? e.name).getText(), e.initializer)
+  }
   for (const p of c.checker.getPropertiesOfType(type)) {
     const decl = p.valueDeclaration ?? p.declarations?.[0] ?? param
     const span = c.span(decl.getSourceFile() === param.getSourceFile() ? decl : param)
@@ -289,23 +345,30 @@ function declareProps(
       navigation.add(p.name)
       continue
     }
-    if (p.name === 'children')
-      throw refuse(
-        c,
-        param,
-        'unsupported-props',
-        'A component that takes children is not supported yet: give it props and lay them out in it',
-      )
-    const [signature] = pt.getCallSignatures()
-    if (
-      p.flags & ts.SymbolFlags.Optional &&
-      (signature || c.checker.getNonNullableType(pt).getCallSignatures().length)
-    )
-      throw refuse(c, param, 'unsupported-props', 'A callback prop must be required')
+    const views = holdsViews(pt, c.checker)
+    if (p.name === 'children' || views) {
+      if (!views)
+        throw refuse(
+          c,
+          param,
+          'unsupported-props',
+          'children takes views, as ReactNode says: give text and functions in props of their own',
+        )
+      const slot = p.name === 'children' ? ir.DEFAULT_SLOT : p.name
+      bindings.slotProps.set(p.name, slot)
+      ;(out.slots ??= []).push({ name: slot, fallback: false, span })
+      continue
+    }
+    if (bindings.isNative && holdsStyle(p.name, pt, c.checker)) {
+      bindings.boxProps.add(p.name)
+      continue
+    }
+    const called = c.checker.getNonNullableType(pt)
+    const [signature] = called.getCallSignatures()
     if (signature) {
       if (
         !/^on[A-Z]/.test(p.name) ||
-        pt.getCallSignatures().length !== 1 ||
+        called.getCallSignatures().length !== 1 ||
         !(signature.getReturnType().flags & ts.TypeFlags.Void)
       )
         throw refuse(
@@ -339,15 +402,44 @@ function declareProps(
       bindings.callbacks.set(p.name, event)
       out.events.push(event)
     } else {
-      const kind = lowerType(pt, param, c)
+      const written = lowerType(pt, param, c)
+      const otherwise = initial.get(p.name)
+      const kind = otherwise && written.kind === 'optional' ? written.of : written
       bindings.props.set(p.name, { kind: 'prop', name: p.name, type: kind })
       out.props.push({
         name: p.name,
         type: kind,
-        ...(kind.kind === 'optional' && { default: { kind: 'nothing' as const, type: kind } }),
+        ...(otherwise
+          ? { default: conform(lowerExpression(otherwise, c), kind, otherwise, c) }
+          : kind.kind === 'optional' && { default: { kind: 'nothing' as const, type: kind } }),
         span,
       })
     }
+  }
+  const asked = pattern ? [] : slotsAsked(fn, bindings)
+  for (const e of pattern?.elements ?? []) {
+    if (e.dotDotDotToken || !ts.isIdentifier(e.name)) continue
+    const written = (e.propertyName ?? e.name).getText()
+    const slot = bindings.slotProps.get(written)
+    const symbol = bindings.symbol(e.name)
+    if (slot && symbol) bindings.slots.set(symbol, slot)
+    if (symbol && bindings.boxProps.has(written)) bindings.boxes.set(symbol, written)
+  }
+  if (pattern) asked.push(...slotsAsked(fn, bindings))
+  for (const name of new Set(asked)) {
+    const given = {
+      kind: 'prop' as const,
+      name: `${name}Given`,
+      type: { kind: 'boolean' as const },
+    }
+    if (out.props.some((prop) => prop.name === given.name)) continue
+    bindings.props.set(name, given)
+    out.props.push({
+      name: given.name,
+      type: given.type,
+      default: { kind: 'literal', value: false, type: given.type },
+      span: c.span(param),
+    })
   }
   for (const value of [...out.props, ...out.events.flatMap((e) => e.parameters)]) {
     if (c.models.kept(value.type))
@@ -370,15 +462,25 @@ function declareProps(
       'Destructure named props or read them from a props parameter',
     )
   for (const e of param.name.elements) {
-    if (
-      e.dotDotDotToken ||
-      e.initializer ||
-      !ts.isIdentifier(e.name) ||
-      (e.propertyName && !ts.isIdentifier(e.propertyName))
-    )
-      throw refuse(c, e, 'unsupported-props', 'Destructure each required prop by name')
-    const name = (e.propertyName ?? e.name).getText(),
-      sym = bindings.symbol(e.name)!
+    const name = (e.propertyName ?? e.name).getText()
+    if (e.dotDotDotToken)
+      throw refuse(
+        c,
+        e,
+        'unsupported-props',
+        'Name each prop that the component takes: the props that are left over cannot be handed on yet',
+      )
+    if (!ts.isIdentifier(e.name) || (e.propertyName && !ts.isIdentifier(e.propertyName)))
+      throw refuse(c, e, 'unsupported-props', 'Take each prop apart by its name')
+    if (bindings.boxProps.has(name) && !e.initializer) continue
+    if (e.initializer && !bindings.props.has(name))
+      throw refuse(
+        c,
+        e,
+        'unsupported-props',
+        `${name} has no value of its own when it is not given: only a prop that holds a value takes one`,
+      )
+    const sym = bindings.symbol(e.name)!
     if (navigation.has(name)) {
       if (name === 'navigation') bindings.navigators.add(sym)
       else bindings.routeObjects.add(sym)
@@ -1035,8 +1137,9 @@ export function lowerComponent(
     out.functions.push(refreshed.declaration)
     out.background = { minutes: refreshed.minutes }
   }
-  const root = render(returned, imports, bindings, c)
-  return { declared: out, root }
+  const root = render(returned, imports, bindings, c, out.slots, (state) => out.state.push(state))
+  const boxes = [...bindings.boxProps]
+  return { declared: out, root, ...(boxes.length > 0 && { boxes }) }
 }
 
 function dependencies(node: ts.Expression, c: Context, bindings: ReactBindings): ir.Expression[] {

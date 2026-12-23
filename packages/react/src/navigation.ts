@@ -4,12 +4,14 @@ import { lowerExpression, refuse, type Context } from '@getcortexlabs/mavis-comp
 import ts from 'typescript'
 import { imported } from './bindings.js'
 import { evaluate } from './native/static.js'
+import { opensTab } from './native/tabs.js'
 
 /** Where React Navigation lives, by the name of each package that gives a stack of screens. */
 export const NAVIGATION_MODULES = new Set([
   '@react-navigation/native',
   '@react-navigation/native-stack',
   '@react-navigation/stack',
+  '@react-navigation/bottom-tabs',
 ])
 
 const MAKERS = new Set(['createNativeStackNavigator', 'createStackNavigator'])
@@ -107,6 +109,8 @@ export function navigated(
   const span = context.span(node)
   const [screen, params, ...more] = node.arguments
   const fail = (message: string) => refuse(context, node, 'unsupported-navigation', message)
+  const tab = opensTab(node, method, context)
+  if (tab) return tab
   if (method === 'popToTop' || method === 'goBack' || (method === 'pop' && !screen)) {
     if (node.arguments.length > 0) throw fail(`${method} takes nothing, for now`)
     if (method === 'popToTop') {

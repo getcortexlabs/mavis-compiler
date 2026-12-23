@@ -24,7 +24,8 @@ import {
   shapeOf,
 } from './components.js'
 import { folderName, PICTURES, reactNativeProject } from './native/project.js'
-import { settledValue } from './native/static.js'
+import { settledExpression } from './native/settled.js'
+import { settledCondition, settledValue, settlePlatform } from './native/static.js'
 import { snapshotHandlers } from './snapshots.js'
 
 export { reactNativeProject, registeredComponent, registers } from './native/project.js'
@@ -39,23 +40,33 @@ function declaresSeveral(path: string): boolean {
 
 export const reactFrontend = componentFrontend({
   name: 'react',
+  targets: settlePlatform,
   modulePath: (path) => path,
   named: folderName,
   shares: declaresSeveral,
   settles({ checker }) {
     const projects = new Map<string, boolean>()
-    return (node) => {
+    const isNative = (node: ts.Node) => {
       const { fileName } = node.getSourceFile()
       if (!projects.has(fileName))
         projects.set(fileName, reactNativeProject(fileName) !== undefined)
-      const settled = projects.get(fileName) ? settledValue(node, checker) : undefined
-      if (!settled) return undefined
-      return typeof settled.value === 'string'
-        ? ir.text(settled.value)
-        : {
-            ...settled,
-            type: { kind: typeof settled.value === 'number' ? 'double' : 'boolean' },
-          }
+      return projects.get(fileName) === true
+    }
+    return {
+      holds: (node) => (isNative(node) ? settledCondition(node, checker) : undefined),
+      expression(node, context) {
+        if (!isNative(node)) return undefined
+        const known = settledExpression(node, context)
+        if (known) return known
+        const settled = settledValue(node, checker)
+        if (!settled) return undefined
+        return typeof settled.value === 'string'
+          ? ir.text(settled.value)
+          : {
+              ...settled,
+              type: { kind: typeof settled.value === 'number' ? 'double' : 'boolean' },
+            }
+      },
     }
   },
   unreadable: 'export default function Invalid(props: any): any { return null }',
