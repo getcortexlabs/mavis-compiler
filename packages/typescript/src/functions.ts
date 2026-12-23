@@ -6,7 +6,13 @@ import { recover } from './refusal.js'
 import { declaredSymbol } from './symbols.js'
 import { connectRoutes, type RouteAction, type RouteOperation } from './routing.js'
 import type { Stores } from './stores.js'
-import { declareLocal, refuse, type Context, type Signature } from './lower/context.js'
+import {
+  declareLocal,
+  refuse,
+  type Bindings,
+  type Context,
+  type Signature,
+} from './lower/context.js'
 import type { Models } from './lower/models.js'
 import { lowerIntent } from './intent.js'
 import { lowerBody } from './lower/statement.js'
@@ -35,6 +41,15 @@ interface Read {
  * functions that it calls in turn: they read nothing of a component, so the copy is the same.
  */
 /** A function of a `.ts` file, or an action of a Pinia options store, written as a method. */
+/** A hook of the app: what each call of it gives names to, and the statements it runs. */
+export interface Hook {
+  name: string
+  parameters: ts.NodeArray<ts.ParameterDeclaration>
+  /** Nothing for one that only gives back what an expression comes to. */
+  body: ts.Block | undefined
+  node: ts.Node
+}
+
 type Shared =
   ((ts.FunctionDeclaration | ts.MethodDeclaration) & { name: ts.Identifier }) | ts.ArrowFunction
 
@@ -48,6 +63,8 @@ export class SharedFunctions {
   readonly diagnostics: ir.Diagnostic[] = []
   /** The stores, whose refs and computed values the functions read and assign. */
   stores: Stores | undefined
+  /** What a function reads that is worked out before the app runs, as a frontend knows it. */
+  settled: Bindings['expression']
   private readonly read = new Map<Shared, Read | null>()
   private readonly named = new Map<string, Shared>()
   /** The functions of React contexts, which their providers declare. */
@@ -187,6 +204,23 @@ export class SharedFunctions {
       : undefined
   }
 
+  /**
+   * A hook of the app, written as a function or as a constant that is one, with the name it has:
+   * `function useCounter() {}` and `const useCounter = () => {}`.
+   */
+  hook(node: ts.Node): Hook | undefined {
+    const declaration = this.declarationOf(node)
+    if (!declaration || ts.isMethodDeclaration(declaration) || !isComposable(declaration))
+      return undefined
+    const { body } = declaration
+    return {
+      name: sharedName(declaration).text,
+      parameters: declaration.parameters,
+      body: body && ts.isBlock(body) ? body : undefined,
+      node: declaration,
+    }
+  }
+
   /** A function declared in a `.ts` file of the app, which is not a component or a native. */
   private declarationOf(node: ts.Node): Shared | undefined {
     const member = ts.isPropertyAccessExpression(node) ? this.stores?.member(node) : undefined
@@ -206,9 +240,10 @@ export class SharedFunctions {
     const source = declaration.getSourceFile()
     if (this.program.isSourceFileDefaultLibrary(source) || source.isDeclarationFile)
       return undefined
-    if (!/\.m?ts$/.test(source.fileName) || source.fileName.includes('/node_modules/')) {
-      return undefined
-    }
+    if (source.fileName.includes('/node_modules/')) return undefined
+    const isComponentFile = /\.tsx$/.test(source.fileName)
+    if (!isComponentFile && !/\.m?ts$/.test(source.fileName)) return undefined
+    if (isComponentFile && !isOwnFunction(declaration)) return undefined
     return arrow || (declaration as Shared)
   }
 
@@ -226,6 +261,7 @@ export class SharedFunctions {
         read: () => undefined,
         function: () => undefined,
         emission: () => undefined,
+        ...(this.settled && { expression: this.settled }),
       },
       locals: new Map(),
       variables: new Map(),
@@ -329,6 +365,18 @@ function escapes(node: ts.Node): boolean {
   if (ts.isTryStatement(node) && node.catchClause)
     return escapes(node.catchClause) || (!!node.finallyBlock && escapes(node.finallyBlock))
   return !!ts.forEachChild(node, (child) => escapes(child) || undefined)
+}
+
+/**
+ * A function at the top of a file of components that is not one of them: components are named
+ * with a capital, and what a component declares inside it is its own.
+ */
+function isOwnFunction(declaration: ts.Declaration): boolean {
+  const name = ts.getNameOfDeclaration(declaration)?.getText() ?? ''
+  const holder = ts.isVariableDeclaration(declaration)
+    ? declaration.parent.parent.parent
+    : declaration.parent
+  return ts.isSourceFile(holder) && /^[a-z_$]/.test(name)
 }
 
 function isComposable(declaration: Shared): boolean {

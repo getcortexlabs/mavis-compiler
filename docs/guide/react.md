@@ -1,6 +1,6 @@
 # Writing components in React
 
-A `.tsx` entry selects the React frontend. It checks JSX and hooks with TypeScript and generates SwiftUI for iOS and macOS or Compose for Android and desktop. Import the native elements from `@getcortexlabs/mavis-compiler-react/ui` and hooks from `react`. Each file exports one synchronous function component as its default export.
+A `.tsx` entry selects the React frontend. It checks JSX and hooks with TypeScript and generates SwiftUI for iOS and macOS or Compose for Android and desktop. Import the native elements from `@getcortexlabs/mavis-compiler-react/ui` and hooks from `react`. A file declares one synchronous function component or several, each shown by the name it is imported with. A file that is shown directly, as the entry is, is known by its default export, by the only component it exports or by the one named as the file.
 
 <<< ../../fixtures/counter/react/Counter.tsx [Counter.tsx]
 

@@ -119,6 +119,18 @@ export function evaluate(
   return fields
 }
 
+/** A constant that comes to text, a number or a boolean, as the value it has where it is read. */
+export function settledValue(
+  node: ts.Expression,
+  checker: ts.TypeChecker,
+): { kind: 'literal'; value: string | number | boolean } | undefined {
+  if (!(ts.isIdentifier(node) || ts.isPropertyAccessExpression(node))) return undefined
+  const value = evaluate(node, checker)
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? { kind: 'literal', value }
+    : undefined
+}
+
 export function propertyName(name: ts.PropertyName): string | undefined {
   return ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)
     ? name.text

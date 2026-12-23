@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, relative, sep } from 'node:path'
+import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import ts from 'typescript'
 import { readReactRoutes } from './router.js'
 import { componentFrontend, type Source } from '@getcortexlabs/mavis-compiler-frontend'
@@ -12,22 +13,58 @@ import {
 import { readSheet, type Sheet } from '@getcortexlabs/mavis-compiler-ui'
 import { ReactBindings } from './bindings.js'
 import { lowerComponent } from './component.js'
+import {
+  componentAt,
+  componentsOf,
+  declaredIn,
+  DEFAULT,
+  namesIn,
+  primaryOf,
+  shapeAt,
+  shapeOf,
+} from './components.js'
 import { folderName, PICTURES, reactNativeProject } from './native/project.js'
+import { settledValue } from './native/static.js'
 import { snapshotHandlers } from './snapshots.js'
 
 export { reactNativeProject, registeredComponent, registers } from './native/project.js'
+
+const makesContext = (path: string) => /\bcreateContext\b/.test(readFileSync(path, 'utf8'))
+
+/** Whether a file declares several components, whose types are then for all of them. */
+function declaresSeveral(path: string): boolean {
+  const shape = extname(path) === '.tsx' ? shapeAt(path) : undefined
+  return shape !== undefined && componentsOf(shape).size > 1
+}
 
 export const reactFrontend = componentFrontend({
   name: 'react',
   modulePath: (path) => path,
   named: folderName,
+  shares: declaresSeveral,
+  settles({ checker }) {
+    const projects = new Map<string, boolean>()
+    return (node) => {
+      const { fileName } = node.getSourceFile()
+      if (!projects.has(fileName))
+        projects.set(fileName, reactNativeProject(fileName) !== undefined)
+      const settled = projects.get(fileName) ? settledValue(node, checker) : undefined
+      if (!settled) return undefined
+      return typeof settled.value === 'string'
+        ? ir.text(settled.value)
+        : {
+            ...settled,
+            type: { kind: typeof settled.value === 'number' ? 'double' : 'boolean' },
+          }
+    }
+  },
   unreadable: 'export default function Invalid(props: any): any { return null }',
   options: {
     jsx: ts.JsxEmit.ReactJSX,
     allowImportingTsExtensions: true,
     noUncheckedSideEffectImports: false,
   },
-  read(file, path, diagnostics, paths, theme) {
+  read(file, path, diagnostics, paths, theme, component) {
     const syntax = ts.createSourceFile(
       path,
       file.text,
@@ -39,6 +76,24 @@ export const reactFrontend = componentFrontend({
     const sheet: Sheet = theme ? { rules: [], variables: theme } : { rules: [] }
     const sheets = new Set<string>()
     const app = reactNativeProject(path)
+    const shape = shapeOf(syntax)
+    const declared = makesContext(path) ? new Map<string, unknown>() : componentsOf(shape)
+    const primary = primaryOf(shape, path)
+    const own = component ?? primary
+    const shown = own === undefined ? undefined : declaredIn(shape, own)
+    /** What the component reads, so that it imports only what it shows of what its file does. */
+    const used = shown && namesIn(shown.fn)
+    /** Every component that the file names, whichever of its components shows it. */
+    const known = new Set<string>()
+    const resolveModule = (specifier: string, from: string) =>
+      ts.resolveModuleName(
+        specifier,
+        from,
+        { moduleResolution: ts.ModuleResolutionKind.Bundler, ...paths.options },
+        ts.sys,
+      ).resolvedModule?.resolvedFileName
+    const resolveLocal = (specifier: string, from: string) =>
+      paths.isLocal(specifier) ? resolveModule(specifier, from) : undefined
     for (const statement of syntax.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
         continue
@@ -68,29 +123,50 @@ export const reactFrontend = componentFrontend({
         continue
       }
       const clause = statement.importClause
-      const named =
-        clause?.namedBindings && ts.isNamedImports(clause.namedBindings)
-          ? clause.namedBindings.elements.filter(
-              ({ isTypeOnly, name }) => !isTypeOnly && /^[A-Z]/.test(name.text),
-            )
-          : []
-      const names = [...(clause?.name ? [clause.name] : []), ...named.map(({ name }) => name)]
-      if (!clause || clause.isTypeOnly || !names.length) continue
-      const resolved = ts.resolveModuleName(
-        specifier,
-        path,
-        { moduleResolution: ts.ModuleResolutionKind.Bundler, ...paths.options },
-        ts.sys,
-      ).resolvedModule?.resolvedFileName
-      if (
-        (resolved && extname(resolved) === '.tsx') ||
-        specifier.endsWith('.tsx') ||
-        (!resolved && !extname(specifier) && clause.name)
-      ) {
-        const isContext = !!resolved && /\bcreateContext\b/.test(readFileSync(resolved, 'utf8'))
-        for (const { text } of isContext ? names.slice(0, clause.name ? 1 : 0) : names)
-          imports.push({ name: text, from: resolved ?? specifier, span })
+      if (!clause || clause.isTypeOnly) continue
+      const wanted = [
+        ...(clause.name ? [{ local: clause.name.text, name: DEFAULT }] : []),
+        ...(clause.namedBindings && ts.isNamedImports(clause.namedBindings)
+          ? clause.namedBindings.elements
+              .filter(({ isTypeOnly }) => !isTypeOnly)
+              .map(({ name, propertyName }) => ({
+                local: name.text,
+                name: (propertyName ?? name).text,
+              }))
+          : []),
+      ]
+      const resolved = resolveModule(specifier, path)
+      if (!resolved) {
+        if (clause.name && (specifier.endsWith('.tsx') || !extname(specifier)))
+          imports.push({ name: clause.name.text, from: specifier, span })
+        continue
       }
+      for (const { local, name } of wanted) {
+        const found =
+          componentAt(resolved, name, resolveLocal) ??
+          (name === DEFAULT && extname(resolved) === '.tsx'
+            ? { file: resolved, component: undefined }
+            : undefined)
+        if (!found || (name !== DEFAULT && makesContext(found.file))) continue
+        known.add(local)
+        if (used && !used.has(local)) continue
+        imports.push({
+          name: local,
+          from: found.file,
+          span,
+          ...(found.component !== undefined && { component: found.component }),
+        })
+      }
+    }
+    for (const name of declared.keys()) {
+      known.add(name)
+      if (name === own || !used?.has(name)) continue
+      imports.push({
+        name,
+        from: path,
+        span: file.span(0, 0),
+        ...(name !== primary && { component: name }),
+      })
     }
     const routes = file.text.includes('RouterProvider') ? readReactRoutes(path) : undefined
     if (routes && 'routes' in routes)
@@ -120,7 +196,11 @@ export const reactFrontend = componentFrontend({
           variables: new Map(),
           span: (node) => file.span(node.getStart(source), node.end),
         }
-        const draft = lowerComponent(name, source, imported, sheets, bindings, context)
+        const draft = lowerComponent(name, source, imported, sheets, bindings, context, {
+          component,
+          known,
+          shares: declared.size > 1,
+        })
         return {
           ...draft,
           finish(component) {

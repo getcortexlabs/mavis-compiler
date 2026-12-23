@@ -5,7 +5,7 @@ description: 'Um composable do Vue ou um hook do React dá a cada componente que
 
 # Composables e hooks
 
-Um composable do Vue ou um hook do React é uma função de um arquivo `.ts` cujo nome começa com `use`. Ele guarda um estado próprio para cada componente que o chama, então cada chamada é escrita por extenso no lugar em que é feita. O que ele declara passa a ser do próprio componente, com os nomes que o componente desestrutura, e o que ele guarda só para si recebe um nome derivado do composable:
+Um composable do Vue ou um hook do React é uma função de um arquivo `.ts` cujo nome começa com `use`. No React, ele também pode ser declarado no arquivo `.tsx` que o chama e escrito como constante, como `const useCounter = () => { … }`. Ele guarda um estado próprio para cada componente que o chama, então cada chamada é escrita por extenso no lugar em que é feita. O que ele declara passa a ser do próprio componente, com os nomes que o componente desestrutura, e o que ele guarda só para si recebe um nome derivado do composable:
 
 ```ts [useCounter.ts]
 import { computed, ref, watch } from 'vue'

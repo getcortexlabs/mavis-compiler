@@ -34,7 +34,11 @@ export function declareModel(
 }
 
 /** An interface, or a type written as an object, is a model. Any other type is only a name. */
-export function declareType(statement: TypeDeclaration, context: Typing): PendingModel | undefined {
+export function declareType(
+  statement: TypeDeclaration,
+  context: Typing,
+  name = statement.name.text,
+): PendingModel | undefined {
   const unsupported = (message: string) =>
     refuse(context, statement.name, 'unsupported-type', message)
   if (statement.typeParameters) {
@@ -46,7 +50,7 @@ export function declareType(statement: TypeDeclaration, context: Typing): Pendin
       throw unsupported('A generic type is an interface or an object type, for now')
     }
     context.models.declareGeneric(owner, {
-      name: statement.name.text,
+      name,
       declaration: statement,
       typing: context,
     })
@@ -55,7 +59,7 @@ export function declareType(statement: TypeDeclaration, context: Typing): Pendin
   const type = context.checker.getTypeAtLocation(statement.name)
   if (ts.isTypeAliasDeclaration(statement)) {
     if (!ts.isTypeLiteralNode(statement.type)) return undefined
-    return declareModel(statement.name.text, statement.type, type, statement, context)
+    return declareModel(name, statement.type, type, statement, context)
   }
   for (const base of statement.heritageClauses?.flatMap(({ types }) => types) ?? []) {
     const symbol = context.checker.getSymbolAtLocation(base.expression)
@@ -77,7 +81,7 @@ export function declareType(statement: TypeDeclaration, context: Typing): Pendin
       )
     }
   }
-  return declareModel(statement.name.text, statement, type, statement, context)
+  return declareModel(name, statement, type, statement, context)
 }
 
 /**
@@ -231,14 +235,26 @@ export interface SharedModel {
 }
 
 /**
+ * A file whose types every component knows, and how it is read. One that holds components too is
+ * given a name, which tells its types from those of the same name of another file.
+ */
+export type SharedSource = [source: ts.SourceFile, typing: Typing, owner?: string]
+
+/**
  * The models of the files that components import their types from. Whatever else such a file
  * holds is left alone here: a component that imports it is refused where it does.
  */
-export function declareShared(sources: [ts.SourceFile, Typing][]): SharedModel[] {
-  const declared = sources.flatMap(([source, context]) =>
+export function declareShared(sources: SharedSource[]): SharedModel[] {
+  const times = new Map<string, number>()
+  for (const [source] of sources)
+    for (const { name } of source.statements.filter(isTypeDeclaration))
+      times.set(name.text, (times.get(name.text) ?? 0) + 1)
+  const declared = sources.flatMap(([source, context, owner]) =>
     source.statements.filter(isTypeDeclaration).map((statement) => {
       const diagnostics: ir.Diagnostic[] = []
-      const pending = recover(diagnostics, () => declareType(statement, context))
+      const written = statement.name.text
+      const name = owner !== undefined && times.get(written)! > 1 ? owner + written : written
+      const pending = recover(diagnostics, () => declareType(statement, context, name))
       return { statement, pending, context, diagnostics }
     }),
   )

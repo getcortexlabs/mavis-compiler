@@ -168,6 +168,254 @@ export interface Card { style?: Style }
   })
 })
 
+describe('a file of several components', () => {
+  const orders = {
+    'App.tsx': `import React, { memo, useState } from 'react'
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Badge, Button } from './components'
+import { colors } from './theme'
+
+type Order = { id: string; title: string; total: number; paid: boolean }
+
+interface RowProps {
+  order: Order
+  onOpen: (id: string) => void
+}
+
+const ORDERS: Order[] = [
+  { id: '1', title: 'Coffee', total: 4.5, paid: true },
+  { id: '2', title: 'Lunch', total: 18, paid: false },
+]
+
+const formatTotal = (value: number) => \`$\${value.toFixed(2)}\`
+const state = (paid: boolean) => (paid ? colors.done : colors.open)
+
+function countOpen(orders: Order[]): number {
+  return orders.filter((order) => !order.paid).length
+}
+
+function useOpened() {
+  const [opened, setOpened] = useState('')
+  return { opened, setOpened }
+}
+
+const Row = memo(({ order, onOpen }: RowProps) => (
+  <Pressable style={styles.row} onPress={() => onOpen(order.id)}>
+    <Text>{order.title}</Text>
+    <Text>{formatTotal(order.total)}</Text>
+    <Badge label={state(order.paid)} />
+  </Pressable>
+))
+
+function Header({ waiting }: { waiting: number }) {
+  return (
+    <View>
+      <Text>{waiting} open</Text>
+    </View>
+  )
+}
+
+const Empty: React.FC = () => <Text>No orders</Text>
+
+export default function App() {
+  const [orders, setOrders] = useState<Order[]>(ORDERS)
+  const { opened, setOpened } = useOpened()
+  return (
+    <View style={styles.page}>
+      <Header waiting={countOpen(orders)} />
+      <FlatList
+        data={orders}
+        keyExtractor={(order) => order.id}
+        renderItem={({ item }) => <Row order={item} onOpen={setOpened} />}
+        ListEmptyComponent={<Empty />}
+      />
+      <Text>{opened}</Text>
+      <Button title="Clear" onPress={() => setOrders([])} />
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, padding: 16 },
+  row: { flexDirection: 'row', justifyContent: 'space-between' },
+})
+`,
+    'theme.ts': `export const colors = { done: 'Paid', open: 'Open' }\n`,
+    'components/index.ts': `export { Button } from './Button'\nexport { default as Badge } from './Badge'\n`,
+    'components/Button.tsx': `import { Pressable, Text } from 'react-native'
+
+interface Props {
+  title: string
+  onPress: () => void
+}
+
+export const Button = ({ title, onPress }: Props) => (
+  <Pressable onPress={onPress}>
+    <Text>{title}</Text>
+  </Pressable>
+)
+`,
+    'components/Badge.tsx': `import React from 'react'
+import { Text } from 'react-native'
+
+const Badge = ({ label }: { label: string }) => <Text>{label}</Text>
+
+export default React.memo(Badge)
+`,
+  }
+  const names = (result: ReturnType<typeof build>, extension: string) =>
+    result.files.flatMap(({ path }) =>
+      path.endsWith(extension) ? [path.slice(path.lastIndexOf('/') + 1)] : [],
+    )
+
+  it('reads each one, the functions they call and the types they share', () => {
+    const result = build(project(orders), 'App.tsx', 'swiftui')
+    expect(result.diagnostics).toEqual([])
+    expect(names(result, '.swift')).toEqual(
+      expect.arrayContaining(['App.swift', 'Row.swift', 'Header.swift', 'Empty.swift']),
+    )
+    expect(file(result, 'Order.swift')).toContain('final class Order {')
+    expect(file(result, 'App.swift')).toContain('Header(waiting: countOpen(orders))')
+    expect(file(result, 'App.swift')).toContain('private func countOpen(_ orders: [Order]) -> Int')
+    expect(file(result, 'Row.swift')).toContain('return paid ? "Paid" : "Open"')
+  })
+
+  it('follows an index.ts to the file that declares a component', () => {
+    const result = build(project(orders), 'App.tsx', 'swiftui')
+    expect(file(result, 'Badge.swift')).toContain('struct Badge: View')
+    expect(file(result, 'Row.swift')).toContain('Badge(label: state(order.paid))')
+  })
+
+  it('gives a component a name of its own where the target has one of that name', () => {
+    const dir = project(orders)
+    const ios = build(dir, 'App.tsx', 'swiftui')
+    expect(names(ios, '.swift')).toContain('ButtonView.swift')
+    expect(file(ios, 'App.swift')).toContain('ButtonView(')
+    const android = build(dir, 'App.tsx', 'compose')
+    expect(android.diagnostics).toEqual([])
+    expect(names(android, '.kt')).toEqual(expect.arrayContaining(['Button.kt', 'RowView.kt']))
+    expect(file(android, 'App.kt')).toContain('RowView(')
+  })
+
+  it.runIf(hasSwift)('type-checks in Swift', { timeout: 60_000 }, () => {
+    const dir = project(orders)
+    expect(check(dir, build(dir, 'App.tsx', 'swiftui'))).toBe('')
+  })
+
+  const screen = (name: string, field: string) => `import { useState } from 'react'
+import { Text, View } from 'react-native'
+
+type Item = { id: string; ${field} }
+
+function Row({ item }: { item: Item }) {
+  return <Text>{item.id}</Text>
+}
+
+export function ${name}() {
+  const [item] = useState<Item>({ id: 'a', ${field.replace('string', "'b'").replace('boolean', 'true')} })
+  return (
+    <View>
+      <Row item={item} />
+    </View>
+  )
+}
+`
+
+  it('tells the components and the types of two files apart by their files', () => {
+    const result = build(
+      project({
+        'App.tsx': `import { View } from 'react-native'
+import { Orders } from './Orders'
+import { Tasks } from './Tasks'
+
+export function App() {
+  return (
+    <View>
+      <Orders />
+      <Tasks />
+    </View>
+  )
+}
+`,
+        'Orders.tsx': screen('Orders', 'name: string'),
+        'Tasks.tsx': screen('Tasks', 'done: boolean'),
+      }),
+      'App.tsx',
+      'swiftui',
+    )
+    expect(result.diagnostics).toEqual([])
+    expect(names(result, '.swift')).toEqual(
+      expect.arrayContaining([
+        'OrdersRow.swift',
+        'TasksRow.swift',
+        'OrdersItem.swift',
+        'TasksItem.swift',
+      ]),
+    )
+    expect(file(result, 'TasksRow.swift')).toContain('let item: TasksItem')
+  })
+
+  const several = `import { forwardRef } from 'react'
+import { Text } from 'react-native'
+
+export const One = () => <Text>One</Text>
+export const Two = () => <Text>Two</Text>
+export const Held = forwardRef<unknown, { value: string }>(({ value }, ref) => <Text>{value}</Text>)
+`
+
+  it('shows the one that is imported by its name', () => {
+    const result = build(
+      project({
+        'Several.tsx': several,
+        'App.tsx': `import { View } from 'react-native'
+import { One, Two } from './Several'
+
+export function App() {
+  return (
+    <View>
+      <One />
+      <Two />
+    </View>
+  )
+}
+`,
+      }),
+      'App.tsx',
+      'swiftui',
+    )
+    expect(result.diagnostics).toEqual([])
+    expect(names(result, '.swift')).toEqual(expect.arrayContaining(['One.swift', 'Two.swift']))
+  })
+
+  it('refuses a file of several that is shown as one, and a component that is given a ref', () => {
+    expect(messages(build(project({ 'Several.tsx': several }), 'Several.tsx', 'swiftui'))).toEqual([
+      'This file exports One, Two, Held and none is named as the file: export the one to show as the default',
+    ])
+    const held = build(
+      project({
+        'Several.tsx': several,
+        'App.tsx': `import { Text, View } from 'react-native'
+import { Held } from './Several'
+
+export function App() {
+  return (
+    <View>
+      <Text>Shown</Text>
+      <Held value="a" />
+    </View>
+  )
+}
+`,
+      }),
+      'App.tsx',
+      'swiftui',
+    )
+    expect(messages(held)).toEqual([
+      'A component that is given a ref with forwardRef is not supported yet',
+    ])
+  })
+})
+
 describe('the flexbox of React Native', () => {
   it('stands children along and across a box', () => {
     const files = component(

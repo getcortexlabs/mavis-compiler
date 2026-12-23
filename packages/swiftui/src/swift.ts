@@ -34,7 +34,8 @@ const KEYWORDS = new Set([
 
 const VIEW_MEMBERS = new Set(['body'])
 
-const USED_TYPES = new Set([
+/** The types of Swift and SwiftUI that generated views name, which no view or model is named as. */
+export const USED_TYPES: ReadonlySet<string> = new Set([
   'AnyHashable',
   'Array',
   'Bindable',
