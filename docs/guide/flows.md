@@ -57,4 +57,4 @@ On Android, each flow clears the app's data and opens it, reads the screen with 
 
 ## In CI
 
-The UI flows workflow plays the flows of the Expenses example every night, and when it is started by hand, for Vue, React and Dart, on an Android emulator and on an iOS simulator.
+The UI flows workflow plays the flows of the Expenses example every night, and when it is started by hand, for Vue, React, Dart, NativeScript-Vue and React Native, on an Android emulator and on an iOS simulator.
