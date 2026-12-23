@@ -7,6 +7,51 @@ import type { Expression } from './expression.js'
  * fills it. Otherwise it is as large as it is told, or as what it holds needs, and stands at one
  * end of the room or in its middle.
  */
+/**
+ * How far a view that is laid over the box of a stack stands from the sides of that box. Along an
+ * axis with both sides, it is as large as what they leave. Along one with neither, it stands at
+ * the start, or where `horizontal` and `vertical` say.
+ */
+export interface Pin {
+  top?: Inset
+  bottom?: Inset
+  leading?: Inset
+  trailing?: Inset
+  horizontal?: 'center' | 'end'
+  vertical?: 'center' | 'end'
+}
+
+/**
+ * How far from a side: a share of that side of the box, where 1 is all of it, and points, which
+ * may be less than none, added up.
+ */
+export interface Inset {
+  share?: number
+  points?: number
+  /** Points worked out as the app runs. */
+  measured?: Expression
+}
+
+/** The lengths of a pin that are worked out as the app runs. */
+export function pinnedLengths(pin: Pin | undefined): Expression[] {
+  if (!pin) return []
+  return [pin.top, pin.bottom, pin.leading, pin.trailing].flatMap((inset) => inset?.measured ?? [])
+}
+
+/** A pin with each of the lengths that are worked out as the app runs given by `change`. */
+export function repinned(pin: Pin, change: (length: Expression) => Expression): Pin {
+  const side = (inset: Inset | undefined): Inset | undefined =>
+    inset?.measured ? { ...inset, measured: change(inset.measured) } : inset
+  const { top, bottom, leading, trailing } = pin
+  return {
+    ...pin,
+    ...(top && { top: side(top) }),
+    ...(bottom && { bottom: side(bottom) }),
+    ...(leading && { leading: side(leading) }),
+    ...(trailing && { trailing: side(trailing) }),
+  }
+}
+
 export interface Style {
   /** A fraction of the available width. */
   maxWidth?: number
@@ -22,6 +67,8 @@ export interface Style {
   padding?: Edges
   /** Around it, taken out of the room it is given. */
   margin?: Edges
+  /** Where it stands over the stack that holds it, out of the flow of what the stack holds. */
+  pin?: Pin
   background?: Background
   /** Rounds its corners and cuts what it holds at them. */
   cornerRadius?: number

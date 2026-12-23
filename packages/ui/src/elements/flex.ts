@@ -1,6 +1,7 @@
 import type * as ir from '@getcortexlabs/mavis-compiler-ir'
+import type { Node } from '../element.js'
 import type { ElementReader } from './reader.js'
-import type { Room } from './room.js'
+import type { Over, Room } from './room.js'
 
 const EXTENTS = { vertical: 'height', horizontal: 'width' } as const
 const ACROSS = { vertical: 'horizontal', horizontal: 'vertical' } as const
@@ -29,7 +30,38 @@ export function flexed(element: ElementReader, style: ir.Style): Omit<ir.Stack, 
   const along = isBounded ? 'flex' : 'content'
   const room: Room =
     axis === 'vertical' ? { width: line, height: along } : { width: along, height: line }
-  const children = element.children(room)
+  const { flow, pinned } = apart(element.nodes(), (component) => element.rootOf(component))
+  const children = flow.flatMap((child) => element.place(child, room) ?? [])
+  const { top = 0, bottom = 0, leading = 0, trailing = 0 } = style.padding ?? {}
+  const sides = {
+    vertical: { before: top, after: bottom },
+    horizontal: { before: leading, after: trailing },
+  }
+  const lengthwise: Over = {
+    over:
+      distribution === 'center' || distribution === 'end'
+        ? distribution
+        : distribution
+          ? AROUND[distribution]
+          : 'start',
+    ...sides[axis],
+  }
+  const crosswise: Over = {
+    over: stands === 'stretch' ? 'start' : stands,
+    across: true,
+    ...sides[axis === 'vertical' ? 'horizontal' : 'vertical'],
+  }
+  const over: Room =
+    axis === 'vertical'
+      ? { width: crosswise, height: lengthwise }
+      : { width: lengthwise, height: crosswise }
+  const laid = (behind: boolean) => {
+    const views = pinned
+      .filter((each) => each.behind === behind)
+      .flatMap(({ node }) => element.place(node, over) ?? [])
+    return views.length > 0 ? views : undefined
+  }
+  const [under, above] = [laid(true), laid(false)]
   const usual = stands === 'stretch' ? 'start' : stands
   const isMixed = usual !== 'center' && children.some((child) => isCentered(child, across))
   return {
@@ -39,7 +71,99 @@ export function flexed(element: ElementReader, style: ir.Style): Omit<ir.Stack, 
     ...(isBounded && distribution && { distribution }),
     ...(hugs && { align: isMixed ? 'center' : usual }),
     children: isMixed ? children.map((child) => standing(child, across, usual)) : children,
+    ...(under && { under }),
+    ...(above && { over: above }),
+    ...((under || above) && element.clips && { clips: true as const }),
     span: element.span,
+  }
+}
+
+/** Where a view with no side stands along a box whose room is shared out among what it holds. */
+const AROUND = { between: 'start', around: 'center', evenly: 'center' } as const
+
+type RootOf = (component: string) => Node | undefined
+
+/**
+ * Whether a node is laid over the box that holds it: an element that says so, or a component
+ * whose root does, whatever holds.
+ */
+function isPinned(node: Node, rootOf: RootOf, seen: readonly string[] = []): boolean {
+  if (node.kind === 'element') return node.attributes.some(({ name }) => name === 'pinned')
+  if (node.kind === 'when') {
+    const shown = [...node.then, ...node.else]
+    return shown.length > 0 && shown.every((each) => isPinned(each, rootOf, seen))
+  }
+  if (node.kind !== 'instance' || seen.includes(node.shown.component)) return false
+  const root = rootOf(node.shown.component)
+  return root !== undefined && isPinned(root, rootOf, [...seen, node.shown.component])
+}
+
+/** The order a view laid over a box is drawn in, among the others: 0 unless it says. */
+function orderOf(node: Node, rootOf: RootOf): number {
+  if (node.kind === 'when')
+    return [...node.then, ...node.else].map((each) => orderOf(each, rootOf)).find(Boolean) ?? 0
+  if (node.kind === 'each')
+    return node.children.map((each) => orderOf(each, rootOf)).find(Boolean) ?? 0
+  if (node.kind === 'instance') {
+    const root = rootOf(node.shown.component)
+    return root?.kind === 'element' ? orderOf(root, rootOf) : 0
+  }
+  const told = node.kind === 'element' && node.attributes.find(({ name }) => name === 'zIndex')
+  return told && told.value.kind === 'literal' ? Number(told.value.value) || 0 : 0
+}
+
+interface Laid {
+  node: Node
+  behind: boolean
+}
+
+/**
+ * What a box holds, apart: the children that flow in it, and the ones laid over it. A condition
+ * or a list that holds both is read once for each kind. One that is laid over the box is drawn
+ * behind what flows when it comes before all of it, or when its `zIndex` is less than none.
+ */
+function apart(nodes: readonly Node[], rootOf: RootOf): { flow: Node[]; pinned: Laid[] } {
+  const split = (node: Node): { flowing?: Node; laid?: Node } => {
+    if (node.kind === 'when') {
+      const then = node.then.map(split)
+      const otherwise = node.else.map(split)
+      const part = (kind: 'flowing' | 'laid') => ({
+        ...node,
+        then: then.flatMap((each) => each[kind] ?? []),
+        else: otherwise.flatMap((each) => each[kind] ?? []),
+      })
+      const [flowing, laid] = [part('flowing'), part('laid')]
+      const holds = (each: typeof flowing) => each.then.length + each.else.length > 0
+      if (!holds(laid)) return { flowing: node }
+      return { ...(holds(flowing) && { flowing }), laid }
+    }
+    if (node.kind === 'each') {
+      const parts = node.children.map(split)
+      const laid = parts.flatMap((each) => each.laid ?? [])
+      const flowing = parts.flatMap((each) => each.flowing ?? [])
+      if (laid.length === 0) return { flowing: node }
+      return {
+        ...(flowing.length > 0 && { flowing: { ...node, children: flowing } }),
+        laid: { ...node, children: laid },
+      }
+    }
+    return isPinned(node, rootOf) ? { laid: node } : { flowing: node }
+  }
+  const flow: Node[] = []
+  const pinned: (Laid & { order: number })[] = []
+  for (const node of nodes) {
+    const { flowing, laid } = split(node)
+    if (laid) {
+      const order = orderOf(laid, rootOf)
+      pinned.push({ node: laid, order, behind: order < 0 || (order === 0 && flow.length === 0) })
+    }
+    if (flowing) flow.push(flowing)
+  }
+  return {
+    flow,
+    pinned: pinned
+      .map((each, index) => ({ ...each, index }))
+      .sort((one, other) => one.order - other.order || one.index - other.index),
   }
 }
 

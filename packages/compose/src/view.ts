@@ -145,6 +145,7 @@ function modifier(
   ctx: Context,
   stretches = true,
   horizontalScroll = false,
+  clips?: boolean,
 ): string {
   let m = base + inParent(s, parent)
   const topInset = (edge: ir.Edges | undefined) =>
@@ -204,9 +205,14 @@ function modifier(
       : s.glass.variant === 'clear'
         ? 'MvGlass.copy(alpha = 0.66f)'
         : 'MvGlass.copy(alpha = 0.90f)'
-    m += `.clip(${shape}).background(${surface})`
+    m +=
+      clips === false
+        ? `.background(${surface}, ${shape})`
+        : `.clip(${shape}).background(${surface})`
   } else {
-    if (s.corners || corners || s.cornerRadius !== undefined) m += `.clip(${shape})`
+    const rounded = s.corners || corners || s.cornerRadius !== undefined
+    const within = clips === false && rounded ? `, ${shape}` : ''
+    if (clips ?? rounded) m += `.clip(${shape})`
     const mixed = [s.background, ...ir.changes(s, 'background').cases.map((c) => c.value)].some(
       (value) => value && 'stops' in value,
     )
@@ -215,8 +221,8 @@ function modifier(
       const ink = c ? color(c) : 'Color.Transparent'
       return mixed ? `androidx.compose.ui.graphics.SolidColor(${ink})` : ink
     })
-    if (behind) m += `.background(${behind})`
-    else if (s.background) m += `.background(${paint(s.background)})`
+    if (behind) m += `.background(${behind}${within})`
+    else if (s.background) m += `.background(${paint(s.background)}${within})`
   }
   m += edged(s, ctx, shape)
   if (s.minWidth || s.minHeight)
@@ -447,6 +453,29 @@ interface BackAction {
   optional?: boolean
 }
 
+/** How far from the sides of its stack a view stands, as what lays it there is told. */
+function pinned(pin: ir.Pin, ctx: Context): string {
+  const inset = ({ share, points, measured }: ir.Inset): string => {
+    const lengths = [
+      ...(measured ? [`(${expr(measured, ctx)}).dp`] : []),
+      ...(points !== undefined && (points !== 0 || !measured) ? [`(${points}).dp`] : []),
+    ]
+    return `MvInset(${[
+      ...(lengths.length > 0 ? [`points = ${lengths.join(' + ')}`] : []),
+      ...(share ? [`share = ${share}f`] : []),
+    ].join(', ')})`
+  }
+  const sides = { top: 'top', bottom: 'bottom', leading: 'start', trailing: 'end' } as const
+  const stands = { center: '0.5f', end: '1f' }
+  return [
+    ...(Object.keys(sides) as (keyof typeof sides)[]).flatMap((side) =>
+      pin[side] ? [`${sides[side]} = ${inset(pin[side])}`] : [],
+    ),
+    ...(pin.horizontal ? [`horizontal = ${stands[pin.horizontal]}`] : []),
+    ...(pin.vertical ? [`vertical = ${stands[pin.vertical]}`] : []),
+  ].join(', ')
+}
+
 export function view(
   node: ir.View,
   out: ir.Writer,
@@ -455,6 +484,14 @@ export function view(
   base = 'Modifier',
   back?: BackAction,
 ): void {
+  if ('style' in node && node.style.pin) {
+    const { pin, ...style } = node.style
+    const covers = style.background || style.glass ? ', covers = true' : ''
+    out.block(`MvPinned(MvPin(${pinned(pin, { ...scope, span: node.span })})${covers}) {`, () =>
+      view({ ...node, style } as ir.View, out, scope, 'box', base, back),
+    )
+    return
+  }
   const ctx = { ...scope, span: node.span }
   const read = (e: ir.Expression) => expr(e, ctx)
   const children = (list: ir.View[], inside: Parent, backAction?: BackAction) =>
@@ -575,6 +612,7 @@ export function view(
           ctx,
           parent !== 'row' || shows(node),
           node.kind === 'scroll' && node.axis === 'horizontal',
+          node.kind === 'stack' && (node.under || node.over) ? node.clips === true : undefined,
         ) +
         natural +
         described(node, read)
@@ -904,17 +942,30 @@ export function view(
           }[node.axis][node.align ?? 'center']
           const align = `${column ? 'horizontal' : 'vertical'}Alignment = Alignment.${stands}`
           const space = column ? 'verticalArrangement' : 'horizontalArrangement'
-          out.block(`${container}(${m}, ${align}, ${space} = ${arrangement(node)}) {`, () =>
-            node.children.forEach((child, index) => {
-              const weight = node.weights?.[index]
-              if (!weight) view(child, out, ctx, column ? 'column' : 'row')
-              else
-                out.block(
-                  `Box(Modifier.weight(${weight}f), contentAlignment = Alignment.Center) {`,
-                  () => view(child, out, ctx, 'box'),
-                )
-            }),
-          )
+          const flow = (held: string) =>
+            out.block(`${container}(${held}, ${align}, ${space} = ${arrangement(node)}) {`, () =>
+              node.children.forEach((child, index) => {
+                const weight = node.weights?.[index]
+                if (!weight) view(child, out, ctx, column ? 'column' : 'row')
+                else
+                  out.block(
+                    `Box(Modifier.weight(${weight}f), contentAlignment = Alignment.Center) {`,
+                    () => view(child, out, ctx, 'box'),
+                  )
+              }),
+            )
+          if (!node.under && !node.over) flow(m)
+          else {
+            const { padding } = node.style
+            out.block(
+              `MvOverlaid(${m}${padding ? `, padding = ${padded(padding)}` : ''}) {`,
+              () => {
+                children(node.under ?? [], undefined)
+                flow('Modifier')
+                children(node.over ?? [], undefined)
+              },
+            )
+          }
         }
       }
       if (inks(node.style))

@@ -163,6 +163,7 @@ export const swiftui: Backend = {
           if ('style' in node && node.style.fontFamily) native.add('MvBundledFont')
           if (node.kind === 'picture') native.add('MvPicture')
           if (node.kind === 'vector') native.add('MvVector')
+          if (node.kind === 'stack' && (node.under || node.over)) native.add('MvPinned')
           if (node.kind === 'scroll' && node.pageScroll) native.add('MvPageScroll')
           if (node.kind === 'input' && node.maxLength) native.add('MvLimitedText')
           if (node.kind === 'datePicker' && !node.time) native.add('MvCivilDatePicker')
@@ -180,18 +181,20 @@ export const swiftui: Backend = {
               ? [helper, 'MvSame']
               : helper === 'MvPicture'
                 ? [helper, 'MvPictureCache', 'MvDecodedPicture']
-                : helper === 'MvVector'
-                  ? [
-                      helper,
-                      'MvPen',
-                      'MvPaint',
-                      'MvInk',
-                      'MvStop',
-                      'MvVectorFit',
-                      'MvColorText',
-                      'MvPathData',
-                    ]
-                  : [helper]
+                : helper === 'MvPinned'
+                  ? [helper, 'MvInset']
+                  : helper === 'MvVector'
+                    ? [
+                        helper,
+                        'MvPen',
+                        'MvPaint',
+                        'MvInk',
+                        'MvStop',
+                        'MvVectorFit',
+                        'MvColorText',
+                        'MvPathData',
+                      ]
+                    : [helper]
       for (const c of [
         ...module.components,
         ...module.models,

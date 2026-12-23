@@ -29,6 +29,30 @@ const SYMBOLS: Record<ir.SymbolName, string> = {
   star: 'star.fill',
 }
 
+/** How far from the sides of its stack a view stands, as what lays it there is told. */
+function pinned(pin: ir.Pin, site: Site): string {
+  const inset = ({ share, points, measured }: ir.Inset): string => {
+    const lengths = [
+      ...(measured ? [`CGFloat(${expression(measured, site)})`] : []),
+      ...(points !== undefined && (points !== 0 || !measured) ? [String(points)] : []),
+    ]
+    return `MvInset(${[
+      ...(lengths.length > 0 ? [`points: ${lengths.join(' + ')}`] : []),
+      ...(share ? [`share: ${share}`] : []),
+    ].join(', ')})`
+  }
+  const sides = (['top', 'bottom', 'leading', 'trailing'] as const).flatMap((side) =>
+    pin[side] ? [`${side}: ${inset(pin[side])}`] : [],
+  )
+  const horizontal = { center: '.center', end: '.trailing' }
+  const vertical = { center: '.center', end: '.bottom' }
+  return [
+    ...sides,
+    ...(pin.horizontal ? [`horizontal: ${horizontal[pin.horizontal]}`] : []),
+    ...(pin.vertical ? [`vertical: ${vertical[pin.vertical]}`] : []),
+  ].join(', ')
+}
+
 export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: string): void {
   const site = at(parent, node.span)
   const views = (nodes: ir.View[], inside = site) => {
@@ -37,6 +61,13 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
   const modified = (lines: string[], isOpen: boolean) => {
     if (isOpen) out.indent(() => lines.forEach((line) => out.line(line)))
     else lines.forEach((line) => out.line(line))
+  }
+  if (isBoxed(node) && node.style.pin) {
+    const { pin, ...style } = node.style
+    out.block(`MvPinned(${pinned(pin, site)}) {`, () =>
+      view({ ...node, style } as ir.View, out, { ...parent, within: undefined }, barVisibility),
+    )
+    return
   }
   if (isBoxed(node) && node.style.glassSpacing !== undefined) {
     const { glassSpacing, ...style } = node.style
@@ -303,7 +334,19 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       break
     case 'stack': {
       const stack = node.axis === 'vertical' ? 'VStack' : 'HStack'
-      const { inner, outer } = modifiers(node, site)
+      const laid = (modifier: string, shown: ir.View[] | undefined) => {
+        if (!shown) return undefined
+        const drawn = new ir.Writer()
+        drawn.block(`.${modifier} {`, () => {
+          for (const each of shown) view(each, drawn, { ...site, within: undefined })
+        })
+        return drawn.toString().trimEnd()
+      }
+      const { inner, outer } = modifiers(node, site, {
+        under: laid('background', node.under),
+        over: laid('overlay', node.over),
+        clips: node.clips,
+      })
       const across = side(node)
       const open = node.weights
         ? `MvWeightedStack(axis: .${node.axis}, weights: [${node.weights.join(', ')}]) {`

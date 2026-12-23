@@ -4,6 +4,7 @@ import type { Span } from './span.js'
 import type { CountedLoop, Statement } from './statement.js'
 import type { Type } from './type.js'
 import { drawnValues } from './drawing.js'
+import { pinnedLengths } from './style.js'
 import { controlRead } from './view.js'
 import type {
   Access,
@@ -534,6 +535,7 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
     visitor.view?.(node)
     const read = (value: Expression) => visitExpression(value, node.span, visitor)
     if ('style' in node) for (const size of Object.values(node.style.measured ?? {})) read(size)
+    if ('style' in node) for (const length of pinnedLengths(node.style.pin)) read(length)
     if ('style' in node) for (const { condition } of node.style.when ?? []) read(condition)
     if ('style' in node) for (const value of accessed(node.access)) read(value)
     const binding = (value: ControlValue, span = node.span) => {
@@ -588,8 +590,12 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         read(node.title)
         visitViews(node.children, visitor)
         break
-      case 'form':
       case 'stack':
+        visitViews(node.under ?? [], visitor)
+        visitViews(node.children, visitor)
+        visitViews(node.over ?? [], visitor)
+        break
+      case 'form':
       case 'layers':
         visitViews(node.children, visitor)
         break

@@ -462,9 +462,7 @@ describe('the flexbox of React Native', () => {
   it('refuses what it cannot lay out', () => {
     const view = (style: string) =>
       refused(component(`<View style={styles.box} />`, { styles: `box: { ${style} }` }))
-    expect(view(`position: 'absolute'`)).toEqual([
-      'position is not supported on React Native views yet',
-    ])
+    expect(view(`position: 'static'`)).toEqual(["position: 'static' is not supported yet"])
     expect(view(`flex: 2`)).toEqual(['What grows takes an equal share for now, as with flex: 1'])
     expect(view(`flexWrap: 'wrap'`)).toEqual([
       'flexWrap is not supported on React Native views yet',

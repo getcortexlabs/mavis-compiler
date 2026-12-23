@@ -701,6 +701,7 @@ export const compose: ir.Backend = {
     let advancedFields = false
     let pictures = false,
       vectors = false,
+      pinned = false,
       sharedImages = false,
       statusBar = false
     let networkImages = false
@@ -744,6 +745,7 @@ export const compose: ir.Backend = {
             advancedFields = true
           if (n.kind === 'web' || n.kind === 'video' || n.kind === 'map') media.add(n.kind)
           if (n.kind === 'vector') vectors = true
+          if (n.kind === 'stack' && (n.under || n.over)) pinned = true
           if (n.kind === 'picture') {
             pictures = true
             if (
@@ -1080,6 +1082,7 @@ export const compose: ir.Backend = {
         template(platform === 'mobile' ? 'MavisImageAndroid.kt' : 'MavisImageDesktop.kt'),
       )
     }
+    if (pinned) own('designsystem', 'Pinned.kt', template('MavisPinned.kt'))
     if (vectors)
       own(
         'designsystem',

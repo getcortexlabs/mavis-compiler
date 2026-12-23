@@ -4,7 +4,7 @@ import type { Attribute, Element, Event, Model, Node } from '../element.js'
 import { cascade, type Ancestor, type Case } from '../style/cascade.js'
 import { propertyOf, type Alignment, type Declared } from '../style/declared.js'
 import { CODE, type Sheet } from '../style/sheet.js'
-import type { Room } from './room.js'
+import type { Offer, Over, Room } from './room.js'
 
 const NEEDED = { string: 'a string', boolean: 'a boolean', number: 'a number' }
 
@@ -105,6 +105,7 @@ export interface Reading {
   isRoot: boolean
   /** The elements that hold it in the template of its component, from the outermost. */
   ancestors?: readonly Ancestor[]
+  rootOf?(component: string): Node | undefined
   resolve(
     child: Node,
     room: Room,
@@ -141,7 +142,11 @@ export class ElementReader {
     this.unread = new Set([...element.attributes, ...element.events])
     for (const attribute of read) this.unread.delete(attribute)
     if (element.model) this.unread.add(element.model)
+    this.clips = this.boolean('clips') === true
   }
+
+  /** Whether what the element holds is cut at its edges, which a box with views laid over it reads. */
+  readonly clips: boolean
 
   get span(): ir.Span {
     return this.element.span
@@ -391,6 +396,92 @@ export class ElementReader {
     return found && ir.isNumeric(ir.present(found.value.type)) ? found : undefined
   }
 
+  /** What the element says of standing over what holds it, read once. */
+  private pinning?: { pin: ir.Pin | undefined }
+
+  /**
+   * Where an element that is laid over what holds it stands. Each side is a number of points,
+   * which may be less than none, or a percentage of the box it is laid over, and its margin
+   * moves it further from the side. With no side along an axis, it stands inside the padding of
+   * the box, where what flows in the box would start.
+   */
+  private pin(): ir.Pin | undefined {
+    if (this.pinning) return this.pinning.pin
+    const { attributes } = this.element
+    const told = this.take(attributes, 'pinned')
+    this.take(attributes, 'zIndex')
+    const side = (name: string): ir.Inset | undefined => {
+      const attribute = this.take(attributes, name)
+      if (!attribute) return undefined
+      const { value } = attribute
+      const text = value.kind === 'literal' ? String(value.value).trim() : undefined
+      const percent = text === undefined ? undefined : /^(-?\d*\.?\d+)%$/.exec(text)?.[1]
+      if (percent !== undefined) return { share: Number(percent) / 100 }
+      if (text !== undefined && text !== '' && Number.isFinite(Number(text)))
+        return { points: Number(text) }
+      if (text === undefined && ir.isNumeric(value.type)) return { measured: value }
+      this.refuse(
+        CODE,
+        `${attribute.written ?? attribute.name} is a number of points or a percentage, where a view is laid over another`,
+      )
+      return undefined
+    }
+    const margin = (name: string): number => {
+      const { value } = this.take(attributes, name) ?? {}
+      return value?.kind === 'literal' ? Number(value.value) || 0 : 0
+    }
+    const { width, height } = this.reading.room
+    const over = (offer: Offer) =>
+      typeof offer === 'object' && 'over' in offer ? offer : undefined
+    const self = this.flex.self
+    const along = (offer: Over | undefined, near: string, far: string) => {
+      const sides = { near: side(`pin${near}`), far: side(`pin${far}`) }
+      const margins = { near: margin(`pinMargin${near}`), far: margin(`pinMargin${far}`) }
+      const moved = (inset: ir.Inset, by: number): ir.Inset =>
+        by === 0 ? inset : { ...inset, points: (inset.points ?? 0) + by }
+      if (sides.near || sides.far)
+        return {
+          near: sides.near && moved(sides.near, margins.near),
+          far: sides.far && moved(sides.far, margins.far),
+        }
+      if (!offer) return {}
+      const stands = offer.across && self && self !== 'stretch' ? self : offer.over
+      if (stands === 'center') return { stands }
+      const from = stands === 'end' ? 'far' : 'near'
+      const points = (stands === 'end' ? offer.after : offer.before) + margins[from]
+      return { ...(points !== 0 && { [from]: { points } }), ...(stands === 'end' && { stands }) }
+    }
+    const across = along(over(width), 'Left', 'Right')
+    const down = along(over(height), 'Top', 'Bottom')
+    if (!told) return (this.pinning = { pin: undefined }).pin
+    if (!over(width) || !over(height)) {
+      this.refuse(
+        CODE,
+        `${this.element.written ?? this.element.tag} with position: 'absolute' is laid over the View that holds it, and nothing holds it here: put it inside a View`,
+      )
+      return (this.pinning = { pin: undefined }).pin
+    }
+    const pin: ir.Pin = {
+      ...(down.near && { top: down.near }),
+      ...(down.far && { bottom: down.far }),
+      ...(across.near && { leading: across.near }),
+      ...(across.far && { trailing: across.far }),
+      ...(across.stands && !across.far && { horizontal: across.stands }),
+      ...(down.stands && !down.far && { vertical: down.stands }),
+    }
+    return (this.pinning = { pin }).pin
+  }
+
+  /** Over what holds it, an element is as large as it is told, as its two sides leave, or as it needs. */
+  private laidOver(axis: 'width' | 'height', size: number | undefined): { extent?: ir.Extent } {
+    this.untaken.delete(AXES[axis].alignment)
+    const pin = this.pin()
+    const [near, far] =
+      axis === 'width' ? (['leading', 'trailing'] as const) : (['top', 'bottom'] as const)
+    if (size !== undefined || this.measure(axis)) return { extent: size }
+    return this.flex.whole.has(axis) || (pin?.[near] && pin[far]) ? { extent: 'fill' } : {}
+  }
+
   /** How the element is sized, placed and drawn in the room it has. */
   box(): ir.Style {
     const { declared } = this
@@ -424,6 +515,7 @@ export class ElementReader {
       vertical: down.position,
       padding: edges('padding'),
       margin: edges('margin'),
+      pin: this.pin(),
       background: declared.backgroundColor,
       corners: Array.isArray(declared.borderRadius) ? declared.borderRadius : undefined,
       cornerRadius:
@@ -603,6 +695,11 @@ export class ElementReader {
     return this.element.children
   }
 
+  /** The root of a component that the app declares, as its template says it. */
+  rootOf(component: string): Node | undefined {
+    return this.reading.rootOf?.(component)
+  }
+
   place(child: Node, room: Room): ir.View | undefined {
     return this.reading.resolve(child, room)
   }
@@ -667,6 +764,7 @@ export class ElementReader {
   private along(axis: 'width' | 'height'): { extent?: ir.Extent; position?: ir.Placement } {
     const offer = this.reading.room[axis]
     const size = this.declared[axis]
+    if (typeof offer === 'object' && 'over' in offer) return this.laidOver(axis, size)
     if (this.flexes) return this.flexed(axis, size)
     if (offer === 'flex' || (typeof offer === 'object' && 'stands' in offer)) {
       const stands = typeof offer === 'object' ? offer.stands : undefined
@@ -702,6 +800,7 @@ export class ElementReader {
     size: number | undefined,
   ): { extent?: ir.Extent; position?: ir.Placement } {
     const given = this.reading.room[axis]
+    if (typeof given === 'object' && 'over' in given) return this.laidOver(axis, size)
     const offer =
       given === 'room' ? (axis === 'height' ? 'flex' : { stands: 'stretch' as const }) : given
     this.untaken.delete(AXES[axis].alignment)

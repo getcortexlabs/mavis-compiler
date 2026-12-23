@@ -96,6 +96,8 @@ export interface Placing {
   gives(component: string, given: Given, into: ir.View[]): void
   /** Told of every slot that is placed, with the room that it has. */
   places(slot: ir.Slot, room: Room): void
+  /** The root of a component that the app declares, as its template says it. */
+  rootOf?(component: string): Node | undefined
 }
 
 export function resolveView(

@@ -78,7 +78,7 @@ export declare function Switch(props: ViewProps & { value?: boolean; onValueChan
 export declare function ActivityIndicator(props: ViewProps & { animating?: boolean; color?: string; size?: 'small' | 'large' | number }): ReactElement
 export declare function StatusBar(props: { barStyle?: string }): ReactElement
 export declare function Image(props: ViewProps & { source: ImageSourcePropType; resizeMode?: string; alt?: string }): ReactElement
-export declare const StyleSheet: { create<T extends Record<string, Any>>(styles: T): T; hairlineWidth: number }
+export declare const StyleSheet: { create<T extends Record<string, Any>>(styles: T): T; hairlineWidth: number; absoluteFill: Any; absoluteFillObject: Any }
 export declare const AppRegistry: { registerComponent(name: string, component: () => unknown): void }
 declare global { function require(path: string): number }
 `,

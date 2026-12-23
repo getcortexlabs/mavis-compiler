@@ -543,6 +543,7 @@ export function placeComponents<T extends LayoutDraft>(
     sheet: owner.sheet,
     room,
     isRoot,
+    rootOf: (component) => byName.get(component)?.root,
     shows({ component, span }, room, screenSlot) {
       shown.set(component, [
         ...(shown.get(component) ?? []),

@@ -104,6 +104,7 @@ export function slotHolders(
 export function heldViews(node: View): View[] {
   switch (node.kind) {
     case 'stack':
+      return [...(node.under ?? []), ...node.children, ...(node.over ?? [])]
     case 'layers':
     case 'form':
     case 'section':

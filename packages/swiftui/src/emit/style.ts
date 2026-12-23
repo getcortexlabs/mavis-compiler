@@ -56,7 +56,17 @@ export function background(paint: ir.Background): string {
   return `SwiftUI.LinearGradient(stops: [${stops.join(', ')}], startPoint: .${start}, endPoint: .${end})`
 }
 
-export function modifiers(node: ir.Boxed, site: Site): Modifiers {
+/** What is laid over the box of a stack, written as the modifiers that draw it there. */
+export interface Layered {
+  /** Behind what the stack holds, over its background. */
+  under?: string
+  /** Over what the stack holds. */
+  over?: string
+  /** Whether what is laid over it is cut at its edges. */
+  clips?: boolean
+}
+
+export function modifiers(node: ir.Boxed, site: Site, layered: Layered = {}): Modifiers {
   const { style } = node
   const inside = content(node)
   if (style.glass) site.needs.add('glass')
@@ -111,12 +121,14 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
     ),
     ...frame(filled.map(infinite), only(inside, filled)),
     ...least(style),
+    ...(layered.under ? [layered.under] : []),
     ...(changes('background')
       ? [`.background(${choose('background', paint)})`]
       : style.background
         ? [`.background(${background(style.background)})`]
         : []),
     ...(style.glass ? [glass(style.glass)] : []),
+    ...(layered.over && layered.clips ? [layered.over] : []),
     ...(corners
       ? [
           `.clipShape(.rect(topLeadingRadius: ${corners[0]}, bottomLeadingRadius: ${corners[3]}, bottomTrailingRadius: ${corners[2]}, topTrailingRadius: ${corners[1]}))`,
@@ -125,7 +137,9 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
         ? [`.clipShape(.rect(cornerRadius: ${choose('cornerRadius', (r) => String(r ?? 0))}))`]
         : style.cornerRadius
           ? [`.clipShape(.rect(cornerRadius: ${style.cornerRadius}))`]
-          : []),
+          : layered.clips
+            ? ['.clipped()']
+            : []),
     ...edged(
       style,
       choose,
@@ -133,6 +147,7 @@ export function modifiers(node: ir.Boxed, site: Site): Modifiers {
         ? choose('cornerRadius', (r) => String(r ?? 0))
         : String(style.cornerRadius ?? 0),
     ),
+    ...(layered.over && !layered.clips ? [layered.over] : []),
     ...shadowed(style, choose),
     ...(style.scaleX !== undefined || style.scaleY !== undefined
       ? [`.scaleEffect(x: ${style.scaleX ?? 1}, y: ${style.scaleY ?? 1})`]

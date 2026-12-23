@@ -126,6 +126,15 @@ export interface Stack {
    */
   align?: Placement
   children: View[]
+  /**
+   * Views laid over the box of the stack, out of the flow of its children and with no part in its
+   * size: `under` behind its children, over its background, and `over` in front of them. Each
+   * stands as the `pin` of its style says, and a later one is drawn over an earlier.
+   */
+  under?: View[]
+  over?: View[]
+  /** What it holds and what is laid over it is cut at its edges. */
+  clips?: true
   style: Style
   span: Span
 }
