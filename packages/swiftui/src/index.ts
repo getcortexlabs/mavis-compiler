@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import {
+  NAMED_COLORS,
   withFreeNames,
   holdsObjects,
   visitViews,
@@ -161,6 +162,7 @@ export const swiftui: Backend = {
           if (node.kind === 'stack' && node.weights) native.add('MvWeightedStack')
           if ('style' in node && node.style.fontFamily) native.add('MvBundledFont')
           if (node.kind === 'picture') native.add('MvPicture')
+          if (node.kind === 'vector') native.add('MvVector')
           if (node.kind === 'scroll' && node.pageScroll) native.add('MvPageScroll')
           if (node.kind === 'input' && node.maxLength) native.add('MvLimitedText')
           if (node.kind === 'datePicker' && !node.time) native.add('MvCivilDatePicker')
@@ -178,7 +180,18 @@ export const swiftui: Backend = {
               ? [helper, 'MvSame']
               : helper === 'MvPicture'
                 ? [helper, 'MvPictureCache', 'MvDecodedPicture']
-                : [helper]
+                : helper === 'MvVector'
+                  ? [
+                      helper,
+                      'MvPen',
+                      'MvPaint',
+                      'MvInk',
+                      'MvStop',
+                      'MvVectorFit',
+                      'MvColorText',
+                      'MvPathData',
+                    ]
+                  : [helper]
       for (const c of [
         ...module.components,
         ...module.models,
@@ -197,12 +210,19 @@ export const swiftui: Backend = {
       )
       sources.push({
         path: `Support/${helper}.swift`,
-        contents: contents.replace(
-          '/* asset bundle */',
-          app && assets?.size && platform === 'desktop' && !isXcodeProject(app, platform)
-            ? 'Bundle.module'
-            : 'Bundle.main',
-        ),
+        contents: contents
+          .replace(
+            '/* asset bundle */',
+            app && assets?.size && platform === 'desktop' && !isXcodeProject(app, platform)
+              ? 'Bundle.module'
+              : 'Bundle.main',
+          )
+          .replace(
+            '/* named colors */',
+            Object.entries(NAMED_COLORS)
+              .map(([name, hexadecimal]) => `"${name}": "${hexadecimal}"`)
+              .join(', '),
+          ),
       })
     }
     for (const asset of new Set(assets?.values())) {

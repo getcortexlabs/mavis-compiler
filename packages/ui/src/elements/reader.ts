@@ -384,6 +384,13 @@ export class ElementReader {
     return undefined
   }
 
+  /** A length of the element that is worked out as the app runs, which no style holds. */
+  private measure(field: string): Attribute | undefined {
+    if (!this.element.written) return undefined
+    const found = this.element.attributes.find((a) => a.name === field && this.unread.has(a))
+    return found && ir.isNumeric(ir.present(found.value.type)) ? found : undefined
+  }
+
   /** How the element is sized, placed and drawn in the room it has. */
   box(): ir.Style {
     const { declared } = this
@@ -401,14 +408,13 @@ export class ElementReader {
       return Object.values(all).some((points) => points !== 0) ? all : undefined
     }
     const measured: NonNullable<ir.Style['measured']> = {}
-    if (this.element.written)
-      for (const field of ['width', 'height', 'marginTop', 'paddingBottom'] as const) {
-        const attr = this.element.attributes.find((a) => a.name === field && this.unread.has(a))
-        if (attr && ir.isNumeric(ir.present(attr.value.type))) {
-          measured[field] = attr.value
-          this.unread.delete(attr)
-        }
+    for (const field of ['width', 'height', 'marginTop', 'paddingBottom'] as const) {
+      const attr = this.measure(field)
+      if (attr) {
+        measured[field] = attr.value
+        this.unread.delete(attr)
       }
+    }
     const style: ir.Style = {
       measured: Object.keys(measured).length ? measured : undefined,
       maxWidth: declared.maxWidth,
@@ -426,7 +432,7 @@ export class ElementReader {
       scaleX: declared.scaleX,
       scaleY: declared.scaleY,
       color: declared.color,
-      fontFamily: declared.fontFamily && { ...declared.fontFamily },
+      fontFamily: declared.fontFamily && { ...declared.fontFamily, ...this.fontFile() },
       fontSize: declared.fontSize,
       fontWeight: declared.fontWeight,
       fixedText: declared.textSizeAdjust === 'none' || undefined,
@@ -513,6 +519,13 @@ export class ElementReader {
    * Capitals or small letters, which a Text or a Button writes its text in: `none` is what any
    * element does.
    */
+  /** The file of a font of a package, which only an element read from another vocabulary names. */
+  private fontFile(): { file?: string } {
+    if (!this.element.written) return {}
+    const file = this.written('fontFile')
+    return file === undefined ? {} : { file }
+  }
+
   private textCase(): 'upper' | 'lower' | undefined {
     const { textTransform } = this.declared
     if (textTransform === 'none' || (textTransform && CASED.has(this.element.tag)))
@@ -704,7 +717,7 @@ export class ElementReader {
     const position = placement(stands)
     const isUsual = offer.hugs && position === placement(offer.stands)
     const placed = isUsual ? {} : { position }
-    if (size !== undefined) return { extent: size, ...placed }
+    if (size !== undefined || this.measure(axis)) return { extent: size, ...placed }
     const isHeld = stands !== 'stretch' || (offer.hugs && !this.showsRoom())
     return isHeld ? placed : { extent: 'fill' }
   }

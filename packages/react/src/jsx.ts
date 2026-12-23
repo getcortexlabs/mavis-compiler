@@ -28,7 +28,9 @@ import { ROUTER_MODULES } from './router.js'
 import { NAVIGATION_MODULES, stackOf, stackRoutes } from './navigation.js'
 import { isProvider } from './context.js'
 import { UI, imported, type ReactBindings } from './bindings.js'
-import { nativeElement, returned } from './native/elements.js'
+import { nativeElement, returned, type JsxReader } from './native/elements.js'
+import { iconElement, isIcon } from './native/icons.js'
+import { svgElement, svgTag } from './native/svg.js'
 import { NATIVE_MODULES } from './native/project.js'
 
 type Tag = ts.JsxOpeningElement | ts.JsxSelfClosingElement
@@ -226,13 +228,29 @@ export function render(
       span: c.span(change),
     }
   }
+  /** What an element of a library of React Native reads the rest of its JSX with. */
+  const reader = (): JsxReader => ({
+    context: c,
+    bindings,
+    fail,
+    given: attrValue,
+    value,
+    action,
+    model,
+    children,
+    captions,
+    nodes,
+  })
   function tag(
     node: Tag,
     kids: readonly ts.JsxChild[],
     takeKey?: (key: ir.Expression) => void,
   ): Node[] {
     const props: ts.JsxAttribute[] = []
+    const drawn = bindings.isNative ? svgTag(node.tagName, c.checker) : undefined
+    const isShape = drawn !== undefined && drawn !== 'Svg'
     for (const p of node.attributes.properties) {
+      if (isShape) continue
       if (!ts.isJsxAttribute(p)) return fail(p, 'Write JSX props individually')
       if (propName(p) === 'key') {
         if (!takeKey) return fail(p, 'A key is supported on the outer element returned by a list')
@@ -242,6 +260,7 @@ export function render(
         takeKey(key)
       } else props.push(p)
     }
+    if (drawn) return svgElement(drawn, node, props, kids, reader())
     const origin = imported(node.tagName, c.checker)
     if (origin?.from === 'react' && origin.name === 'Fragment') {
       if (props.length) return fail(props[0]!, 'Fragment only takes a list key')
@@ -278,24 +297,15 @@ export function render(
         )
       return routerNavigation(read.routes, (name) => imports.get(name), c, c.span(node))
     }
+    if (bindings.isNative && isIcon(node.tagName, c.checker))
+      return iconElement(node, props, reader())
     const local = node.tagName.getText()
     if (imports.has(local)) {
       const shown = imports.get(local)
       return shown ? [instance(node, props, kids, shown)] : []
     }
     if (origin && NATIVE_MODULES.has(origin.from))
-      return nativeElement(origin.name, node, props, kids, {
-        context: c,
-        bindings,
-        fail,
-        given: attrValue,
-        value,
-        action,
-        model,
-        children,
-        captions,
-        nodes,
-      })
+      return nativeElement(origin.name, node, props, kids, reader())
     if (origin?.from !== UI)
       return fail(
         node.tagName,

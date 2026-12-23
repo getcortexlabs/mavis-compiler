@@ -77,7 +77,7 @@ const KEYBOARDS: Readonly<Record<string, string>> = {
 }
 
 /** The props of an element that is read, each taken once. What is left is not supported. */
-class Props {
+export class Props {
   private readonly left: Map<string, ts.JsxAttribute>
 
   constructor(
@@ -346,7 +346,7 @@ function texts(kids: readonly ts.JsxChild[], jsx: JsxReader): ir.Expression[] {
 }
 
 /** What VoiceOver and TalkBack read. `role` is what the element says it is by itself. */
-function access(props: Props, jsx: JsxReader, role?: string): Attribute[] {
+export function access(props: Props, jsx: JsxReader, role?: string): Attribute[] {
   const written = [
     ...props.attribute('testID', 'id'),
     ...props.attribute('accessibilityLabel'),

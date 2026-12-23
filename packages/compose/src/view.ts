@@ -13,6 +13,7 @@ import {
   type Context,
 } from './kotlin.js'
 import { slotArguments, slotLocals, slotParameter, slotParent } from './slots.js'
+import { vector } from './vector.js'
 
 export type Parent = 'box' | 'column' | 'row' | undefined
 
@@ -928,6 +929,9 @@ export function view(
       out.line(
         `BasicText(${cased(read(node.content), node.style)}, modifier = ${m}, style = ${textStyle(node.style, ctx, node.alignment)}, maxLines = ${node.wraps ? (node.lines ?? 'Int.MAX_VALUE') : '1'}, overflow = TextOverflow.Ellipsis)`,
       )
+      break
+    case 'vector':
+      vector(node, m, out, ctx)
       break
     case 'image':
       out.line(

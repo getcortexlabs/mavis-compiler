@@ -91,6 +91,54 @@ Os valores podem vir de constantes do mesmo arquivo ou de outro, com aritmética
 
 O layout é o do React Native: coluna por padrão, filhos que ocupam toda a largura dela, `flexDirection`, `justifyContent`, `alignItems`, `alignSelf`, `gap` e `flex: 1`. O lado mais específico vence o mais geral, como `paddingTop` sobre `paddingVertical` sobre `padding`.
 
+## Ícones {#icons}
+
+Os ícones de `react-native-vector-icons`, dos pacotes `@react-native-vector-icons/*` e de `@expo/vector-icons` são desenhados como o React Native os desenha: cada um é um caractere da fonte do seu conjunto. O compilador lê os nomes e a fonte do pacote instalado, e o app leva só as fontes dos conjuntos que usa.
+
+```tsx
+import Ionicons from 'react-native-vector-icons/Ionicons'
+import { FontAwesome6 } from '@react-native-vector-icons/fontawesome6'
+
+<Ionicons name={liked ? 'heart' : 'heart-outline'} size={24} color={liked ? colors.like : colors.muted} />
+<FontAwesome6 name="house" iconStyle="solid" size={20} />
+```
+
+São lidos `name`, `size`, `color`, `style` e `allowFontScaling`, além dos estilos do FontAwesome, como `iconStyle="solid"` ou `solid` e `brand`. Um ícone tem 12 pontos e é preto se nada disser o contrário, e mantém o tamanho quando o texto do sistema cresce, a não ser que `allowFontScaling` esteja ligado. O VoiceOver e o TalkBack pulam um ícone sem `accessibilityLabel`.
+
+Um nome escrito no lugar é conferido com o conjunto, e um que o conjunto não tem é recusado. Um nome que vem de uma prop ou de dados é procurado enquanto o app roda: entre os nomes que o tipo permite, como `'home' | 'cart'`, ou, quando o tipo é `string`, entre todos os textos do app que são nomes de ícones do conjunto. Por isso, um nome que não está escrito em lugar nenhum do app, como um que o servidor manda, não desenha nada.
+
+## Desenhos {#drawings}
+
+Um `Svg` de `react-native-svg` é desenhado em um `Canvas` do SwiftUI ou do Compose:
+
+```tsx
+import Svg, { Circle, Path } from 'react-native-svg'
+
+function Check({ size, tint }: { size: number; tint: string }) {
+  const line = { stroke: tint, strokeWidth: 2, strokeLinecap: 'round' as const, fill: 'none' }
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Circle cx={12} cy={12} r={10} {...line} />
+      <Path d="M7 12.5l3.5 3.5L17 9" {...line} />
+    </Svg>
+  )
+}
+```
+
+| react-native-svg                                   | O que é lido                                                                                                                                                     |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Svg`                                              | `width`, `height`, `style`, `opacity`, um `viewBox` escrito no lugar ou em um template, e `preserveAspectRatio` como `none`, `xMidYMid meet` ou `xMidYMid slice` |
+| `Path`, `Polygon`, `Polyline`                      | `d` e `points`, escritos no lugar ou calculados enquanto o app roda                                                                                              |
+| `Rect`, `Circle`, `Ellipse`, `Line`                | Posições e tamanhos, como números ou como porcentagens do desenho                                                                                                |
+| `G`                                                | `x`, `y`, `scale`, `rotation`, `origin`, `originX`, `originY` e `opacity`                                                                                        |
+| `Defs`, `LinearGradient`, `RadialGradient`, `Stop` | Gradientes com um `id` escrito no lugar, em frações da forma que preenchem ou, com `gradientUnits="userSpaceOnUse"`, nas unidades do desenho                     |
+
+Toda forma aceita `fill`, `stroke`, `strokeWidth`, `strokeLinecap`, `strokeLinejoin`, `strokeDasharray`, `fillRule`, `opacity`, `fillOpacity` e `strokeOpacity`. O que uma forma não diz, ela herda do `G` e do `Svg` em que está. Uma cor é uma escrita no lugar, `none`, `currentColor`, `url(#id)` para um gradiente, ou um texto do app lido enquanto ele roda: em hexadecimal, como `rgb()` ou `rgba()`, ou por um dos nomes que um estilo aceita.
+
+As formas vêm de listas e de condições como as views, então um gráfico desenha uma barra para cada valor. Uma forma pode receber as props de um objeto constante com `{...line}`, do componente ou do topo de um arquivo. Um `Svg` sem `width` e sem `height` ocupa o espaço que recebe, e um sem `viewBox` é desenhado em pontos.
+
+Um desenho não recebe toques, então `onPress` é recusado nele e nas suas formas.
+
 ## Telas {#screens}
 
 A pilha nativa do React Navigation é lida como no [guia de React](/pt/guide/react), e aqui cada tela ganha a barra a partir das suas opções:
@@ -116,6 +164,8 @@ São lidos `title`, `headerTitle` como texto, `headerShown`, `headerLargeTitle` 
 - Componentes que recebem `children`, `style` ou um callback opcional, e componentes que recebem uma ref com `forwardRef`.
 - `Animated`, `Modal`, `SectionList`, `RefreshControl`, `ImageBackground`, `Alert`, `Linking`, `Platform`, `Dimensions`, `useWindowDimensions`, `useColorScheme` e refs de elementos.
 - Abas e drawers do React Navigation, opções dadas como função e `navigation.setOptions`.
-- Bibliotecas com código nativo, como ícones vetoriais, SVG, Reanimated e AsyncStorage. [Código nativo](/pt/guide/native-code) e [armazenamento](/pt/guide/storage) cobrem parte do que elas fazem.
+- Ícones com `onPress`, `Icon.Button` e conjuntos próprios feitos com `createIconSet`.
+- Em um desenho: `Text`, `Pattern`, `ClipPath`, `Mask`, `Image`, `Use`, `transform`, toques, formas que um componente devolve para o `Svg` de outro, e arquivos `.svg` importados como componentes.
+- Bibliotecas com código nativo, como Reanimated e AsyncStorage. [Código nativo](/pt/guide/native-code) e [armazenamento](/pt/guide/storage) cobrem parte do que elas fazem.
 
 Cada um desses casos é recusado com arquivo e linha, e um build com erros não grava nada. Por isso, a maioria dos apps publicados precisa de mudanças para compilar por inteiro: comece por uma tela e veja o que o compilador diz dela.

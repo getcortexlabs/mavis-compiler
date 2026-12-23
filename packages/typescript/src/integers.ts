@@ -743,6 +743,12 @@ class Narrowing {
         }
       case 'each':
         return this.each(node)
+      case 'vector':
+        return ir.redrawn<Narrowing>(node, this, {
+          change: (value, scope) => scope.retype(value),
+          inside: (each, scope) =>
+            scope.within([bind(each.item, scope.isIntegral(each.items)), bind(each.index, true)]),
+        })
       case 'list':
         return {
           ...node,

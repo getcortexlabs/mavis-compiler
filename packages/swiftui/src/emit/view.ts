@@ -9,6 +9,7 @@ import { expression, range } from './expression.js'
 import { projected } from './place.js'
 import { slotArguments, slotHolder, slotMember, slotOpening } from './slot.js'
 import { statements } from './statement.js'
+import { vector } from './vector.js'
 import { alone, background, color, isBoxed, modifiers, padding, side } from './style.js'
 
 function control(value: ir.ControlValue, site: Site): string {
@@ -424,6 +425,12 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       const { inner, outer } = modifiers(node, site)
       out.line(text(node.content, site))
       modified([...inner, ...outer], true)
+      break
+    }
+    case 'vector': {
+      const { inner, outer } = modifiers(node, site)
+      vector(node, out, site)
+      modified([...inner, ...outer], false)
       break
     }
     case 'pressable': {

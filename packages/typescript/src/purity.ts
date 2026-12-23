@@ -70,6 +70,8 @@ function read(node: ir.View): ir.Expression[] {
   switch (node.kind) {
     case 'text':
       return [node.content]
+    case 'vector':
+      return ir.drawnValues(node)
     case 'pressable':
       return node.disabled ? [node.disabled] : []
     case 'button':
