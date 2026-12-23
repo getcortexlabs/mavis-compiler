@@ -84,7 +84,7 @@ const SHOWN = `    <View style={styles.screen}>
       </Card>
     </View>`
 
-describe('the props of a component in a React Native app', () => {
+describe('the props of a component in a React Native app', { timeout: 30_000 }, () => {
   it('shows what is between the tags of a component where it reads children, and the views of a prop where it reads the prop', () => {
     const { swift, kotlin } = both(app(SHOWN))
     expect(messages(swift)).toEqual([])

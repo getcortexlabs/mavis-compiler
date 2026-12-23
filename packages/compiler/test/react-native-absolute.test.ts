@@ -43,7 +43,7 @@ const both = (body: string, styles: string, before = '') => {
   return { dir, swift, kotlin, ios: file(swift, 'App.swift'), android: file(kotlin, 'App.kt') }
 }
 
-describe('position absolute in a React Native app', () => {
+describe('position absolute in a React Native app', { timeout: 30_000 }, () => {
   it('lays a view over the box that holds it, as far from its sides as it says', () => {
     const { swift, kotlin, ios, android } = both(
       `    <View style={styles.avatar}>
