@@ -240,3 +240,73 @@ describe('borders, shadows and text', () => {
     })
   })
 })
+
+describe('styles that change with a condition', () => {
+  const on = (name: string): ir.Expression => ({ kind: 'state', name, type: { kind: 'boolean' } })
+  const cases = (given: [name: string, condition: ir.Expression, value: string][]) => {
+    const element: Element = {
+      kind: 'element',
+      tag: 'Column',
+      attributes: given.map(([name, condition, value]) => ({
+        name,
+        value: {
+          kind: 'conditional',
+          condition,
+          then: ir.text(value),
+          else: { kind: 'nothing', type: { kind: 'optional', of: { kind: 'string' } } },
+          type: { kind: 'string' },
+        },
+        span,
+      })),
+      events: [],
+      model: undefined,
+      children: [],
+      span,
+    }
+    return cascade(element, sheet(''), []).cases.map(({ condition, declared }) => ({
+      condition,
+      declared,
+    }))
+  }
+
+  it('are one case under one condition', () => {
+    expect(
+      cases([
+        ['paddingTop', on('a'), '4'],
+        ['opacity', on('a'), '0.5'],
+      ]),
+    ).toEqual([{ condition: on('a'), declared: { paddingTop: 4, opacity: 0.5 } }])
+  })
+
+  it('keep the sides that each of two conditions changes while both hold', () => {
+    expect(
+      cases([
+        ['paddingTop', on('a'), '4'],
+        ['paddingBottom', on('b'), '6'],
+      ]),
+    ).toEqual([
+      { condition: on('a'), declared: { paddingTop: 4 } },
+      { condition: on('b'), declared: { paddingBottom: 6 } },
+      {
+        condition: {
+          kind: 'logical',
+          operator: '&&',
+          left: on('a'),
+          right: on('b'),
+          type: { kind: 'boolean' },
+        },
+        declared: { paddingTop: 4, paddingBottom: 6 },
+      },
+    ])
+  })
+
+  it('are never put together when one is there only without the other', () => {
+    const off: ir.Expression = { kind: 'not', operand: on('a'), type: { kind: 'boolean' } }
+    expect(
+      cases([
+        ['paddingTop', on('a'), '4'],
+        ['paddingBottom', off, '6'],
+      ]),
+    ).toHaveLength(2)
+  })
+})

@@ -41,7 +41,7 @@ struct Counter: View {
 1. [Quick start](/guide/quick-start): create an app and run it on a simulator or a device.
 2. [Views and state](/guide/views): how a component becomes a native screen.
 3. Compare the Vue, NativeScript-Vue, React and Dart versions of [Expenses](/guide/example).
-4. [Compile a NativeScript-Vue app](/guide/nativescript) starting from `app.ts`.
+4. [Compile a NativeScript-Vue app](/guide/nativescript) starting from `app.ts`, or a [React Native app](/guide/react-native) from `index.js`.
 
 Most examples in this guide are written in Vue. [Writing in React](/guide/react) and [Writing in Dart](/guide/dart) show how the same things are written there.
 

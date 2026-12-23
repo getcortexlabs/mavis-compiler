@@ -21,9 +21,8 @@ export function textField(element: ElementReader): ir.TextInput | undefined {
     }
     return n
   }
-  const maxLength = ['TextField', 'TextView'].includes(element.writtenTag)
-    ? lines('maxLength')
-    : undefined
+  const limits = element.flexes || ['TextField', 'TextView'].includes(element.writtenTag)
+  const maxLength = limits ? lines('maxLength') : undefined
   const minLines = lines('minLines'),
     maxLines = lines('maxLines')
   if (minLines && maxLines && minLines > maxLines)
@@ -41,6 +40,7 @@ export function textField(element: ElementReader): ir.TextInput | undefined {
   return (
     text && {
       kind: 'input',
+      ...(element.flexes && { bare: true as const }),
       ...(element.tag === 'TextArea' && { multiline: true }),
       ...(focused && { focused }),
       ...(focus && { focus }),

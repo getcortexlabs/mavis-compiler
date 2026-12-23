@@ -1,13 +1,9 @@
 import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type { Route } from '@getcortexlabs/mavis-compiler-frontend'
-import {
-  conform,
-  lowerExpression,
-  refuse,
-  type Context,
-} from '@getcortexlabs/mavis-compiler-typescript'
+import { lowerExpression, refuse, type Context } from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import { imported } from './bindings.js'
+import { evaluate } from './native/static.js'
 
 /** Where React Navigation lives, by the name of each package that gives a stack of screens. */
 export const NAVIGATION_MODULES = new Set([
@@ -47,6 +43,13 @@ export function paramsOf(type: ts.Type | undefined, checker: ts.TypeChecker): st
   return checker.getPropertiesOfType(checker.getNonNullableType(type)).map(({ name }) => name)
 }
 
+/** Text as one part of a path, whatever is in it: the route decodes it. */
+function encoded(of: ir.Expression): ir.Expression {
+  return of.kind === 'literal'
+    ? ir.text(encodeURIComponent(String(of.value)))
+    : { kind: 'rewrite', method: 'encodeURIComponent', of, type: { kind: 'string' } }
+}
+
 /** The path that opens a screen of a stack: `/Profile/7` for `Profile` given `{ id: '7' }`. */
 function pathOf(
   screen: ts.Expression,
@@ -83,13 +86,10 @@ function pathOf(
   for (const name of order) {
     const value = given.get(name)
     if (!value) throw fail(params, `${screen.text} takes the param ${name}: give it every param`)
-    const text: ir.Type = { kind: 'string' }
     const lowered = lowerExpression(value, context)
     parts.push(
       ir.text('/'),
-      lowered.type.kind === 'string'
-        ? conform(lowered, text, value, context)
-        : ir.interpolate([lowered]),
+      lowered.type.kind === 'string' ? encoded(lowered) : ir.interpolate([lowered]),
     )
   }
   return ir.interpolate(parts)
@@ -145,6 +145,37 @@ export function navigated(
   ]
 }
 
+type Header = NonNullable<Route['header']>
+
+/** The bar that the `options` of a screen of React Native, or the `screenOptions` of all, give it. */
+function headerOf(attribute: ts.JsxAttribute, context: Context): Partial<Header> {
+  const written = attribute.initializer
+  const given = written && ts.isJsxExpression(written) ? written.expression : undefined
+  const options = given && evaluate(given, context.checker)
+  if (!(options instanceof Map))
+    throw refuse(
+      context,
+      attribute,
+      'unsupported-navigation',
+      `${attribute.name.getText()} is an object with values written in place for now, as { title: 'Details' }`,
+    )
+  const header: Partial<Header> = {}
+  for (const [name, value] of options) {
+    if ((name === 'title' || name === 'headerTitle') && typeof value === 'string')
+      header.title = value
+    else if (name === 'headerShown' && typeof value === 'boolean') header.isHidden = !value
+    else if (name === 'headerLargeTitle' && typeof value === 'boolean') header.isLarge = value
+    else if (name === 'headerBackVisible' && typeof value === 'boolean') header.hidesBack = !value
+    else
+      context.diagnostics.push({
+        code: 'unsupported-navigation',
+        message: `${name} is not supported yet: a screen takes title, headerShown, headerLargeTitle and headerBackVisible`,
+        span: context.span(attribute),
+      })
+  }
+  return header
+}
+
 /**
  * The routes of `<Stack.Navigator>`: the first screen, or the one `initialRouteName` names, is
  * the one of `/`, and each other is `/Name/:param` with the params its type declares.
@@ -153,12 +184,14 @@ export function stackRoutes(
   navigator: ts.JsxElement,
   stack: ts.CallExpression,
   context: Context,
+  isNative = false,
 ): Route[] {
   const fail = (node: ts.Node, message: string) =>
     refuse(context, node, 'unsupported-navigation', message)
   const [list] = stack.typeArguments ?? []
   const params = list ? context.checker.getTypeFromTypeNode(list) : undefined
   let initial: string | undefined
+  let common: Partial<Header> = {}
   for (const attribute of navigator.openingElement.attributes.properties) {
     const value = ts.isJsxAttribute(attribute) ? attribute.initializer : undefined
     if (
@@ -168,9 +201,15 @@ export function stackRoutes(
       ts.isStringLiteral(value)
     )
       initial = value.text
+    else if (
+      isNative &&
+      ts.isJsxAttribute(attribute) &&
+      attribute.name.getText() === 'screenOptions'
+    )
+      common = headerOf(attribute, context)
     else throw fail(attribute, 'A Navigator takes initialRouteName, written in place, for now')
   }
-  const screens: { name: string; component: string }[] = []
+  const screens: { name: string; component: string; header: Partial<Header> }[] = []
   for (const child of navigator.children) {
     if (ts.isJsxText(child) && child.containsOnlyTriviaWhiteSpaces) continue
     const tag = ts.isJsxSelfClosingElement(child) ? child : undefined
@@ -186,6 +225,7 @@ export function stackRoutes(
       )
     let name: string | undefined
     let component: string | undefined
+    let header: Partial<Header> = {}
     for (const attribute of tag.attributes.properties) {
       const value = ts.isJsxAttribute(attribute) ? attribute.initializer : undefined
       const key = ts.isJsxAttribute(attribute) ? attribute.name.getText() : undefined
@@ -198,6 +238,8 @@ export function stackRoutes(
         ts.isIdentifier(value.expression)
       )
         component = value.expression.text
+      else if (isNative && key === 'options')
+        header = headerOf(attribute as ts.JsxAttribute, context)
       else
         throw fail(
           attribute,
@@ -209,7 +251,7 @@ export function stackRoutes(
         tag,
         'A Screen takes a name and a component, as <Stack.Screen name="Home" component={Home} />',
       )
-    screens.push({ name, component })
+    screens.push({ name, component, header })
   }
   const start = screens.find((screen) => screen.name === initial) ?? screens[0]
   if (!start) throw fail(navigator, 'A Navigator holds at least one Screen')
@@ -223,9 +265,25 @@ export function stackRoutes(
   }
   if (paramsOfScreen(start.name).length > 0)
     throw fail(navigator, `${start.name} is the first screen, which takes no params`)
-  return screens.flatMap(({ name, component }) => {
+  return screens.flatMap(({ name, component, header }) => {
     const path = [`/${name}`, ...paramsOfScreen(name).map((param) => `:${param}`)].join('/')
-    const route: Route = { path, component, file: '', props: true }
+    const route: Route = {
+      path,
+      component,
+      file: '',
+      props: true,
+      ...(isNative && {
+        typed: true,
+        header: {
+          title: name,
+          isLarge: false,
+          isHidden: false,
+          hidesBack: false,
+          ...common,
+          ...header,
+        },
+      }),
+    }
     return name === start.name ? [{ ...route, path: '/' }, route] : [route]
   })
 }

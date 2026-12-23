@@ -13,6 +13,10 @@ export interface Route {
   /** Whether the parameters of its path are given to the component as props. */
   loader?: ir.RouteCatalog
   props: boolean
+  /** Whether a param is a number or true or false where the component declares it so. */
+  typed?: boolean
+  /** The bar over the component, which does not say it itself. */
+  header?: { title: string; isLarge: boolean; isHidden: boolean; hidesBack: boolean }
   hideTabBar?: boolean
   parent?: string
   native?: boolean
@@ -40,6 +44,49 @@ export type Routes = (
     }
   | { problem: string }
 ) & { limits?: ir.RouteLimits }
+
+/** The number, or the true or false, that the text of a param spells. */
+function typed(text: ir.Expression, type: ir.Type): ir.Expression {
+  if (type.kind === 'double') return { kind: 'parse', text, type: { kind: 'double' } }
+  if (type.kind !== 'boolean') return text
+  return {
+    kind: 'comparison',
+    operator: '==',
+    left: text,
+    right: ir.text('true'),
+    type: { kind: 'boolean' },
+  }
+}
+
+/** A component in a Screen of its own, with the bar that its route gives it. */
+function headed(shown: Node, header: NonNullable<Route['header']>, span: ir.Span): Node {
+  const element = (tag: string, given: Record<string, string>, children: Node[]): Node => ({
+    kind: 'element',
+    tag,
+    attributes: Object.entries(given).map(([name, value]) => ({
+      name,
+      value: ir.text(value),
+      span,
+    })),
+    events: [],
+    model: undefined,
+    children,
+    span,
+  })
+  const toolbar = element(
+    'Toolbar',
+    { title: header.title, ...(header.isLarge && { largeTitle: 'true' }) },
+    [],
+  )
+  return element(
+    'Screen',
+    {
+      ...(header.isHidden && { toolbarHidden: 'true' }),
+      ...((header.isHidden || header.hidesBack) && { backButtonHidden: 'true' }),
+    },
+    header.isHidden ? [shown] : [toolbar, shown],
+  )
+}
 
 /**
  * The view of a router: a Navigation bound to the path of `RouterStore`, which starts with the
@@ -132,7 +179,8 @@ export function routerNavigation(
     for (const name of params) {
       const prop = shown.props.find((each) => each.name === name)
       if (!prop || !(route.props || prop.fromRoute)) continue
-      if (prop.type.kind !== 'string') {
+      const isTyped = route.typed && ['boolean', 'double'].includes(prop.type.kind)
+      if (prop.type.kind !== 'string' && !isTyped) {
         context.diagnostics.push({
           code: 'unsupported-router',
           message: `${name} is a param of ${route.path}, which is text: declare it as a string in ${shown.name}`,
@@ -141,16 +189,14 @@ export function routerNavigation(
         continue
       }
       natives.ensure(ir.ROUTE_PARAM, span)
-      props.push({
-        name,
-        value: {
-          kind: 'invoke',
-          function: ir.ROUTE_PARAM,
-          native: true,
-          arguments: [location, ir.text(route.path), ir.text(name)],
-          type: { kind: 'string' },
-        },
-      })
+      const text: ir.Expression = {
+        kind: 'invoke',
+        function: ir.ROUTE_PARAM,
+        native: true,
+        arguments: [location, ir.text(route.path), ir.text(name)],
+        type: { kind: 'string' },
+      }
+      props.push({ name, value: typed(text, prop.type) })
     }
     const missing = shown.props.filter(
       (prop) => !prop.default && !prop.optional && !props.some(({ name }) => name === prop.name),
@@ -168,7 +214,8 @@ export function routerNavigation(
       handlers: [],
       span,
     }
-    return [{ kind: 'instance', shown: shows, attributes: [], span }]
+    const instance: Node = { kind: 'instance', shown: shows, attributes: [], span }
+    return [route.header ? headed(instance, route.header, span) : instance]
   }
   const initial = frame?.initial ?? '/'
   const parts = initial.split(/[?#]/)[0]!.split('/').filter(Boolean)

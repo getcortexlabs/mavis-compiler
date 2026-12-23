@@ -28,6 +28,8 @@ import { ROUTER_MODULES } from './router.js'
 import { NAVIGATION_MODULES, stackOf, stackRoutes } from './navigation.js'
 import { isProvider } from './context.js'
 import { UI, imported, type ReactBindings } from './bindings.js'
+import { nativeElement, returned } from './native/elements.js'
+import { NATIVE_MODULES } from './native/project.js'
 
 type Tag = ts.JsxOpeningElement | ts.JsxSelfClosingElement
 const propName = (p: ts.JsxAttribute) => p.name.getText()
@@ -205,6 +207,25 @@ export function render(
       span,
     }
   }
+  /** What a control shows and what it does with each edit, as a setter or a callback says. */
+  function model(v: ts.JsxAttribute, change: ts.JsxAttribute): Element['model'] {
+    const handler = attrValue(change)
+    if (!handler) return fail(change, `${propName(change)} needs a function`)
+    const read = value(v)
+    const setter = bindings.lookup(bindings.setters, handler)
+    if (setter && read.kind === 'state' && setter.name === read.name)
+      return { place: read, span: c.span(v) }
+    const changed = action(handler, [{ name: 'newValue', type: read.type }])
+    return {
+      place: {
+        kind: 'binding',
+        value: read,
+        parameter: changed.parameters[0] ?? '_unused',
+        body: changed.body,
+      },
+      span: c.span(change),
+    }
+  }
   function tag(
     node: Tag,
     kids: readonly ts.JsxChild[],
@@ -242,7 +263,7 @@ export function render(
       const element = ts.isJsxOpeningElement(node) ? node.parent : undefined
       if (!element)
         return fail(node.tagName, 'A Navigator holds its Screens', 'unsupported-navigation')
-      const routes = stackRoutes(element, stack, c)
+      const routes = stackRoutes(element, stack, c, bindings.isNative)
       return routerNavigation(routes, (name) => imports.get(name), c, c.span(node))
     }
     if (origin && ROUTER_MODULES.has(origin.from) && origin.name === 'RouterProvider') {
@@ -262,6 +283,19 @@ export function render(
       const shown = imports.get(local)
       return shown ? [instance(node, props, kids, shown)] : []
     }
+    if (origin && NATIVE_MODULES.has(origin.from))
+      return nativeElement(origin.name, node, props, kids, {
+        context: c,
+        bindings,
+        fail,
+        given: attrValue,
+        value,
+        action,
+        model,
+        children,
+        captions,
+        nodes,
+      })
     if (origin?.from !== UI)
       return fail(
         node.tagName,
@@ -287,29 +321,13 @@ export function render(
           : name === 'Toggle'
             ? 'checked'
             : undefined
-    let model: Element['model']
+    let controlled: Element['model']
     if (control) {
       const v = props.find((p) => propName(p) === control),
         change = props.find((p) => propName(p) === 'onChange')
-      const handler = change && attrValue(change)
-      if (!v || !handler)
+      if (!v || !change || !attrValue(change))
         return fail(node, `${name} needs ${control} and onChange`, 'missing-model')
-      const read = value(v),
-        setter = bindings.lookup(bindings.setters, handler)
-      if (setter && read.kind === 'state' && setter.name === read.name)
-        model = { place: read, span: c.span(v) }
-      else {
-        const changed = action(handler, [{ name: 'newValue', type: read.type }])
-        model = {
-          place: {
-            kind: 'binding',
-            value: read,
-            parameter: changed.parameters[0] ?? '_unused',
-            body: changed.body,
-          },
-          span: c.span(change!),
-        }
-      }
+      controlled = model(v, change)
     }
     for (const p of props) {
       const key = propName(p)
@@ -377,7 +395,7 @@ export function render(
         tag: name,
         attributes,
         events,
-        model,
+        model: controlled,
         children: caption ? [] : children(kids),
         span,
       },
@@ -506,6 +524,16 @@ export function render(
         id = value
       })
       return [{ kind: 'each', items, item: params[0]!, index: params[1], key: id, children, span }]
+    }
+    const renderer = ts.isCallExpression(e) ? bindings.renderer(e.expression) : undefined
+    if (renderer) {
+      const result = returned(renderer)
+      if (!result || renderer.parameters.length > 0)
+        return fail(
+          e,
+          'A function that returns views does nothing else and takes no parameters for now: make it a component',
+        )
+      return nodes(result, key)
     }
     return fail(e, 'Render a Mavis Compiler component, a conditional, or a mapped list')
   }

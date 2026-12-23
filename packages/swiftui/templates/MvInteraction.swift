@@ -1,10 +1,11 @@
 import SwiftUI
 
 struct MvPressStyle: ButtonStyle {
+    var dims = true
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(enabled ? (configuration.isPressed ? 0.65 : 1) : 0.38)
+        configuration.label.opacity(enabled || !dims ? (configuration.isPressed ? 0.65 : 1) : 0.38)
     }
 }
 

@@ -37,7 +37,7 @@ An effect runs on mount and again when one of its listed dependencies changes. A
 
 Use typed function components, one root view, unconditional top-level hooks and constant initial state. JSX supports fragments inside layouts and keyed `Fragment` elements for groups of rows. Styles use the same properties, selectors and units as the [layout guide](/guide/layout-and-style). `onChange` receives the new string or boolean directly.
 
-The compiler reports the file and source position for unsupported constructs. Current limits include optional props, custom hooks, context, effect cleanup, render props, DOM elements and React Native components. For a newly derived array used as a hook dependency, memoize its calculation or list the scalar values the hook observes. Each build takes its components from one authoring frontend.
+The compiler reports the file and source position for unsupported constructs. Current limits include optional props, custom hooks, context, effect cleanup, render props and DOM elements. The views of React Native are read in [a React Native app](/guide/react-native). For a newly derived array used as a hook dependency, memoize its calculation or list the scalar values the hook observes. Each build takes its components from one authoring frontend.
 
 The [navigation example](/guide/screens#opening-a-detail-screen) shows how to bind a path, pass a typed ID to a detail screen and return with Back.
 

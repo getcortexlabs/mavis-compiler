@@ -16,8 +16,8 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun MvPressable(modifier: Modifier, label: String?, hint: String?, enabled: Boolean, padding: Modifier,
-                         click: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.mvTouchTarget().then(modifier).alpha(if (enabled) 1f else 0.38f)
+                         click: () -> Unit, dims: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.mvTouchTarget().then(modifier).alpha(if (enabled || !dims) 1f else 0.38f)
         .clickable(enabled = enabled, onClickLabel = hint, role = Role.Button, onClick = click)
         .then(if (label != null) Modifier.clearAndSetSemantics { contentDescription = label } else Modifier)
         .then(padding), content = content)

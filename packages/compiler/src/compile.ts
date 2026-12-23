@@ -36,7 +36,12 @@ const SENTRY_COCOA = 'https://github.com/getsentry/sentry-cocoa'
 const SENTRY_ANDROID = 'io.sentry:sentry-android:8.68.0'
 const SENTRY_JVM = 'io.sentry:sentry:8.68.0'
 import { startedComponent, vueFrontend } from '@getcortexlabs/mavis-compiler-vue'
-import { reactFrontend } from '@getcortexlabs/mavis-compiler-react'
+import {
+  reactFrontend,
+  reactNativeProject,
+  registeredComponent,
+  registers,
+} from '@getcortexlabs/mavis-compiler-react'
 import { dartFrontend } from '@getcortexlabs/mavis-compiler-dart'
 import { compose } from '@getcortexlabs/mavis-compiler-compose'
 import { swiftui } from '@getcortexlabs/mavis-compiler-swiftui'
@@ -102,8 +107,13 @@ function emitted(
   lowered: (module: Module) => void,
 ): CompileResult {
   const [start] = files
-  if (!frontend && files.length === 1 && start && extname(start) === '.ts') {
-    const started = startedComponent(resolve(root, start))
+  const isNative = start !== undefined && reactNativeProject(resolve(root, start)) !== undefined
+  const isStart = (path: string) =>
+    isNative
+      ? /\.(?:[jt]s|jsx)$/.test(path) || registers(resolve(root, path))
+      : path.endsWith('.ts')
+  if (!frontend && files.length === 1 && start && isStart(start)) {
+    const started = (isNative ? registeredComponent : startedComponent)(resolve(root, start))
     if ('message' in started) {
       const position = { line: 1, column: 1 }
       const span = { file: relative(root, resolve(root, start)), start: position, end: position }

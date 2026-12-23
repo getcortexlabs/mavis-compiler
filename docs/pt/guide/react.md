@@ -37,7 +37,7 @@ Um efeito roda na montagem e de novo quando uma das dependências listadas muda.
 
 Use componentes de função tipados, uma view raiz, hooks no nível superior sem condições e estado inicial constante. O JSX aceita fragments dentro de layouts e elementos `Fragment` com chave para grupos de linhas. Os estilos usam as mesmas propriedades, seletores e unidades do [guia de layout](/pt/guide/layout-and-style). `onChange` recebe diretamente a nova string ou o novo booleano.
 
-O compilador informa o arquivo e a posição no código-fonte das construções sem suporte. Os limites atuais incluem props opcionais, hooks personalizados, contexto, limpeza de efeitos, render props, elementos do DOM e componentes do React Native. Para um array recém-derivado usado como dependência de um hook, use memo no cálculo dele ou liste os valores escalares que o hook observa. Cada build recebe seus componentes de um único frontend de escrita.
+O compilador informa o arquivo e a posição no código-fonte das construções sem suporte. Os limites atuais incluem props opcionais, hooks personalizados, contexto, limpeza de efeitos, render props e elementos do DOM. As views do React Native são lidas em [um app React Native](/pt/guide/react-native). Para um array recém-derivado usado como dependência de um hook, use memo no cálculo dele ou liste os valores escalares que o hook observa. Cada build recebe seus componentes de um único frontend de escrita.
 
 O [exemplo de navegação](/pt/guide/screens#opening-a-detail-screen) mostra como ligar um caminho, passar um ID tipado para uma tela de detalhe e voltar com Voltar.
 

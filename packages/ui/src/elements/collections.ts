@@ -54,6 +54,7 @@ export function nativeList(element: ElementReader): ir.NativeList | undefined {
   if (scrollTrigger && !ir.isNumeric(scrollTrigger.type))
     element.refuse('unsupported-value', 'scrollTrigger needs a number')
   const reorder = element.boolean('reorder')
+  const plain = element.flexes ? unadorned(element) : undefined
   const endReached = element.event('endReached')
   const anchored = initialAnchor || followEnd || scrollTo
   if (anchored && (reorder || item?.deletes))
@@ -82,8 +83,23 @@ export function nativeList(element: ElementReader): ir.NativeList | undefined {
     ...(endReached && { endReached }),
   }
   return rows?.kind === 'each'
-    ? { kind: 'list', rows, ...position, style, span: element.span }
+    ? { kind: 'list', rows, ...(plain && { plain }), ...position, style, span: element.span }
     : undefined
+}
+
+/** The rows of a FlatList, which has nothing of its own around them but the padding it is given. */
+function unadorned(element: ElementReader): NonNullable<ir.NativeList['plain']> {
+  const points = (name: string) => Number(element.written(name) ?? '0')
+  const padding = {
+    top: points('contentTop'),
+    trailing: points('contentRight'),
+    bottom: points('contentBottom'),
+    leading: points('contentLeft'),
+  }
+  return {
+    spacing: points('contentGap'),
+    ...(Object.values(padding).some(Boolean) && { padding }),
+  }
 }
 
 const isPlace = (value: ir.Expression): value is ir.Place =>

@@ -12,11 +12,15 @@ import {
 import { readSheet, type Sheet } from '@getcortexlabs/mavis-compiler-ui'
 import { ReactBindings } from './bindings.js'
 import { lowerComponent } from './component.js'
+import { folderName, PICTURES, reactNativeProject } from './native/project.js'
 import { snapshotHandlers } from './snapshots.js'
+
+export { reactNativeProject, registeredComponent, registers } from './native/project.js'
 
 export const reactFrontend = componentFrontend({
   name: 'react',
   modulePath: (path) => path,
+  named: folderName,
   unreadable: 'export default function Invalid(props: any): any { return null }',
   options: {
     jsx: ts.JsxEmit.ReactJSX,
@@ -34,6 +38,7 @@ export const reactFrontend = componentFrontend({
     const imports: Source['imports'] = []
     const sheet: Sheet = theme ? { rules: [], variables: theme } : { rules: [] }
     const sheets = new Set<string>()
+    const app = reactNativeProject(path)
     for (const statement of syntax.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
         continue
@@ -63,7 +68,14 @@ export const reactFrontend = componentFrontend({
         continue
       }
       const clause = statement.importClause
-      if (!clause?.name || clause.isTypeOnly || clause.namedBindings) continue
+      const named =
+        clause?.namedBindings && ts.isNamedImports(clause.namedBindings)
+          ? clause.namedBindings.elements.filter(
+              ({ isTypeOnly, name }) => !isTypeOnly && /^[A-Z]/.test(name.text),
+            )
+          : []
+      const names = [...(clause?.name ? [clause.name] : []), ...named.map(({ name }) => name)]
+      if (!clause || clause.isTypeOnly || !names.length) continue
       const resolved = ts.resolveModuleName(
         specifier,
         path,
@@ -73,13 +85,11 @@ export const reactFrontend = componentFrontend({
       if (
         (resolved && extname(resolved) === '.tsx') ||
         specifier.endsWith('.tsx') ||
-        (!resolved && !extname(specifier))
+        (!resolved && !extname(specifier) && clause.name)
       ) {
-        imports.push({
-          name: clause.name.text,
-          from: resolved ?? specifier,
-          span,
-        })
+        const isContext = !!resolved && /\bcreateContext\b/.test(readFileSync(resolved, 'utf8'))
+        for (const { text } of isContext ? names.slice(0, clause.name ? 1 : 0) : names)
+          imports.push({ name: text, from: resolved ?? specifier, span })
       }
     }
     const routes = file.text.includes('RouterProvider') ? readReactRoutes(path) : undefined
@@ -90,6 +100,9 @@ export const reactFrontend = componentFrontend({
       text: file.text,
       imports,
       sheet,
+      ...(app && {
+        modules: new Map([[join(app, '__mavis-pictures.d.ts'), PICTURES]]),
+      }),
       draft(name, project, shared, imported, diagnostics) {
         const source = project.program.getSourceFile(path)!
         const errors = typeErrors(project, source, ({ start, end }) => file.span(start, end))
@@ -97,6 +110,7 @@ export const reactFrontend = componentFrontend({
         if (errors.length) return undefined
         const bindings = new ReactBindings(project.checker)
         bindings.routes = routes
+        bindings.isNative = app !== undefined
         const context: Context = {
           ...project,
           bindings,

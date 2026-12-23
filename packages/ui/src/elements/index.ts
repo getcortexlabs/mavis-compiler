@@ -14,6 +14,7 @@ import {
 } from './collections.js'
 import { button, pressable } from './button.js'
 import { tabs } from './tabs.js'
+import { flexBox } from './flex.js'
 import { frame } from './frame.js'
 import { glassContainer, glassView } from './glass.js'
 import { gridLayout } from './grid-layout.js'
@@ -131,7 +132,7 @@ export function resolveView(
     return shown
   }
 
-  const definition = definitions.get(node.tag)
+  const definition = node.flexes && node.tag === 'flex' ? flexBox : definitions.get(node.tag)
   if (!definition) {
     placing.diagnostics.push({
       code: 'unknown-element',

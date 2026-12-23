@@ -126,7 +126,7 @@ internal fun MvFixedText(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun MvInput(value: String, onValueChange: (String) -> Unit, hint: String, modifier: Modifier, style: TextStyle, multiline: Boolean = false, minLines: Int = if (multiline) 3 else 1, maxLines: Int = if (multiline) Int.MAX_VALUE else 1, hintColor: Color = Color.Unspecified, dismissOnDone: Boolean = false) {
+internal fun MvInput(value: String, onValueChange: (String) -> Unit, hint: String, modifier: Modifier, style: TextStyle, multiline: Boolean = false, minLines: Int = if (multiline) 3 else 1, maxLines: Int = if (multiline) Int.MAX_VALUE else 1, hintColor: Color = Color.Unspecified, dismissOnDone: Boolean = false, bare: Boolean = false) {
     val focus = LocalFocusManager.current
     BasicTextField(
         keyboardOptions = if (dismissOnDone) KeyboardOptions(imeAction = ImeAction.Done) else KeyboardOptions.Default,
@@ -138,7 +138,7 @@ internal fun MvInput(value: String, onValueChange: (String) -> Unit, hint: Strin
             else onValueChange(next)
         }, singleLine = !multiline, minLines = minLines, maxLines = maxLines, textStyle = style,
         cursorBrush = SolidColor(MvAccent),
-        modifier = modifier.heightIn(min = 44.dp).semantics { if (hint.isNotEmpty()) contentDescription = hint },
+        modifier = modifier.heightIn(min = if (bare) 0.dp else 44.dp).semantics { if (hint.isNotEmpty()) contentDescription = hint },
         decorationBox = { field ->
             Box(contentAlignment = if (multiline) Alignment.TopStart else Alignment.CenterStart) {
                 if (value.isEmpty()) BasicText(hint, style = style.copy(color = hintColor.takeOrElse { if (isSystemInDarkTheme()) Color.LightGray else Color.DarkGray }))

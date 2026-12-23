@@ -5,7 +5,7 @@
 <h1 align="center">Mavis Compiler</h1>
 
 <p align="center">
-  An experimental UI compiler that turns Vue, NativeScript-Vue, React and Dart components into native SwiftUI and Jetpack Compose code.
+  An experimental UI compiler that turns Vue, NativeScript-Vue, React, React Native and Dart components into native SwiftUI and Jetpack Compose code.
 </p>
 
 <p align="center">
@@ -76,7 +76,7 @@ To test stacked modal forms, route guards, concurrent preloads and diagnostic re
 
 ## At a glance
 
-- **Sources:** Vue SFCs with `<script setup lang="ts">`, React TSX with hooks, Dart component classes, and the templates of NativeScript-Vue apps.
+- **Sources:** Vue SFCs with `<script setup lang="ts">`, React TSX with hooks, Dart component classes, the templates of NativeScript-Vue apps, and React Native apps from `index.js` (in the next release).
 - **Targets:** SwiftUI for iOS and macOS, Jetpack Compose for Android and Compose Desktop. `--app` writes a project that Xcode or Gradle opens, in [each platform's own layout](https://mavis-compiler.rafaelaugusto.dev/guide/project-layout).
 - **State:** refs and `useState`, computed values, watchers and effects, typed models shared between components, props and events, Vue stores and React contexts, and composables and hooks with state of their own.
 - **Language:** the array, string and number methods listed in [Status and limits](https://mavis-compiler.rafaelaugusto.dev/guide/status), with JavaScript's answers at the edges. A number that only holds integers is an `Int`.

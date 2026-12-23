@@ -42,6 +42,9 @@ import { ReactBindings, imported, UI, type Tables } from './bindings.js'
 import { render } from './jsx.js'
 import { importsContext, provided, type Provided } from './context.js'
 import { SELECTED, zustandHook, zustandRead } from './zustand.js'
+import { NATIVE_MODULES } from './native/project.js'
+import { evaluate, initializerOf, unwrapped } from './native/static.js'
+import { createsStyles } from './native/styles.js'
 import { ROUTER_MODULES } from './router.js'
 import { isNavigationType, makesStack, NAVIGATION_MODULES } from './navigation.js'
 
@@ -70,14 +73,41 @@ const has = (node: FunctionNode, kind: ts.SyntaxKind) =>
 const unwrap = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) ? unwrap(node.expression) : node
 
+/** The function that `memo(…)` or `useCallback(…, [])` is given, or the expression itself. */
+function wrapped(node: ts.Expression, wrapper: string, checker: ts.TypeChecker): ts.Expression {
+  const call = unwrap(node)
+  const origin = ts.isCallExpression(call) ? imported(call.expression, checker) : undefined
+  const [given] = ts.isCallExpression(call) ? call.arguments : []
+  return given && origin?.from === 'react' && origin.name === wrapper ? unwrap(given) : call
+}
+
+/** Whether a function gives views, and not a value: it is laid out where it is called. */
+function rendersViews(node: FunctionNode, checker: ts.TypeChecker): boolean {
+  const result = checker.getSignatureFromDeclaration(node)?.getReturnType()
+  const parts = result?.isUnion() ? result.types : result ? [result] : []
+  return parts.some((part) => ['Element', 'ReactElement'].includes(part.symbol?.name ?? ''))
+}
+
+/** A constant of a React Native file that is worked out before the app runs, as its styles are. */
+function isSettled(name: ts.Identifier, checker: ts.TypeChecker): boolean {
+  const initial = initializerOf(name, checker)
+  if (!initial) return false
+  const node = unwrapped(initial)
+  const isPicture = ts.isCallExpression(node) && node.expression.getText() === 'require'
+  return isPicture || createsStyles(node, checker) || evaluate(node, checker) !== undefined
+}
+
 function componentFunction(
   source: ts.SourceFile,
   imports: Imported,
   sheets: ReadonlySet<string>,
   context: Context,
+  native: boolean,
 ): FunctionNode {
   let fn: FunctionNode | undefined
   let defining: ts.Statement | undefined
+  const { checker } = context
+  const named: { fn: FunctionNode; owner: ts.Statement }[] = []
   const declarations = new Map<string, { fn: FunctionNode; owner: ts.Statement }>()
   for (const s of source.statements) {
     if (ts.isFunctionDeclaration(s)) {
@@ -86,19 +116,24 @@ function componentFunction(
         defining = s
       }
       if (s.name) declarations.set(s.name.text, { fn: s, owner: s })
+      if (s.name && has(s, ts.SyntaxKind.ExportKeyword)) named.push({ fn: s, owner: s })
     } else if (
       ts.isVariableStatement(s) &&
       s.declarationList.declarations.length === 1 &&
       s.declarationList.flags & ts.NodeFlags.Const
     ) {
       const d = s.declarationList.declarations[0]!
-      if (ts.isIdentifier(d.name) && isFunction(d.initializer))
-        declarations.set(d.name.text, { fn: d.initializer, owner: s })
+      const given = d.initializer && wrapped(d.initializer, 'memo', checker)
+      if (ts.isIdentifier(d.name) && isFunction(given)) {
+        declarations.set(d.name.text, { fn: given, owner: s })
+        if (s.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword))
+          named.push({ fn: given, owner: s })
+      }
     }
   }
   const exported = source.statements.find(ts.isExportAssignment)
   if (exported && !exported.isExportEquals) {
-    const value = unwrap(exported.expression)
+    const value = wrapped(exported.expression, 'memo', checker)
     if (isFunction(value)) {
       fn = value
       defining = exported
@@ -107,6 +142,10 @@ function componentFunction(
       fn = d?.fn
       defining = d?.owner
     }
+  }
+  if (!fn && !exported && named.length === 1) {
+    fn = named[0]!.fn
+    defining = named[0]!.owner
   }
   for (const s of source.statements) {
     if (s === defining || s === exported || isTypeDeclaration(s) || ts.isEmptyStatement(s)) continue
@@ -124,6 +163,8 @@ function componentFunction(
         from === I18N_MODULE ||
         ROUTER_MODULES.has(from) ||
         NAVIGATION_MODULES.has(from) ||
+        NATIVE_MODULES.has(from) ||
+        (native && /\.(png|jpe?g)$/.test(from)) ||
         c?.isTypeOnly ||
         (!c && sheets.has(from)) ||
         (c?.name && imports.has(c.name.text))
@@ -137,6 +178,8 @@ function componentFunction(
           const sym = context.checker.getSymbolAtLocation(e.name)
           return (
             e.isTypeOnly ||
+            imports.has(e.name.text) ||
+            (native && isSettled(e.name, checker)) ||
             (sym && !(context.checker.getAliasedSymbol(sym).flags & ts.SymbolFlags.Value)) ||
             context.natives?.of(e.name) !== undefined ||
             context.shared?.of(e.name) !== undefined ||
@@ -152,8 +195,10 @@ function componentFunction(
     }
     if (
       ts.isVariableStatement(s) &&
-      s.declarationList.declarations.every(({ initializer }) =>
-        makesStack(initializer, context.checker),
+      s.declarationList.declarations.every(
+        ({ name, initializer }) =>
+          makesStack(initializer, checker) ||
+          (native && ts.isIdentifier(name) && isSettled(name, checker)),
       )
     )
       continue
@@ -161,7 +206,7 @@ function componentFunction(
       context,
       s,
       'unsupported-declaration',
-      'A TSX file contains one default function component, its imports and type declarations',
+      'A TSX file contains one exported function component, its imports and type declarations',
     )
   }
   if (
@@ -175,7 +220,7 @@ function componentFunction(
       context,
       source,
       'unsupported-component',
-      'Export a synchronous React function component as the default export',
+      'Export one synchronous React function component from the file',
     )
   return fn
 }
@@ -205,6 +250,13 @@ function declareProps(
       navigation.add(p.name)
       continue
     }
+    if (p.name === 'children')
+      throw refuse(
+        c,
+        param,
+        'unsupported-props',
+        'A component that takes children is not supported yet: give it props and lay them out in it',
+      )
     const [signature] = pt.getCallSignatures()
     if (
       p.flags & ts.SymbolFlags.Optional &&
@@ -290,7 +342,7 @@ function declareProps(
       sym = bindings.symbol(e.name)!
     if (navigation.has(name)) {
       if (name === 'navigation') bindings.navigators.add(sym)
-      else declareRoute(fn, e.name, bindings, c, out)
+      else bindings.routeObjects.add(sym)
       continue
     }
     const prop = bindings.props.get(name),
@@ -306,32 +358,73 @@ function declareProps(
  */
 export function declareRoute(
   fn: FunctionNode,
-  route: ts.Identifier,
   bindings: ReactBindings,
   c: Context,
   out: Omit<ir.Component, 'view'>,
 ) {
-  const symbol = bindings.symbol(route)
-  if (symbol) bindings.routeObjects.add(symbol)
-  const visit = (node: ts.Node): void => {
-    const params = ts.isPropertyAccessExpression(node) ? node.expression : undefined
-    if (
-      params &&
-      ts.isPropertyAccessExpression(params) &&
-      params.name.text === 'params' &&
-      ts.isIdentifier(params.expression) &&
-      bindings.symbol(params.expression) === symbol
-    ) {
-      const name = (node as ts.PropertyAccessExpression).name.text
-      if (!bindings.props.has(name)) {
-        const type = lowerType(c.checker.getTypeAtLocation(node), node, c)
-        bindings.props.set(name, { kind: 'prop', name, type })
-        out.props.push({ name, type, span: c.span(node) })
-      }
+  const declare = (name: string, node: ts.Node): Held => {
+    const known = bindings.props.get(name)
+    if (known) return known
+    const prop: Held = {
+      kind: 'prop',
+      name,
+      type: lowerType(c.checker.getTypeAtLocation(node), node, c),
     }
+    bindings.props.set(name, prop)
+    out.props.push({ name, type: prop.type, span: c.span(node) })
+    return prop
+  }
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAccessExpression(node) && bindings.isParams(node.expression))
+      declare(node.name.text, node)
+    if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      ts.isObjectBindingPattern(node.name) &&
+      bindings.isParams(unwrap(node.initializer))
+    )
+      for (const element of node.name.elements) {
+        const written = element.propertyName ?? element.name
+        if (!ts.isIdentifier(element.name) || !ts.isIdentifier(written) || element.initializer)
+          throw refuse(c, element, 'unsupported-navigation', 'Take the params apart by name')
+        const prop = declare(written.text, element.name)
+        const symbol = bindings.symbol(element.name)
+        if (symbol) bindings.held.set(symbol, prop)
+      }
     ts.forEachChild(node, visit)
   }
   if (fn.body) visit(fn.body)
+}
+
+/** The names that a statement gives the route of React Navigation, and its params. */
+function nameRoute(d: ts.VariableDeclaration, bindings: ReactBindings): boolean {
+  if (!d.initializer) return false
+  const from = unwrap(d.initializer)
+  const symbol = bindings.symbol(d.name)
+  if (ts.isIdentifier(d.name)) {
+    const names = bindings.isRoute(from)
+      ? bindings.routeObjects
+      : bindings.isParams(from)
+        ? bindings.paramObjects
+        : undefined
+    if (symbol) names?.add(symbol)
+    return names !== undefined
+  }
+  if (!ts.isObjectBindingPattern(d.name)) return false
+  if (bindings.isParams(from)) return true
+  const isRoute =
+    bindings.isRoute(from) ||
+    (ts.isIdentifier(from) && bindings.routeObjects.has(bindings.symbol(from)!))
+  const [params, ...others] = d.name.elements
+  if (
+    !isRoute ||
+    others.length > 0 ||
+    (params?.propertyName ?? params?.name)?.getText() !== 'params'
+  )
+    return false
+  const named = bindings.symbol(params!.name)
+  if (named) bindings.paramObjects.add(named)
+  return named !== undefined
 }
 
 export function lowerComponent(
@@ -342,7 +435,7 @@ export function lowerComponent(
   bindings: ReactBindings,
   c: Context,
 ): Draft {
-  const fn = componentFunction(source, imports, sheets, c),
+  const fn = componentFunction(source, imports, sheets, c, bindings.isNative),
     body = fn.body!
   const out: Omit<ir.Component, 'view'> = {
     name,
@@ -388,12 +481,13 @@ export function lowerComponent(
         d.initializer && ts.isCallExpression(d.initializer)
           ? imported(d.initializer.expression, c.checker)
           : undefined
+      nameRoute(d, bindings)
       if (!hook || !NAVIGATION_MODULES.has(hook.from) || !ts.isIdentifier(d.name)) continue
       const symbol = bindings.symbol(d.name)
       if (hook.name === 'useNavigation' && symbol) bindings.navigators.add(symbol)
-      if (hook.name === 'useRoute') declareRoute(fn, d.name, bindings, c, out)
     }
   }
+  declareRoute(fn, bindings, c, out)
   const members = new Set([...bindings.props.keys(), ...bindings.callbacks.keys()])
   /** The call of a hook whose declarations are being read, and the names that call gives them. */
   let scope: HookScope | undefined
@@ -576,7 +670,8 @@ export function lowerComponent(
     rename = item.rename
     if (isTypeDeclaration(s)) continue
     if (ts.isFunctionDeclaration(s) && s.name) {
-      signature(s.name, s, s)
+      if (rendersViews(s, c.checker)) bindings.renderers.set(bindings.symbol(s.name)!, s)
+      else signature(s.name, s, s)
       continue
     }
     if (ts.isExpressionStatement(s) && ts.isCallExpression(s.expression)) {
@@ -605,7 +700,7 @@ export function lowerComponent(
         'Declare hooks and derived values unconditionally before returning JSX',
       )
     for (const d of s.declarationList.declarations) {
-      const init = d.initializer
+      const init = d.initializer && wrapped(d.initializer, 'useCallback', c.checker)
       if (!init)
         throw refuse(c, d, 'unsupported-declaration', 'A declaration needs an initial value')
       if (
@@ -616,6 +711,7 @@ export function lowerComponent(
         continue
       if (ts.isCallExpression(init) && c.shared?.composable(init.expression))
         throw refuse(c, d, 'unsupported-hook', DESTRUCTURE_HOOK)
+      if (nameRoute(d, bindings)) continue
       const routing = ts.isCallExpression(init) ? imported(init.expression, c.checker) : undefined
       if (routing && NAVIGATION_MODULES.has(routing.from)) {
         if (['useNavigation', 'useRoute'].includes(routing.name) && ts.isIdentifier(d.name))
@@ -674,7 +770,8 @@ export function lowerComponent(
       if (hook?.startsWith('use') && !['useState', 'useMemo', 'useRef'].includes(hook))
         throw refuse(c, init, 'unsupported-hook', `${hook} is not supported in this declaration`)
       if (ts.isIdentifier(d.name) && isFunction(init)) {
-        signature(d.name, init, d)
+        if (rendersViews(init, c.checker)) bindings.renderers.set(bindings.symbol(d.name)!, init)
+        else signature(d.name, init, d)
         continue
       }
       const state = hook === 'useState',
