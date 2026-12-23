@@ -22,7 +22,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-f2b84b" alt="MIT license"></a>
 </p>
 
-Write a screen in Vue, React or Dart, or point the compiler at the `app.ts` entry of a NativeScript-Vue project. Mavis Compiler checks the source and its imports and generates code you can build with Xcode or Gradle. The app uses the platform's UI toolkit without a JavaScript or Dart runtime. If the compiler encounters an unsupported construct, it stops and reports the file, line and column.
+Write a screen in Vue, React or Dart, or point the compiler at the `app.ts` entry of a NativeScript-Vue project or, in the next release, at the `index.js` of a React Native app. Mavis Compiler checks the source and its imports and generates code you can build with Xcode or Gradle. The app uses the platform's UI toolkit without a JavaScript or Dart runtime. If the compiler encounters an unsupported construct, it stops and reports the file, line and column.
 
 ## Example
 
@@ -76,7 +76,7 @@ To test stacked modal forms, route guards, concurrent preloads and diagnostic re
 
 ## At a glance
 
-- **Sources:** Vue SFCs with `<script setup lang="ts">`, React TSX with hooks, Dart component classes, the templates of NativeScript-Vue apps, and React Native apps from `index.js` (in the next release).
+- **Sources:** Vue SFCs with `<script setup lang="ts">`, React TSX with hooks, Dart component classes, and the templates of NativeScript-Vue apps.
 - **Targets:** SwiftUI for iOS and macOS, Jetpack Compose for Android and Compose Desktop. `--app` writes a project that Xcode or Gradle opens, in [each platform's own layout](https://mavis-compiler.rafaelaugusto.dev/guide/project-layout).
 - **State:** refs and `useState`, computed values, watchers and effects, typed models shared between components, props and events, Vue stores and React contexts, and composables and hooks with state of their own.
 - **Language:** the array, string and number methods listed in [Status and limits](https://mavis-compiler.rafaelaugusto.dev/guide/status), with JavaScript's answers at the edges. A number that only holds integers is an `Int`.
