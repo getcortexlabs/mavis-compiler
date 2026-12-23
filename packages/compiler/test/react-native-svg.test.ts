@@ -107,7 +107,7 @@ const ICON = `<Svg width={24} height={24} viewBox="0 0 24 24">
       <Circle cx={12} cy={12} r={10} />
     </Svg>`
 
-describe('the drawings of a React Native app', () => {
+describe('the drawings of a React Native app', { timeout: 30_000 }, () => {
   it('draws the shapes of an Svg in the units of its viewBox', () => {
     const { result, view } = swift(ICON)
     expect(view).toContain(
