@@ -8,7 +8,7 @@ const { version } = JSON.parse(
   readFileSync(new URL('../../packages/compiler/package.json', import.meta.url), 'utf8'),
 ) as { version: string }
 const description =
-  'Compile Vue, NativeScript-Vue, React and Dart components to SwiftUI for Apple and Compose for Android and desktop.'
+  'Compile Vue, NativeScript-Vue, React, React Native and Dart components to SwiftUI for Apple and Compose for Android and desktop.'
 
 /** The guide, by what a reader comes to do. Each page is in one section. */
 const sidebar: DefaultTheme.SidebarItem[] = [
@@ -22,6 +22,7 @@ const sidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Writing in React', link: '/guide/react' },
       { text: 'Writing in Dart', link: '/guide/dart' },
       { text: 'Compiling NativeScript', link: '/guide/nativescript' },
+      { text: 'Compiling React Native', link: '/guide/react-native' },
     ],
   },
   {

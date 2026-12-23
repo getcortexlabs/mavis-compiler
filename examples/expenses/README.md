@@ -2,6 +2,8 @@
 
 The Vue, React, Dart and NativeScript-Vue versions of Expenses exercise the same native interactions. Filter the list to open expenses, open **Groceries**, and choose **Edit amount**. Change 82.40 to 80.00 and save. Back on the list, the filter is still on and the total to pay is 129.00. Cancel or native Back from the editor discards the draft. [Vue](src/Expenses.vue), [React](react/Expenses.tsx), [Dart](dart/expenses.dart), [NativeScript-Vue](nativescript/src/Expenses.vue)
 
+The [React Native version](react-native/src/Expenses.tsx) is an app of its own, written as React Native apps are, with a `FlatList`, `StyleSheet` and React Navigation. Run `npm install --ignore-scripts` in `react-native` and build its `index.js`. [add-and-open.json](react-native/flows/add-and-open.json) plays it.
+
 | Build                       | Project                                    |
 | --------------------------- | ------------------------------------------ |
 | SwiftUI for iOS             | [Expenses.swiftpm](ios/Expenses.swiftpm)   |

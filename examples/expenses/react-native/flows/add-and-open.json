@@ -1,0 +1,20 @@
+{
+  "name": "Add an expense, filter the list and open one",
+  "steps": [
+    { "see": "Expenses" },
+    { "see": "1081.40" },
+    { "type": "Coffee / tea", "into": "What was it for?" },
+    { "type": "4.5", "into": "How much?" },
+    { "tap": "Add" },
+    { "see": "1085.90" },
+    { "tap": "Hide what is paid" },
+    { "absent": "Rent" },
+    { "tap": "Groceries" },
+    { "see": "Expense details" },
+    { "see": "82.40" },
+    { "see": "Still to pay" },
+    { "tap": "Back to the expenses" },
+    { "see": "Only what is still to pay" },
+    { "absent": "Rent" }
+  ]
+}

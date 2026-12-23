@@ -9,7 +9,7 @@ import { expression, range } from './expression.js'
 import { projected } from './place.js'
 import { slotArguments, slotHolder, slotMember, slotOpening } from './slot.js'
 import { statements } from './statement.js'
-import { alone, background, color, isBoxed, modifiers } from './style.js'
+import { alone, background, color, isBoxed, modifiers, padding, side } from './style.js'
 
 function control(value: ir.ControlValue, site: Site): string {
   if (value.kind !== 'binding') return projected(value, site)
@@ -303,9 +303,12 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
     case 'stack': {
       const stack = node.axis === 'vertical' ? 'VStack' : 'HStack'
       const { inner, outer } = modifiers(node, site)
+      const across = side(node)
       const open = node.weights
         ? `MvWeightedStack(axis: .${node.axis}, weights: [${node.weights.join(', ')}]) {`
-        : `${stack}(spacing: ${node.spacing}) {`
+        : ir.isSpread(node)
+          ? `MvSpreadStack(axis: .${node.axis}, spacing: ${node.spacing}, spread: .${node.distribution}${across ? `, alignment: .${across}` : ''}) {`
+          : `${stack}(${across ? `alignment: .${across}, ` : ''}spacing: ${node.spacing}) {`
       if (node.children.length === 0) out.line(`${open}}`)
       else out.block(open, () => views(node.children, { ...site, within: node.axis }))
       modified([...inner, ...outer], false)
@@ -348,6 +351,21 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
             reaching(node, out, inside, () => row(rows.items, rows.children, out, inside))
           },
         )
+        modified([...inner, ...outer], false)
+        break
+      }
+      const { plain } = node
+      if (plain) {
+        out.block('ScrollView {', () => {
+          const inside = { ...site, within: 'vertical' as const }
+          const each = binding(inside, [node.rows.item, node.rows.index])
+          out.block(`LazyVStack(spacing: ${plain.spacing}) {`, () =>
+            out.block(repetition(node.rows, inside), () =>
+              reaching(node, out, each, () => views(node.rows.children, each)),
+            ),
+          )
+          for (const line of padding(plain.padding)) out.line(line)
+        })
         modified([...inner, ...outer], false)
         break
       }
@@ -420,7 +438,7 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       })
       modified(
         [
-          '.buttonStyle(MvPressStyle())',
+          `.buttonStyle(MvPressStyle(${node.disabled && node.undimmed ? 'dims: false' : ''}))`,
           ...(node.disabled ? [`.disabled(${expression(node.disabled, site)})`] : []),
           ...outer,
         ],

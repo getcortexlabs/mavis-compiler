@@ -87,6 +87,10 @@ const CHANGES = new Set<keyof Declared>([
   'boxShadow',
 ])
 
+/** An element that has its size stands at the start of the room that it would stretch across. */
+const placement = (stands: Alignment | undefined): ir.Placement | undefined =>
+  stands === 'stretch' ? 'start' : stands
+
 const AXES = {
   width: { alignment: 'horizontalAlignment', track: 'column' },
   height: { alignment: 'verticalAlignment', track: 'row' },
@@ -119,6 +123,7 @@ export class ElementReader {
   private readonly unread: Set<Attribute | Event | Model>
   private readonly untaken: Set<keyof Declared>
   private readChildren = false
+  private flexing: ElementReader['flex'] | undefined
 
   constructor(
     private readonly element: Element,
@@ -164,6 +169,10 @@ export class ElementReader {
 
   get writtenTag(): string {
     return this.element.written ?? this.element.tag
+  }
+
+  get flexes(): boolean {
+    return this.element.flexes === true
   }
 
   get isRoot(): boolean {
@@ -308,6 +317,16 @@ export class ElementReader {
       message: `${name} must be written as true or false`,
       span: attribute.span,
     })
+    return undefined
+  }
+
+  /** A whole number from 1 up, written out. */
+  count(name: string): number | undefined {
+    const value = this.attribute(name)
+    if (!value) return undefined
+    const count = value.kind === 'literal' ? Number(value.value) : NaN
+    if (Number.isSafeInteger(count) && count > 0) return count
+    this.refuse('unsupported-value', `${name} needs a positive integer literal`)
     return undefined
   }
 
@@ -635,6 +654,12 @@ export class ElementReader {
   private along(axis: 'width' | 'height'): { extent?: ir.Extent; position?: ir.Placement } {
     const offer = this.reading.room[axis]
     const size = this.declared[axis]
+    if (this.flexes) return this.flexed(axis, size)
+    if (offer === 'flex' || (typeof offer === 'object' && 'stands' in offer)) {
+      const stands = typeof offer === 'object' ? offer.stands : undefined
+      if (size !== undefined || !stands) return { extent: size, position: placement(stands) }
+      return stands === 'stretch' ? { extent: 'fill' } : { position: stands }
+    }
     const { alignment, track } = AXES[axis]
     const told: Alignment =
       this.declared[alignment] ??
@@ -652,6 +677,59 @@ export class ElementReader {
       )
     }
     return { extent: offer.size }
+  }
+
+  /**
+   * As React Native has it: across what holds it, an element stretches unless it is told where to
+   * stand or how large to be. Along it, it is as large as it needs unless it grows. The room of a
+   * whole screen is a column of it.
+   */
+  private flexed(
+    axis: 'width' | 'height',
+    size: number | undefined,
+  ): { extent?: ir.Extent; position?: ir.Placement } {
+    const given = this.reading.room[axis]
+    const offer =
+      given === 'room' ? (axis === 'height' ? 'flex' : { stands: 'stretch' as const }) : given
+    this.untaken.delete(AXES[axis].alignment)
+    const { grows, whole, self } = this.flex
+    if (offer === 'content') return { extent: size }
+    if (whole.has(axis)) return { extent: 'fill' }
+    if (offer === 'flex') {
+      if (grows) return { extent: 'fill' }
+      return { extent: size, position: given === 'room' ? 'start' : undefined }
+    }
+    if ('size' in offer) return { extent: size ?? offer.size }
+    const stands = self ?? (this.declared.maxWidth !== undefined ? 'start' : offer.stands)
+    const position = placement(stands)
+    const isUsual = offer.hugs && position === placement(offer.stands)
+    const placed = isUsual ? {} : { position }
+    if (size !== undefined) return { extent: size, ...placed }
+    const isHeld = stands !== 'stretch' || (offer.hugs && !this.showsRoom())
+    return isHeld ? placed : { extent: 'fill' }
+  }
+
+  /** Whether the room of a Text can be told from the text in it, which is free to wrap otherwise. */
+  private showsRoom(): boolean {
+    const { backgroundColor, textAlignment, boxShadow } = this.declared
+    const isAside = textAlignment !== undefined && textAlignment !== 'start'
+    return (
+      this.element.tag !== 'Text' ||
+      backgroundColor !== undefined ||
+      boxShadow !== undefined ||
+      isAside ||
+      BORDERS.some((field) => field in this.declared) ||
+      this.cases.some(({ declared }) => 'backgroundColor' in declared)
+    )
+  }
+
+  /** What an element of React Native says of its place in the flexbox that holds it. */
+  private get flex(): { grows: boolean; whole: Set<string>; self: Alignment | undefined } {
+    return (this.flexing ??= {
+      grows: this.boolean('grows') ?? false,
+      whole: new Set((this.written('whole') ?? '').split(' ')),
+      self: this.constant('alignSelf', ['start', 'center', 'end', 'stretch']),
+    })
   }
 
   private take<T extends Attribute | Event>(from: T[], name: string): T | undefined {

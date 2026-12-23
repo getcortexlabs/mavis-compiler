@@ -108,6 +108,8 @@ export const swiftui: Backend = {
       'MvVideo',
       'MvMapView',
       'MvFont',
+      'MvHug',
+      'MvSpreadStack',
       'MvIndexedTabs',
       'MvRouteHost',
       'MvRoutePreparation',

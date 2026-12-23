@@ -23,6 +23,7 @@ const pages: Record<string, string> = {
   '/guide/react': 'Escrevendo em React',
   '/guide/dart': 'Escrevendo em Dart',
   '/guide/nativescript': 'Compilando NativeScript',
+  '/guide/react-native': 'Compilando React Native',
   '/guide/views': 'Views e estado',
   '/guide/components': 'Componentes',
   '/guide/conditions-and-lists': 'Condições e listas',
@@ -117,7 +118,7 @@ export function portuguese(english: {
     lang: 'pt-BR',
     link: '/pt/',
     description:
-      'Compile componentes Vue, NativeScript-Vue, React e Dart para SwiftUI na Apple e Compose no Android e no desktop.',
+      'Compile componentes Vue, NativeScript-Vue, React, React Native e Dart para SwiftUI na Apple e Compose no Android e no desktop.',
     themeConfig: {
       nav: [
         { text: 'Guia', link: '/pt/guide/', activeMatch: `^/pt/guide/(?!${notGuide})` },

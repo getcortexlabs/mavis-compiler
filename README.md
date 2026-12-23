@@ -5,7 +5,7 @@
 <h1 align="center">Mavis Compiler</h1>
 
 <p align="center">
-  An experimental UI compiler that turns Vue, NativeScript-Vue, React and Dart components into native SwiftUI and Jetpack Compose code.
+  An experimental UI compiler that turns Vue, NativeScript-Vue, React, React Native and Dart components into native SwiftUI and Jetpack Compose code.
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-f2b84b" alt="MIT license"></a>
 </p>
 
-Write a screen in Vue, React or Dart, or point the compiler at the `app.ts` entry of a NativeScript-Vue project. Mavis Compiler checks the source and its imports and generates code you can build with Xcode or Gradle. The app uses the platform's UI toolkit without a JavaScript or Dart runtime. If the compiler encounters an unsupported construct, it stops and reports the file, line and column.
+Write a screen in Vue, React or Dart, or point the compiler at the `app.ts` entry of a NativeScript-Vue project or, in the next release, at the `index.js` of a React Native app. Mavis Compiler checks the source and its imports and generates code you can build with Xcode or Gradle. The app uses the platform's UI toolkit without a JavaScript or Dart runtime. If the compiler encounters an unsupported construct, it stops and reports the file, line and column.
 
 ## Example
 

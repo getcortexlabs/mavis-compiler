@@ -129,6 +129,66 @@ function not(operand: ir.Expression): ir.Expression {
   return { kind: 'not', operand, type: BOOLEAN }
 }
 
+const key = (condition: ir.Expression) => JSON.stringify(condition)
+
+/** The cases under one condition as one, where none between them says the same of the element. */
+function joined(cases: readonly Case[]): Case[] {
+  const found: Case[] = []
+  for (const each of cases) {
+    const at = found.findIndex(({ condition }) => key(condition) === key(each.condition))
+    const fields = Object.keys(each.declared)
+    const isApart = found
+      .slice(at + 1)
+      .some(({ declared }) => fields.some((one) => one in declared))
+    const first = found[at]
+    if (!first || isApart) found.push(each)
+    else found[at] = { ...first, declared: { ...first.declared, ...each.declared } }
+  }
+  return found
+}
+
+/** The properties of one side each, which a target is given together. */
+const TOGETHER = [/^border.+(?:Width|Color)$/, /^margin/, /^padding/]
+
+/** The conditions that have to hold together, each on its own. */
+function terms(condition: ir.Expression): ir.Expression[] {
+  return condition.kind === 'logical' && condition.operator === '&&'
+    ? [...terms(condition.left), ...terms(condition.right)]
+    : [condition]
+}
+
+/** Whether two conditions never hold at once, one asking for what the other asks not to be. */
+function exclude(left: ir.Expression, right: ir.Expression): boolean {
+  const denied = new Set(terms(right).map((term) => key(not(term))))
+  const given = new Set(terms(right).map(key))
+  return terms(left).some((term) => denied.has(key(term)) || given.has(key(not(term))))
+}
+
+/**
+ * Two cases that change sides of the same border, margin or padding, and what they come to while
+ * both hold: a target takes the sides together, so the last case alone would undo the other.
+ */
+function combined(cases: readonly Case[]): Case[] {
+  const seen = TOGETHER.map((): Case[] => [])
+  return cases.flatMap((each) => {
+    const both = TOGETHER.flatMap((names, at) => {
+      const own = Object.entries(each.declared).filter(([field]) => names.test(field))
+      if (own.length === 0) return []
+      const declared = Object.fromEntries(own) as Declared
+      const found = seen[at]!.filter(({ condition }) => !exclude(condition, each.condition))
+        .filter((before) => Object.keys(before.declared).some((field) => !(field in declared)))
+        .map((before) => ({
+          condition: and(before.condition, each.condition),
+          declared: { ...before.declared, ...declared },
+          span: each.span,
+        }))
+      seen[at]!.push({ ...each, declared }, ...found)
+      return found
+    })
+    return [each, ...both]
+  })
+}
+
 /**
  * The values written out that an attribute comes to, the last that holds over the others.
  * Undefined when one of them is worked out some other way.
@@ -423,7 +483,7 @@ export function cascade(
     .filter((each) => Object.keys(each.declared).length > 0)
   return {
     declared: shaded(declared, dark, onlyDark(element.span)),
-    cases: [...overridden, ...written],
+    cases: combined(joined([...overridden, ...written])),
     read,
   }
 }

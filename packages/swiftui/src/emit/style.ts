@@ -300,7 +300,9 @@ function fitted(node: ir.Boxed, site: Site): string[] {
     views
       .flatMap((child) => placed(child, { ...site, within }))
       .some(([view, holder]) => fills(view, axis, holder) || stands(view, axis, holder))
-  return fixed(across.filter((axis) => hugs(axis) && slotted(node, grows(axis), site)))
+  const held = across.filter((axis) => hugs(axis) && slotted(node, grows(axis), site))
+  const isColumn = node.kind === 'stack' && node.align && node.axis === 'vertical'
+  return isColumn && held.length > 0 ? ['.modifier(MvHug())'] : fixed(held)
 }
 
 /**
@@ -329,10 +331,26 @@ function content(node: ir.Boxed): Placed {
     case 'toggle':
       return { horizontal: 'start' }
     case 'stack':
-      return node.axis === 'vertical' ? { vertical: 'start' } : { horizontal: 'start' }
+      return {
+        ...(node.align && { [ACROSS[node.axis]]: node.align }),
+        [node.axis]:
+          node.distribution === 'center' || node.distribution === 'end'
+            ? node.distribution
+            : 'start',
+      }
     default:
       return {}
   }
+}
+
+/** The side that the children of a stack stand at, as the stacks of SwiftUI name it. */
+export function side({ axis, align }: ir.Stack): string | undefined {
+  if (!align || align === 'center') return undefined
+  const sides = {
+    vertical: { start: 'leading', end: 'trailing' },
+    horizontal: { start: 'top', end: 'bottom' },
+  }
+  return sides[axis][align]
 }
 
 function only(from: Placed, axes: ir.Axis[]): Placed {
@@ -519,13 +537,14 @@ function text(node: ir.Boxed, site: Site): string[] {
   if (textCase) lines.push(`.textCase(.${textCase}case)`)
   if (node.kind !== 'text') return lines
   if (!node.wraps) lines.push('.lineLimit(1)')
-  else if (node.alignment !== 'start') {
+  else if (node.lines) lines.push(`.lineLimit(${node.lines})`)
+  if (node.wraps && node.alignment !== 'start') {
     lines.push(`.multilineTextAlignment(.${node.alignment === 'center' ? 'center' : 'trailing'})`)
   }
   return lines
 }
 
-function padding(edges: ir.Edges | undefined): string[] {
+export function padding(edges: ir.Edges | undefined): string[] {
   if (!edges) return []
   const { top, trailing, bottom, leading } = edges
   if (top === bottom && leading === trailing) {

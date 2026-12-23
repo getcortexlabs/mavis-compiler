@@ -13,6 +13,8 @@ export interface Element {
   preparation?: ir.Pressable['preparation']
   pageScroll?: string
   zoomRoute?: ir.Expression
+  /** Placed as React Native places its views, by the flexbox of what holds it. */
+  flexes?: true
   tag: string
   /** The tag as it was written, when it is the element of another vocabulary, as `<StackLayout>`. */
   written?: string

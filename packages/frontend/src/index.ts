@@ -71,6 +71,8 @@ export interface Source {
 }
 
 export interface Adapter {
+  /** What the component of a file is called, when it is not by the name of the file. */
+  named?(path: string): string | undefined
   name: string
   modulePath(path: string): string
   unreadable: string
@@ -173,7 +175,7 @@ function readUnit(
 ): Unit {
   const file = new AuthoredFile(shownPath(root, path), readFileSync(path, 'utf8'))
   const diagnostics: ir.Diagnostic[] = []
-  const name = recover(diagnostics, () => componentName(file))
+  const name = recover(diagnostics, () => componentName(file, adapter.named?.(path)))
   const source = recover(diagnostics, () => adapter.read(file, path, diagnostics, paths, theme))
   const imports = new Map<string, string>()
   for (const imported of source?.imports ?? []) {
@@ -695,8 +697,8 @@ function homonyms(natives: ir.Native[], components: ir.Component[]): ir.Diagnost
   })
 }
 
-function componentName(file: AuthoredFile): string {
-  const base = file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.(vue|tsx)$/, '')
+function componentName(file: AuthoredFile, given?: string): string {
+  const base = given ?? file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.(vue|tsx)$/, '')
   const name = base
     .split(/[^A-Za-z0-9]+/)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))

@@ -13,6 +13,7 @@ import {
 import ts from 'typescript'
 import type { Routes } from '@getcortexlabs/mavis-compiler-frontend'
 import type { Member, Provided } from './context.js'
+import { evaluate, initializerOf } from './native/static.js'
 import { navigated } from './navigation.js'
 
 export const UI = '@getcortexlabs/mavis-compiler-react/ui'
@@ -36,6 +37,9 @@ export function imported(
   }
   return undefined
 }
+
+/** A function of a component that returns views, as `renderItem` does. */
+export type Renderer = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression
 
 /** The tables of one call of a hook, by the table of the component each one stands in for. */
 export type Tables = Map<Map<ts.Symbol, unknown>, Map<ts.Symbol, unknown>>
@@ -61,6 +65,12 @@ export class ReactBindings implements Bindings {
   readonly navigators = new Set<ts.Symbol>()
   /** The route of React Navigation, whose `route.params.id` reads the prop `id`. */
   readonly routeObjects = new Set<ts.Symbol>()
+  /** What `const { params } = useRoute()` calls the params of the route. */
+  readonly paramObjects = new Set<ts.Symbol>()
+  /** Whether the component is part of a React Native app. */
+  isNative = false
+  /** The functions that return views, which are laid out where they are called. */
+  readonly renderers = new Map<ts.Symbol, Renderer>()
   private readonly pending = new Map<ts.Symbol, ir.StateReference>()
   /** What one call of a hook declared, by the table it belongs to, while that call is read. */
   private call: Tables | undefined
@@ -121,6 +131,11 @@ export class ReactBindings implements Bindings {
     ]
   }
 
+  renderer(node: ts.Node): Renderer | undefined {
+    const symbol = ts.isIdentifier(node) ? this.symbol(node) : undefined
+    return symbol && this.renderers.get(symbol)
+  }
+
   symbol(node: ts.Node): ts.Symbol | undefined {
     if (ts.isIdentifier(node) && ts.isShorthandPropertyAssignment(node.parent))
       return this.checker.getShorthandAssignmentValueSymbol(node.parent)
@@ -147,14 +162,24 @@ export class ReactBindings implements Bindings {
     if (!ts.isPropertyAccessExpression(node)) return undefined
     return this.lookup(this.provided, node.expression)?.get(node.name.text)
   }
+  /** Whether an expression is the params of the route, as `route.params` and `useRoute().params` are. */
+  isParams(node: ts.Node): boolean {
+    const symbol = ts.isIdentifier(node) ? this.symbol(node) : undefined
+    if (symbol) return this.paramObjects.has(symbol)
+    if (!ts.isPropertyAccessExpression(node) || node.name.text !== 'params') return false
+    const route = this.symbol(node.expression)
+    return (route !== undefined && this.routeObjects.has(route)) || this.isRoute(node.expression)
+  }
+
+  /** Whether an expression is a call of `useRoute`. */
+  isRoute(node: ts.Node): boolean {
+    const hook = ts.isCallExpression(node) ? imported(node.expression, this.checker) : undefined
+    return hook?.from === '@react-navigation/native' && hook.name === 'useRoute'
+  }
+
   read(node: ts.Node): Held | undefined {
-    const params = ts.isPropertyAccessExpression(node) ? node.expression : undefined
-    const route =
-      params && ts.isPropertyAccessExpression(params) && params.name.text === 'params'
-        ? this.symbol(params.expression)
-        : undefined
-    if (route && this.routeObjects.has(route)) {
-      const prop = this.props.get((node as ts.PropertyAccessExpression).name.text)
+    if (ts.isPropertyAccessExpression(node) && this.isParams(node.expression)) {
+      const prop = this.props.get(node.name.text)
       return prop && { ...prop }
     }
     if (ts.isPropertyAccessExpression(node) && node.name.text === 'current') {
@@ -242,7 +267,30 @@ export class ReactBindings implements Bindings {
     }
   }
 
+  /** What a constant of a React Native app comes to, as a color of its theme, where it is read. */
+  private settled(
+    node: ts.Expression,
+    context: Context,
+    expected?: ir.Type,
+  ): ir.Expression | undefined {
+    if (!(ts.isIdentifier(node) || ts.isPropertyAccessExpression(node))) return undefined
+    const value = evaluate(node, this.checker)
+    if (typeof value === 'string') return ir.text(value)
+    if (typeof value === 'number' || typeof value === 'boolean')
+      return {
+        kind: 'literal',
+        value,
+        type: { kind: typeof value === 'number' ? 'double' : 'boolean' },
+      }
+    const initial = ts.isIdentifier(node) ? initializerOf(node, this.checker) : undefined
+    return initial && Array.isArray(value) && initial.getSourceFile() === node.getSourceFile()
+      ? lowerExpression(initial, context, expected)
+      : undefined
+  }
+
   expression(node: ts.Expression, context: Context): ir.Expression | undefined {
+    const settled = this.isNative ? this.settled(node, context) : undefined
+    if (settled) return settled
     if (ts.isCallExpression(node)) {
       const callee = imported(node.expression, this.checker)
       if (callee?.from === UI && callee.name === 'range' && node.arguments.length === 1) {

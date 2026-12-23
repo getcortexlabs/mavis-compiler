@@ -392,6 +392,20 @@ export function scoped(views: ir.View[], parent: Parent, components: Scope['comp
   })
 }
 
+const SPREADS = { between: 'SpaceBetween', around: 'SpaceAround', evenly: 'SpaceEvenly' } as const
+
+/** Where the children of a stack stand along it, and how far apart. */
+function arrangement({ axis, spacing, distribution }: ir.Stack): string {
+  if (distribution === undefined) return `Arrangement.spacedBy(${dp(spacing)})`
+  if (distribution !== 'center' && distribution !== 'end')
+    return `Arrangement.${SPREADS[distribution]}`
+  const stands = {
+    vertical: { center: 'CenterVertically', end: 'Bottom' },
+    horizontal: { center: 'CenterHorizontally', end: 'End' },
+  }[axis][distribution]
+  return `Arrangement.spacedBy(${dp(spacing)}, Alignment.${stands})`
+}
+
 /** A wrapping container constrains filling children to the space its content actually needs. */
 function intrinsic(node: ir.Stack | ir.Layers, ctx: Scope): string {
   const { components } = ctx
@@ -810,7 +824,7 @@ export function view(
       }
       const open = node.reorder
         ? `MvReorderList(${m}, { __mvFrom, __mvTo -> ${assigned(node.reorder, `${read(node.reorder)}.mvMove(__mvFrom, __mvTo)`, ctx)} }) { __mvReorder ->`
-        : `androidx.compose.foundation.lazy.LazyColumn(${m}) {`
+        : `androidx.compose.foundation.lazy.LazyColumn(${m}${node.plain ? `, contentPadding = ${padded(node.plain.padding)}, verticalArrangement = Arrangement.spacedBy(${dp(node.plain.spacing)})` : ''}) {`
       if (node.reorder) ctx.helpers.add('listItems')
       out.block(open, () => {
         const items = read(rows.items)
@@ -883,22 +897,22 @@ export function view(
         } else {
           const column = node.axis === 'vertical'
           const container = column ? 'Column' : 'Row'
-          const align = column
-            ? 'horizontalAlignment = Alignment.CenterHorizontally'
-            : 'verticalAlignment = Alignment.CenterVertically'
+          const stands = {
+            vertical: { start: 'Start', center: 'CenterHorizontally', end: 'End' },
+            horizontal: { start: 'Top', center: 'CenterVertically', end: 'Bottom' },
+          }[node.axis][node.align ?? 'center']
+          const align = `${column ? 'horizontal' : 'vertical'}Alignment = Alignment.${stands}`
           const space = column ? 'verticalArrangement' : 'horizontalArrangement'
-          out.block(
-            `${container}(${m}, ${align}, ${space} = Arrangement.spacedBy(${dp(node.spacing)})) {`,
-            () =>
-              node.children.forEach((child, index) => {
-                const weight = node.weights?.[index]
-                if (!weight) view(child, out, ctx, column ? 'column' : 'row')
-                else
-                  out.block(
-                    `Box(Modifier.weight(${weight}f), contentAlignment = Alignment.Center) {`,
-                    () => view(child, out, ctx, 'box'),
-                  )
-              }),
+          out.block(`${container}(${m}, ${align}, ${space} = ${arrangement(node)}) {`, () =>
+            node.children.forEach((child, index) => {
+              const weight = node.weights?.[index]
+              if (!weight) view(child, out, ctx, column ? 'column' : 'row')
+              else
+                out.block(
+                  `Box(Modifier.weight(${weight}f), contentAlignment = Alignment.Center) {`,
+                  () => view(child, out, ctx, 'box'),
+                )
+            }),
           )
         }
       }
@@ -912,7 +926,7 @@ export function view(
     }
     case 'text':
       out.line(
-        `BasicText(${cased(read(node.content), node.style)}, modifier = ${m}, style = ${textStyle(node.style, ctx, node.alignment)}, maxLines = ${node.wraps ? 'Int.MAX_VALUE' : '1'}, overflow = TextOverflow.Ellipsis)`,
+        `BasicText(${cased(read(node.content), node.style)}, modifier = ${m}, style = ${textStyle(node.style, ctx, node.alignment)}, maxLines = ${node.wraps ? (node.lines ?? 'Int.MAX_VALUE') : '1'}, overflow = TextOverflow.Ellipsis)`,
       )
       break
     case 'image':
@@ -945,7 +959,9 @@ export function view(
         `MvPressable(${modifier(style, parent, base, ctx, parent !== 'row' || shows(node))}${described(node, read)}, ${label ? read(label) : 'null'}, ${hint ? read(hint) : 'null'}, ${node.disabled ? `!(${read(node.disabled)})` : 'true'}, Modifier${padding ? pad(padding) : ''}, mvClick@{`,
       )
       out.indent(() => statements(node.action, out, ctx, 'mvClick'))
-      out.block('}) {', () => children(node.children, 'column'))
+      out.block(node.disabled && node.undimmed ? '}, dims = false) {' : '}) {', () =>
+        children(node.children, 'column'),
+      )
       break
     }
     case 'button':
@@ -985,7 +1001,7 @@ export function view(
         const ime = node.submitLabel ?? 'done'
         const submit = node.submit ? 'mvSubmit@{' : 'null)'
         out.line(
-          `MvFormInput(${control(node.text, ctx, node.maxLength)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}, ${!!node.secure}, androidx.compose.ui.text.input.KeyboardType.${node.secure && keyboard === 'Text' ? 'Password' : node.secure && keyboard === 'Number' ? 'NumberPassword' : keyboard}, androidx.compose.ui.text.input.ImeAction.${ime[0]!.toUpperCase() + ime.slice(1)}, ${node.error ? read(node.error) : '""'}, ${node.hintColor ? color(node.hintColor) : 'Color.Unspecified'}, ${!!node.style.border && !node.error}, ${submit}`,
+          `MvFormInput(${control(node.text, ctx, node.maxLength)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}, ${!!node.secure}, androidx.compose.ui.text.input.KeyboardType.${node.secure && keyboard === 'Text' ? 'Password' : node.secure && keyboard === 'Number' ? 'NumberPassword' : keyboard}, androidx.compose.ui.text.input.ImeAction.${ime[0]!.toUpperCase() + ime.slice(1)}, ${node.error ? read(node.error) : '""'}, ${node.hintColor ? color(node.hintColor) : 'Color.Unspecified'}, ${!!(node.style.border || node.bare) && !node.error}, ${submit}`,
         )
         if (node.submit) {
           out.indent(() => statements(node.submit!, out, ctx, 'mvSubmit'))
@@ -994,7 +1010,7 @@ export function view(
         break
       }
       out.line(
-        `MvInput(${control(node.text, ctx, node.maxLength)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}${node.multiline ? ', multiline = true' : ''}${node.submitLabel === 'done' ? ', dismissOnDone = true' : ''}${node.minLines || node.maxLines ? `, minLines = ${node.minLines ?? 1}, maxLines = ${node.maxLines ?? 'Int.MAX_VALUE'}` : ''}${node.hintColor ? `, hintColor = ${color(node.hintColor)}` : ''})`,
+        `MvInput(${control(node.text, ctx, node.maxLength)}, ${read(node.hint)}, ${fieldModifier}, ${textStyle(node.style, ctx)}${node.multiline ? ', multiline = true' : ''}${node.submitLabel === 'done' ? ', dismissOnDone = true' : ''}${node.minLines || node.maxLines ? `, minLines = ${node.minLines ?? 1}, maxLines = ${node.maxLines ?? 'Int.MAX_VALUE'}` : ''}${node.hintColor ? `, hintColor = ${color(node.hintColor)}` : ''}${node.bare ? ', bare = true' : ''})`,
       )
       break
     }

@@ -1,7 +1,7 @@
 import type { Expression, Place } from './expression.js'
 import type { Span } from './span.js'
 import type { Statement } from './statement.js'
-import type { Background, Color, Placement, Style } from './style.js'
+import type { Background, Color, Edges, Placement, Style } from './style.js'
 
 export type View = Boxed | Screen | Navigation | Tabs | Instance | Slot | When | Each | ListItem
 
@@ -117,9 +117,24 @@ export interface Stack {
   axis: Axis
   /** In points. */
   spacing: number
+  /** Where its children stand along its axis when it is longer than they are. At its start when absent. */
+  distribution?: Distribution
+  /**
+   * Where its children stand across it, given only when it is as large as they are, and no larger
+   * than the room there is. Each may say where it stands itself.
+   */
+  align?: Placement
   children: View[]
   style: Style
   span: Span
+}
+
+/** In the middle, at the end, or with the room left over between them, around them or evenly. */
+export type Distribution = 'center' | 'end' | 'between' | 'around' | 'evenly'
+
+/** Whether the room left over goes between the children, and not all before or after them. */
+export function isSpread({ distribution }: Stack): boolean {
+  return distribution !== undefined && distribution !== 'center' && distribution !== 'end'
 }
 
 /** Its children one over another, the first at the back. Each has the whole of it for room. */
@@ -150,6 +165,8 @@ export interface Scroll {
 export interface NativeList {
   kind: 'list'
   rows: Each
+  /** Rows with nothing drawn around them, as far apart as `spacing`, inside `padding`. */
+  plain?: { spacing: number; padding?: Edges }
   initialAnchor?: 'start' | 'end'
   followEnd?: true
   scrollTo?: Expression
@@ -317,6 +334,8 @@ export interface Text {
   alignment: Placement
   /** Whether it goes on to another line when one is not enough. Cut short at the end otherwise. */
   wraps: boolean
+  /** The most lines it goes on to, and is cut short after. */
+  lines?: number
   style: Style
   span: Span
 }
@@ -376,6 +395,8 @@ export interface Pressable extends Omit<Button, 'kind' | 'label'> {
     action: Statement[]
   }
   preparation?: { route: Expression; start: Statement[]; threshold: number; delay: number }
+  /** Whether it looks the same while it is disabled, and what holds it says otherwise by its style. */
+  undimmed?: true
   children: View[]
 }
 
@@ -390,6 +411,8 @@ export function controlRead(control: ControlValue): Expression {
 /** One line of text that the user edits, kept in `text` as they type. */
 export interface TextInput {
   kind: 'input'
+  /** Nothing of the platform is drawn around it, whose style is all there is. */
+  bare?: true
   maxLength?: number
   multiline?: true
   focused?: Expression
