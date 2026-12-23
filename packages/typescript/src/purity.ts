@@ -72,6 +72,8 @@ function read(node: ir.View): ir.Expression[] {
       return [node.content]
     case 'vector':
       return ir.drawnValues(node)
+    case 'deck':
+      return [node.shown]
     case 'pressable':
       return node.disabled ? [node.disabled] : []
     case 'button':

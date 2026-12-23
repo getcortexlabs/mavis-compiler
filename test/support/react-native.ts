@@ -130,6 +130,7 @@ export declare function createNativeStackNavigator<List extends object>(): {
   'node_modules/@react-navigation/bottom-tabs/package.json':
     '{ "name": "@react-navigation/bottom-tabs", "types": "index.d.ts" }',
   'node_modules/@react-navigation/bottom-tabs/index.d.ts': `import type { ComponentType, ReactElement, ReactNode } from 'react'
+import type { NavigationProp } from '@react-navigation/native'
 interface Drawn { focused: boolean; color: string; size: number }
 interface Options {
   title?: string
@@ -145,7 +146,10 @@ interface Options {
   lazy?: boolean
 }
 type Given = Options | ((screen: { route: { name: string } }) => Options)
-export declare function createBottomTabNavigator(): {
+export interface BottomTabNavigationProp<List extends object> extends NavigationProp<List> {
+  jumpTo<Name extends keyof List>(name: Name): void
+}
+export declare function createBottomTabNavigator<List extends object = Record<string, undefined>>(): {
   Navigator(props: { children?: ReactNode; initialRouteName?: string; screenOptions?: Given; tabBar?: () => ReactNode }): ReactElement
   Screen(props: { name: string; component: ComponentType<any>; options?: Given }): ReactElement
 }

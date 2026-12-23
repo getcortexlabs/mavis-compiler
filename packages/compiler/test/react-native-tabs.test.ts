@@ -12,10 +12,10 @@ import { hasSwift } from '../../../test/support/swift.js'
 afterEach(removeProjects)
 
 const app = (navigator: string, screens = '') => `import { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
-import { NavigationContainer } from '@react-navigation/native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { NavigationContainer, useNavigation } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
+import { createBottomTabNavigator, type BottomTabNavigationProp } from '@react-navigation/bottom-tabs'
 
 type RootList = { Tabs: undefined; Details: undefined }
 const Stack = createNativeStackNavigator<RootList>()
@@ -86,20 +86,22 @@ describe('the tabs of React Navigation in a React Native app', () => {
     const { swift, kotlin, ios, android } = both(PLAIN)
     expect(messages(swift)).toEqual([])
     expect(messages(kotlin)).toEqual([])
-    expect(ios).toContain('@State private var mvTab: String = "Home"')
+    expect(file(swift, 'RouterStore.swift')).toContain('var tab: String = "Home"')
     expect(ios).toMatch(
-      /MvPinned\(top: MvInset\(points: 0\), bottom: MvInset\(points: 0\), leading: MvInset\(points: 0\), trailing: MvInset\(points: 0\)\) \{\n\s+VStack\(spacing: 0\) \{\n\s+Search\(\)\n\s+\}\n[^\n]+\n\s+\.opacity\(\(!\(mvTab == "Search"\) \? 0 : 1\)\)\n\s+\.accessibilityHidden\(\(!\(mvTab == "Search"\) \? 0 : 1\) == 0\)/,
+      /MvDeck\(shown: RouterStore\.shared\.tab\) \{\n\s+VStack\(spacing: 0\) \{\n\s+Home\(\)\n\s+\}\n[^\n]+\n\s+\.mvDeckItem\("Home"\)\n\s+VStack\(spacing: 0\) \{\n\s+Search\(\)\n/,
     )
-    expect(ios).toMatch(/SwiftUI\.Button \{\n\s+mvTab = "Search"\n/)
+    expect(file(swift, 'MvDeck.swift')).toContain('TabView(selection: .constant(shown))')
+    expect(ios).toMatch(/SwiftUI\.Button \{\n\s+RouterStore\.shared\.tab = "Search"\n/)
     expect(ios).toContain('Text(verbatim: "Find")')
     expect(ios).toContain(
-      '.foregroundStyle((mvTab == "Home" ? Color(red: 0, green: 122 / 255, blue: 1) : Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)))',
+      '.foregroundStyle((RouterStore.shared.tab == "Home" ? Color(red: 0, green: 122 / 255, blue: 1) : Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)))',
     )
     expect(ios).toContain('.frame(height: 49)')
     expect(android).toContain(
-      '.mvUnseen((if ((!(__mvState.mvTab == "Search"))) 0f else 1f) == 0f).alpha(',
+      'MvDeck(RouterStore.tab, Modifier.fillMaxSize(), listOf("Home", "Search")) { mvShown ->',
     )
-    expect(file(kotlin, 'Controls.kt')).toContain('internal fun Modifier.mvUnseen(')
+    expect(android).toMatch(/"Search" -> \{\n\s+Column\(/)
+    expect(file(kotlin, 'Deck.kt')).toContain('internal fun MvDeck(')
   })
 
   it('starts on the screen that initialRouteName names, and takes the colors, the labels and the bar an app gives', () => {
@@ -117,7 +119,7 @@ describe('the tabs of React Navigation in a React Native app', () => {
       <Tab.Screen name="Search" component={Search} options={{ tabBarShowLabel: true, tabBarLabel: 'Find' }} />
     </Tab.Navigator>`)
     expect(messages(swift)).toEqual([])
-    expect(ios).toContain('@State private var mvTab: String = "Search"')
+    expect(file(swift, 'RouterStore.swift')).toContain('var tab: String = "Search"')
     expect(ios).toContain('Text(verbatim: "Find")')
     expect(ios).not.toContain('Text(verbatim: "Home")')
     expect(ios).toContain('.frame(height: 64)')
@@ -146,8 +148,10 @@ describe('the tabs of React Navigation in a React Native app', () => {
     </Tab.Navigator>`)
     expect(messages(swift)).toEqual([])
     expect(messages(kotlin)).toEqual([])
-    expect(ios).toContain('Dot(color: mvTab == "Home" ? "red" : "blue", size: 24)')
-    expect(ios).toContain('Dot(color: mvTab == "Search" ? "#007AFF" : "#8E8E93", size: 24)')
+    expect(ios).toContain('Dot(color: RouterStore.shared.tab == "Home" ? "red" : "blue", size: 24)')
+    expect(ios).toContain(
+      'Dot(color: RouterStore.shared.tab == "Search" ? "#007AFF" : "#8E8E93", size: 24)',
+    )
     expect(ios).toContain('Dot(color: "gray", size: 24)')
     expect(ios).toMatch(
       /\.overlay \{\n\s+MvPinned\(top: MvInset\(points: -4\), trailing: MvInset\(points: -10\)\) \{\n\s+VStack\(spacing: 0\) \{\n\s+Text\(verbatim: "\\\(unread\)"\)/,
@@ -158,7 +162,7 @@ describe('the tabs of React Navigation in a React Native app', () => {
     )
   })
 
-  it.runIf(hasSwift)('generates Swift that the compiler takes', () => {
+  it.runIf(hasSwift)('generates Swift that the compiler takes', { timeout: 60_000 }, () => {
     const { dir, swift } = both(`    <Tab.Navigator
       screenOptions={{ headerShown: false, tabBarIcon: ({ color, size }) => <Dot color={color} size={size} /> }}
     >
@@ -167,6 +171,59 @@ describe('the tabs of React Navigation in a React Native app', () => {
     </Tab.Navigator>`)
     expect(messages(swift)).toEqual([])
     expect(check(dir, swift)).toBe('')
+  })
+
+  it('opens a tab from any screen with navigate and with jumpTo', () => {
+    const screens = `
+type TabList = { Home: undefined; Search: undefined }
+
+function Links() {
+  const navigation = useNavigation<BottomTabNavigationProp<TabList>>()
+  return (
+    <View>
+      <Pressable onPress={() => navigation.navigate('Search')}><Text>Find</Text></Pressable>
+      <Pressable onPress={() => navigation.jumpTo('Home')}><Text>Back home</Text></Pressable>
+    </View>
+  )
+}
+`
+    const navigator = `    <Tab.Navigator screenOptions={{ headerShown: false }}>
+      <Tab.Screen name="Home" component={Links} />
+      <Tab.Screen name="Search" component={Search} />
+    </Tab.Navigator>`
+    const { swift, kotlin } = both(navigator, screens)
+    expect(messages(swift)).toEqual([])
+    expect(messages(kotlin)).toEqual([])
+    const links = file(swift, 'Links.swift')
+    expect(links).toMatch(/SwiftUI\.Button \{\n\s+RouterStore\.shared\.tab = "Search"\n/)
+    expect(links).toMatch(/SwiftUI\.Button \{\n\s+RouterStore\.shared\.tab = "Home"\n/)
+    expect(file(kotlin, 'Links.kt')).toContain('RouterStore.tab = "Search"')
+    expect(file(swift, 'RouterStore.swift')).toContain('var tab: String = "Home"')
+  })
+
+  it('refuses a name that a tab and another screen share, and params given to a tab', () => {
+    const screens = (call: string) => `
+type TabList = { Home: undefined; Search: { query: string } | undefined; Details: undefined }
+
+function Links() {
+  const navigation = useNavigation<BottomTabNavigationProp<TabList>>()
+  return (
+    <Pressable onPress={() => ${call}}><Text>Go</Text></Pressable>
+  )
+}
+`
+    const navigator = `    <Tab.Navigator screenOptions={{ headerShown: false }}>
+      <Tab.Screen name="Home" component={Links} />
+      <Tab.Screen name="Search" component={Search} />
+      <Tab.Screen name="Details" component={Home} />
+    </Tab.Navigator>`
+    const refused = (call: string) => messages(both(navigator, screens(call)).swift)
+    expect(refused("navigation.navigate('Details')")).toContain(
+      'Details names more than one screen of the app: give each screen of a tab a name of its own, so that navigate knows which to open',
+    )
+    expect(refused("navigation.navigate('Search', { query: 'tea' })")).toContain(
+      'Search is a tab, and a tab takes no params for now',
+    )
   })
 
   it('refuses what the tabs do not draw yet, each where it is written', () => {

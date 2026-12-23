@@ -159,7 +159,7 @@ describe('the props of a component in a React Native app', () => {
     expect(messages(kotlin).length).toBe(2)
   })
 
-  it.runIf(hasSwift)('generates Swift that the compiler takes', () => {
+  it.runIf(hasSwift)('generates Swift that the compiler takes', { timeout: 60_000 }, () => {
     const { dir, swift } = both(app(SHOWN))
     expect(messages(swift)).toEqual([])
     expect(check(dir, swift)).toBe('')

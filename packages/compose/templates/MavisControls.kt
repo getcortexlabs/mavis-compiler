@@ -91,15 +91,6 @@ private val MvTouchSize = /* touch size */.dp
  * Keeps room for a control to be touched, MvTouchSize each way, without changing what is drawn of
  * it: it stands in the middle of that room, and a touch anywhere in it reaches it.
  */
-/**
- * A view that is not seen while a condition holds keeps its place and what it holds, and is out
- * of reach of touches and of who cannot see the screen, as a view with no opacity is in SwiftUI.
- */
-internal fun Modifier.mvUnseen(unseen: Boolean): Modifier = if (!unseen) this else layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, placeable.height) {}
-}
-
 internal fun Modifier.mvTouchTarget(): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val least = MvTouchSize.roundToPx()

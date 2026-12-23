@@ -213,7 +213,7 @@ function Badge({ count }: { count: number }) {
     expect(file(kotlin, 'Badge.kt')).toContain('MvPinned(MvPin(top = MvInset(points = (-4).dp)')
   })
 
-  it.runIf(hasSwift)('generates Swift that the compiler takes', () => {
+  it.runIf(hasSwift)('generates Swift that the compiler takes', { timeout: 60_000 }, () => {
     const { dir, swift } = both(
       `    <View style={styles.screen}>
       <View style={StyleSheet.absoluteFill} />

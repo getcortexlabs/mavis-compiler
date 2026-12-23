@@ -702,6 +702,7 @@ export const compose: ir.Backend = {
     let pictures = false,
       vectors = false,
       pinned = false,
+      decks = false,
       sharedImages = false,
       statusBar = false
     let networkImages = false
@@ -746,6 +747,7 @@ export const compose: ir.Backend = {
           if (n.kind === 'web' || n.kind === 'video' || n.kind === 'map') media.add(n.kind)
           if (n.kind === 'vector') vectors = true
           if (n.kind === 'stack' && (n.under || n.over)) pinned = true
+          if (n.kind === 'deck') decks = true
           if (n.kind === 'picture') {
             pictures = true
             if (
@@ -1083,6 +1085,7 @@ export const compose: ir.Backend = {
       )
     }
     if (pinned) own('designsystem', 'Pinned.kt', template('MavisPinned.kt'))
+    if (decks) own('designsystem', 'Deck.kt', template('MavisDeck.kt'))
     if (vectors)
       own(
         'designsystem',

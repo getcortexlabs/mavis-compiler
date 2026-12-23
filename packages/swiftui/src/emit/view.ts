@@ -476,6 +476,14 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       modified([...inner, ...outer], false)
       break
     }
+    case 'deck':
+      out.block(`MvDeck(shown: ${expression(node.shown, site)}) {`, () => {
+        for (const item of node.items) {
+          view(item.content, out, { ...site, within: undefined })
+          out.line(`.mvDeckItem(${quoted(item.id)})`)
+        }
+      })
+      break
     case 'pressable': {
       const { inner, outer } = modifiers(node, site)
       out.line('SwiftUI.Button {')

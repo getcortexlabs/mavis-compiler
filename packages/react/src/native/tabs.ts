@@ -43,8 +43,114 @@ export interface TabsReader {
   nodes(expression: ts.Expression): Node[]
   /** The component that a screen names, shown with nothing given to it. */
   shown(component: ts.Identifier): Node | undefined
-  /** A state of the component that shows the tabs, for the tab that is open. */
+  /** A state of the component that shows the tabs, where no store of the app holds it. */
   state(name: string, initial: string, span: ir.Span): ir.StateReference
+}
+
+/** The tabs of an app: what holds the open tab of each Navigator, and the Navigator of each screen. */
+interface AppTabs {
+  states: Map<ts.JsxElement, string>
+  byScreen: Map<string, string | null>
+  stacked: Set<string>
+}
+
+const APPS = new WeakMap<ts.Program, AppTabs>()
+
+/** Every Navigator of tabs that the files of an app write, with the names of its screens. */
+function appTabs({ program, checker }: Pick<Context, 'program' | 'checker'>): AppTabs {
+  const known = APPS.get(program)
+  if (known) return known
+  const found: AppTabs = { states: new Map(), byScreen: new Map(), stacked: new Set() }
+  const screensOf = (navigator: ts.JsxElement) =>
+    navigator.children.flatMap((child) => {
+      const name = ts.isJsxSelfClosingElement(child)
+        ? child.attributes.properties.find(
+            (each): each is ts.JsxAttribute =>
+              ts.isJsxAttribute(each) && each.name.getText() === 'name',
+          )?.initializer
+        : undefined
+      return name && ts.isStringLiteral(name) ? [name.text] : []
+    })
+  const visit = (node: ts.Node): void => {
+    const tag = ts.isJsxElement(node) ? node.openingElement.tagName : undefined
+    if (
+      ts.isJsxElement(node) &&
+      tag &&
+      ts.isPropertyAccessExpression(tag) &&
+      tag.name.text === 'Navigator'
+    ) {
+      if (tabsOf(tag.expression, checker)) {
+        const state = found.states.size === 0 ? 'tab' : `tab${found.states.size + 1}`
+        found.states.set(node, state)
+        for (const screen of screensOf(node))
+          found.byScreen.set(screen, found.byScreen.has(screen) ? null : state)
+      } else for (const screen of screensOf(node)) found.stacked.add(screen)
+    }
+    ts.forEachChild(node, visit)
+  }
+  for (const file of program.getSourceFiles())
+    if (!file.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(file.fileName)) visit(file)
+  APPS.set(program, found)
+  return found
+}
+
+/** The open tab of a Navigator, kept where every screen of the app reaches it. */
+function openTab(
+  navigator: ts.JsxElement,
+  initial: string,
+  span: ir.Span,
+  reader: TabsReader,
+): ir.StateReference {
+  const name = appTabs(reader.context).states.get(navigator) ?? 'tab'
+  const kept = keptTab(name, span, reader.context)
+  if (!kept) return reader.state(name, initial, span)
+  kept.initial = ir.text(initial)
+  return { kind: 'state', name, store: ir.ROUTER_STORE, type: STRING }
+}
+
+/** What the store of routes holds for the open tab of a Navigator, declared the first time it is asked. */
+function keptTab(name: string, span: ir.Span, context: Context): ir.State | undefined {
+  const store = context.stores?.routerStore(span)
+  if (!store) return undefined
+  let kept = store.state.find((state) => state.name === name)
+  if (!kept) {
+    kept = { name, type: STRING, initial: ir.text(''), span }
+    store.state.push(kept)
+  }
+  return kept
+}
+
+/**
+ * `navigation.navigate('Search')` and `jumpTo('Search')` where `Search` is a tab: the tab that
+ * its Navigator opens. Nothing when the name is no tab, which leaves it to the stack.
+ */
+export function opensTab(
+  node: ts.CallExpression,
+  method: string,
+  context: Context,
+): ir.Statement[] | undefined {
+  const [screen, ...more] = node.arguments
+  if (method !== 'navigate' && method !== 'jumpTo') return undefined
+  if (!screen || !ts.isStringLiteralLike(screen)) return undefined
+  const tabs = appTabs(context)
+  const state = tabs.byScreen.get(screen.text)
+  if (state === undefined) return undefined
+  const fail = (message: string) => refuse(context, node, CODE, message)
+  if (state === null || tabs.stacked.has(screen.text))
+    throw fail(
+      `${screen.text} names more than one screen of the app: give each screen of a tab a name of its own, so that navigate knows which to open`,
+    )
+  if (more.length > 0) throw fail(`${screen.text} is a tab, and a tab takes no params for now`)
+  if (!keptTab(state, context.span(node), context)) return undefined
+  return [
+    {
+      kind: 'assign',
+      target: { kind: 'state', name: state, store: ir.ROUTER_STORE, type: STRING },
+      operator: '=',
+      value: ir.text(screen.text),
+      span: context.span(node),
+    },
+  ]
 }
 
 type Options = Map<string, ts.Expression>
@@ -123,7 +229,7 @@ export function tabsElement(
   if (initial !== undefined && start.name !== initial)
     throw fail(navigator, `No Screen of the Navigator is named ${initial}`)
 
-  const open = reader.state('mvTab', start.name, span)
+  const open = openTab(navigator, start.name, span, reader)
   const isOpen = (tab: Tab): ir.Expression => ({
     kind: 'comparison',
     operator: '==',
@@ -167,14 +273,6 @@ export function tabsElement(
     else: ir.text(otherwise),
     type: STRING,
   })
-  const hidden = (tab: Tab): ir.Expression => ({
-    kind: 'conditional',
-    condition: { kind: 'not', operand: isOpen(tab), type: BOOLEAN },
-    then: ir.text('0'),
-    else: { kind: 'nothing', type: { kind: 'optional', of: STRING } },
-    type: { kind: 'optional', of: STRING },
-  })
-
   const pages = screens.map((tab) => {
     for (const name of tab.options.keys()) known(name, tab.options.get(name)!, context)
     if (constant(tab, 'headerShown', 'boolean', true))
@@ -183,11 +281,7 @@ export function tabsElement(
         `The header that tabs draw over ${tab.name} is not drawn yet: say headerShown: false in screenOptions, and draw the header in the screen`,
       )
     const shown = reader.shown(tab.component)
-    return element(
-      'flex',
-      { pinned: true, pinTop: 0, pinRight: 0, pinBottom: 0, pinLeft: 0, opacity: hidden(tab) },
-      shown ? [shown] : [],
-    )
+    return element('flex', { grows: true, whole: 'width height' }, shown ? [shown] : [])
   })
   for (const name of common.keys()) known(name, common.get(name)!, context)
 
@@ -276,7 +370,20 @@ export function tabsElement(
 
   return [
     element('flex', { grows: true, whole: 'width height' }, [
-      element('flex', { grows: true, whole: 'width' }, pages),
+      element('flex', { grows: true, whole: 'width' }, [
+        element(
+          'deck',
+          {
+            shown: open,
+            ids: {
+              kind: 'array',
+              elements: screens.map((tab) => ir.text(tab.name)),
+              type: { kind: 'array', element: STRING },
+            },
+          },
+          pages,
+        ),
+      ]),
       element(
         'flex',
         {

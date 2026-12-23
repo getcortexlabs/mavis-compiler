@@ -120,6 +120,7 @@ export function heldViews(node: View): View[] {
     case 'navigation':
       return [node.root, ...(node.destination ? [node.destination.screen] : [])]
     case 'tabs':
+    case 'deck':
       return node.items.map((item) => item.content)
     default:
       return []

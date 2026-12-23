@@ -184,8 +184,6 @@ function modifier(
   if (s.scaleX !== undefined || s.scaleY !== undefined)
     m += `.scale(${s.scaleX ?? 1}f, ${s.scaleY ?? 1}f)`
   const opacity = chosen(s, 'opacity', ctx, (o) => `${o ?? 1}f`)
-  if (opacity && ir.changes(s, 'opacity').cases.some(({ value }) => value === 0))
-    m += `.mvUnseen(${opacity} == 0f)`
   if (opacity) m += `.alpha(${opacity})`
   else if (s.opacity !== undefined) m += `.alpha(${s.opacity}f)`
   const corners = chosen(s, 'cornerRadius', ctx, (r) => dp(r ?? 0))
@@ -985,6 +983,16 @@ export function view(
       break
     case 'vector':
       vector(node, m, out, ctx)
+      break
+    case 'deck':
+      out.block(
+        `MvDeck(${read(node.shown)}, ${m}.fillMaxSize(), listOf(${node.items.map((item) => quote(item.id)).join(', ')})) { mvShown ->`,
+        () =>
+          out.block('when (mvShown) {', () => {
+            for (const item of node.items)
+              out.block(`${quote(item.id)} -> {`, () => view(item.content, out, ctx, 'box'))
+          }),
+      )
       break
     case 'image':
       out.line(

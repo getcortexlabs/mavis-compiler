@@ -599,6 +599,13 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
       case 'layers':
         visitViews(node.children, visitor)
         break
+      case 'deck':
+        read(node.shown)
+        visitViews(
+          node.items.map((item) => item.content),
+          visitor,
+        )
+        break
       case 'picker':
         binding(node.selection)
         read(node.options)
