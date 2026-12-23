@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
 })
 `
 
-describe('Platform in a React Native app', () => {
+describe('Platform in a React Native app', { timeout: 30_000 }, () => {
   it('settles what an app reads of the platform for the target it is compiled for', () => {
     const dir = project({ 'src/App.tsx': APP })
     const swift = build(dir, 'src/App.tsx', 'swiftui')

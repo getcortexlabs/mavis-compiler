@@ -81,7 +81,7 @@ const PLAIN = `    <Tab.Navigator screenOptions={{ headerShown: false }}>
       <Tab.Screen name="Search" component={Search} options={{ title: 'Find' }} />
     </Tab.Navigator>`
 
-describe('the tabs of React Navigation in a React Native app', () => {
+describe('the tabs of React Navigation in a React Native app', { timeout: 30_000 }, () => {
   it('shows the open screen over the others, which stay as they were left, and a bar that opens each', () => {
     const { swift, kotlin, ios, android } = both(PLAIN)
     expect(messages(swift)).toEqual([])

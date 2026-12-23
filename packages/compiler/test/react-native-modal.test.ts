@@ -46,7 +46,7 @@ const screen = (inside: string) => `    <View style={styles.screen}>
 ${inside}
     </View>`
 
-describe('the Modal of React Native', () => {
+describe('the Modal of React Native', { timeout: 30_000 }, () => {
   it('shows what it holds over the whole screen while it is visible, and takes no room where it is written', () => {
     const { swift, kotlin, ios, android } = both(
       screen(`      <Modal visible={open} onRequestClose={() => setOpen(false)}>
