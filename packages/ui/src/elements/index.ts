@@ -14,7 +14,7 @@ import {
 } from './collections.js'
 import { button, pressable } from './button.js'
 import { tabs } from './tabs.js'
-import { flexBox } from './flex.js'
+import { boxAround, flexBox } from './flex.js'
 import { frame } from './frame.js'
 import { glassContainer, glassView } from './glass.js'
 import { gridLayout } from './grid-layout.js'
@@ -36,6 +36,7 @@ type Definition = (element: ElementReader) => ir.View | undefined
 /** What the elements of another vocabulary are read into, which no template writes. */
 const READ = new Map<string, Definition>([
   ['flex', flexBox],
+  ['box', boxAround],
   ['vector', vector],
 ])
 

@@ -1,7 +1,7 @@
 import type * as ir from '@getcortexlabs/mavis-compiler-ir'
 import type { Node } from '../element.js'
 import type { ElementReader } from './reader.js'
-import type { Over, Room } from './room.js'
+import type { Offer, Over, Room } from './room.js'
 
 const EXTENTS = { vertical: 'height', horizontal: 'width' } as const
 const ACROSS = { vertical: 'horizontal', horizontal: 'vertical' } as const
@@ -183,6 +183,38 @@ function standing(view: ir.View, axis: ir.Axis, at: ir.Placement): ir.View {
   return 'style' in view && view.style[axis] === undefined && view.style[extent] !== 'fill'
     ? { ...view, style: { ...view.style, [axis]: at } }
     : view
+}
+
+/**
+ * A box around a component, which stands and is sized as the style that the component was given
+ * says. Along an axis, the component is as large as the box where the box is told its size, as
+ * large as it needs where the box is told where to stand, and has the room of the box otherwise.
+ */
+export function boxAround(element: ElementReader): ir.Stack {
+  const { room } = element
+  const whole = element.peek('whole')
+  const all = whole?.kind === 'literal' ? String(whole.value) : ''
+  const sides = { width: ['pinLeft', 'pinRight'], height: ['pinTop', 'pinBottom'] } as const
+  const told = (name: string) => element.peek(name) !== undefined
+  const sized = (['width', 'height'] as const).filter(
+    (axis) =>
+      told(axis) ||
+      all.includes(axis) ||
+      sides[axis].every(told) ||
+      (told('grows') && room[axis] === 'flex'),
+  )
+  const style = element.box()
+  const offer = (axis: 'width' | 'height', stands: ir.Placement | undefined): Offer => {
+    if (sized.includes(axis)) return { size: 'fill' }
+    const given = room[axis]
+    const isOver = typeof given === 'object' && 'over' in given
+    return stands !== undefined || isOver ? 'content' : given
+  }
+  const children = element.children({
+    width: offer('width', style.horizontal),
+    height: offer('height', style.vertical),
+  })
+  return { kind: 'stack', axis: 'vertical', spacing: 0, children, style, span: element.span }
 }
 
 export function flexBox(element: ElementReader): ir.Stack {

@@ -1,6 +1,7 @@
 import * as ir from '@getcortexlabs/mavis-compiler-ir'
 import { at, refuse, type Holder, type Site } from '../site.js'
 import { handlerName, identifier, typeName, viewName } from '../swift.js'
+import { expression } from './expression.js'
 
 /** A slot as the view takes it: a view built where the view is shown, of a type it is generic over. */
 export interface SlotParameter {
@@ -134,7 +135,10 @@ export function initializers(
 ): { given: string[]; extensions: string[][] } {
   const write = (omitted: ReadonlySet<string>) => {
     const signature = [
-      ...node.props.map(({ name, type }) => `${identifier(name)}: ${typeName(type)}`),
+      ...node.props.map(
+        (prop) =>
+          `${identifier(prop.name)}: ${typeName(prop.type)}${prop.default && !prop.bound ? ` = ${expression(prop.default, site)}` : ''}`,
+      ),
       ...node.events.map((event) => {
         const values = event.parameters.map(({ type }) => typeName(type))
         const ignored = values.length > 0 ? `{ ${values.map(() => '_').join(', ')} in }` : '{}'

@@ -53,6 +53,14 @@ export class ReactBindings implements Bindings {
   readonly events = new Map<ts.Symbol, ir.Event>()
   readonly props = new Map<string, Held>()
   readonly callbacks = new Map<string, ir.Event>()
+  /** The slots that the props for views are, by the name of each prop: `children` is the default one. */
+  readonly slotProps = new Map<string, string>()
+  /** The same slots, by what the component calls each prop that it takes apart. */
+  readonly slots = new Map<ts.Symbol, string>()
+  /** The props that hold a style for the root of the component, by their names. */
+  readonly boxProps = new Set<string>()
+  /** The same props, by what the component calls each one that it takes apart. */
+  readonly boxes = new Map<ts.Symbol, string>()
   readonly pure: { value: ir.Expression; span: ir.Span }[] = []
   /** What `const cart = useCart()` reads, by what the component calls it. */
   readonly provided = new Map<ts.Symbol, Provided>()
@@ -206,6 +214,16 @@ export class ReactBindings implements Bindings {
       !!this.propsObject &&
       this.symbol(node.expression) === this.propsObject
     )
+  }
+  /** The slot that a prop for views is, where an expression reads that prop and nothing else. */
+  slot(node: ts.Node): string | undefined {
+    if (this.isProp(node)) return this.slotProps.get(node.name.text)
+    return ts.isIdentifier(node) ? this.lookup(this.slots, node) : undefined
+  }
+  /** The prop that holds a style for the root, where an expression reads that prop and nothing else. */
+  box(node: ts.Node): string | undefined {
+    if (this.isProp(node)) return this.boxProps.has(node.name.text) ? node.name.text : undefined
+    return ts.isIdentifier(node) ? this.lookup(this.boxes, node) : undefined
   }
   function(node: ts.Node) {
     const member = this.member(node)

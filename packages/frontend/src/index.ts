@@ -37,12 +37,17 @@ import {
 import { qualifiedNames } from './homonyms.js'
 import { componentsIn, misplacedSlots } from './slots.js'
 
-export type Shown = Pick<ir.Component, 'name' | 'props' | 'events' | 'slots'>
+export type Shown = Pick<ir.Component, 'name' | 'props' | 'events' | 'slots'> & {
+  /** The props that hold a style for its root, which whoever shows it lays around it. */
+  boxes?: readonly string[]
+}
 export type Imported = ReadonlyMap<string, Shown | undefined>
 
 export interface Draft {
   declared: Omit<ir.Component, 'view'>
   root: Node
+  /** The props that hold a style for its root, which whoever shows it lays around it. */
+  boxes?: readonly string[]
   finish?(component: ir.Component): void
 }
 
@@ -348,7 +353,13 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
     const views = nativeViews(project, adapter.modulePath(unit.path), natives)
     const imported = new Map([
       ...shows.map(
-        ([local, shown]) => [local, shown?.isWhole ? shown.declared : undefined] as const,
+        ([local, shown]) =>
+          [
+            local,
+            shown?.isWhole
+              ? { ...shown.declared, ...(shown.boxes && { boxes: shown.boxes }) }
+              : undefined,
+          ] as const,
       ),
       ...views,
     ])

@@ -6,6 +6,9 @@ export const REACT_NATIVE_TYPES: Record<string, string> = {
 type Style<T> = T | false | null | undefined | '' | readonly Style<T>[]
 interface Press { pressed: boolean }
 interface Any { [name: string]: unknown }
+export interface ViewStyle extends Any {}
+export interface TextStyle extends Any {}
+export type StyleProp<T> = Style<T>
 interface ViewProps {
   style?: Style<Any>
   children?: ReactNode

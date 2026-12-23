@@ -206,6 +206,11 @@ export class ElementReader {
     return this.take(this.element.attributes, name)?.value
   }
 
+  /** What an attribute says, for a definition that only looks: the attribute is still to be read. */
+  peek(name: string): ir.Expression | undefined {
+    return this.element.attributes.find((attribute) => attribute.name === name)?.value
+  }
+
   disabled(): { disabled?: ir.Expression } {
     const disabled = this.condition('disabled')
     return disabled ? { disabled } : {}

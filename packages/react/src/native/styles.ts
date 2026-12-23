@@ -6,7 +6,7 @@ import {
 } from '@getcortexlabs/mavis-compiler-typescript'
 import type { Attribute } from '@getcortexlabs/mavis-compiler-ui'
 import ts from 'typescript'
-import { imported } from '../bindings.js'
+import { imported, type ReactBindings } from '../bindings.js'
 import { REACT_NATIVE } from './project.js'
 import { evaluate, initializerOf, propertyName, unwrapped, type Data } from './static.js'
 
@@ -48,6 +48,8 @@ export function createsStyles(node: ts.Expression, checker: ts.TypeChecker): boo
 /** The properties a `style` comes to, in the order they are written. */
 class StyleReader {
   readonly layers: Layer[] = []
+  /** The props of the component that the style hands on, which whoever shows it lays around it. */
+  readonly handed: { name: string; node: ts.Node }[] = []
 
   constructor(
     private readonly context: Context,
@@ -99,6 +101,13 @@ class StyleReader {
       if (typeof holds === 'boolean') return next(holds ? node.whenTrue : node.whenFalse)
       next(node.whenTrue, both(condition, holds))
       return next(node.whenFalse, both(condition, not(holds)))
+    }
+    const handed = (this.context.bindings as Partial<Pick<ReactBindings, 'box'>>).box?.(node)
+    if (handed) {
+      if (condition)
+        return this.refuse(node, `${handed} is given to the root of the component whatever holds`)
+      this.handed.push({ name: handed, node })
+      return
     }
     if (this.fillsOver(node)) {
       const span = this.span(node)
@@ -277,6 +286,14 @@ export interface Defaults {
  * element is unless its style says otherwise is given as `defaults`, and what its other props say
  * of it that its style may say otherwise, as the `size` of an icon, as `given`.
  */
+/** Whether a JSX tag is the view that its component returns, and not one inside it. */
+function isRootOfComponent(tag: ts.Node): boolean {
+  let node: ts.Node = ts.isJsxOpeningElement(tag) ? tag.parent : tag
+  while (ts.isParenthesizedExpression(node.parent)) node = node.parent
+  const { parent } = node
+  return ts.isReturnStatement(parent) || (ts.isArrowFunction(parent) && parent.body === node)
+}
+
 export function readStyle(
   styles: readonly (ts.Expression | undefined)[],
   context: Context,
@@ -308,6 +325,13 @@ export function readStyle(
     )
     reader.read(isPressing ? (written.body as ts.Expression) : written)
     layers.push(...reader.layers)
+    for (const { name, node } of reader.handed) {
+      if (!isRootOfComponent(at))
+        reader.refuse(
+          node,
+          `${name} is the style that whoever shows the component gives its root: only the view that the component returns takes it, for now`,
+        )
+    }
   }
 
   /** The layers of a property that are seen: the last that is always there, and those after it. */

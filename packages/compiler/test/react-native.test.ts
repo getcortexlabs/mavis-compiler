@@ -95,7 +95,7 @@ export function Card({ title }: { title: string }) {
     expect(alone.diagnostics).toEqual([])
   })
 
-  it('refuses the props that hold styles and children', () => {
+  it('refuses a prop of a type that it cannot read', () => {
     const files = (props: string) => ({
       'App.tsx': `import type { ReactNode } from 'react'
 import { View } from 'react-native'
@@ -112,9 +112,6 @@ export interface Card { style?: Style }
     expect(refused(files('{ given }: { given: Style }'))).toContain(
       'The type Style is not supported yet',
     )
-    expect(refused(files('{ children }: { children: ReactNode }'))).toEqual([
-      'A component that takes children is not supported yet: give it props and lay them out in it',
-    ])
   })
 
   it('leaves a project written for Mavis Compiler as it was', () => {
