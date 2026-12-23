@@ -145,6 +145,11 @@ export interface Edges {
 export interface FontFamily {
   /** Family, PostScript or file names, in order of preference. */
   families: string[]
+  /**
+   * The file of the font, from the folder of the file that names it, where the font is one of a
+   * package and not of the fonts folder of the app.
+   */
+  file?: string
 }
 
 export type Background = Color | LinearGradient

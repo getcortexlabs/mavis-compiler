@@ -1,5 +1,5 @@
 import { nativeScriptRoot } from '@getcortexlabs/mavis-compiler-vue'
-import { bundledFonts } from './fonts.js'
+import { bundledFonts, fontFile } from './fonts.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -19,12 +19,21 @@ export function bundledAssets(module: Module, root: string, entry: string) {
   const diagnostics: Diagnostic[] = []
   const app = entry.endsWith('.vue') ? nativeScriptRoot(entry) : undefined
   const font = bundledFonts(app ?? dirname(entry))
+  const packaged = (file: string, written: string): OutputFile | { message: string } => {
+    const known = files.get(file)
+    if (known) return known
+    const asset = fontFile(file, written)
+    if (!('message' in asset)) files.set(file, asset)
+    return asset
+  }
   for (const component of module.components)
     visitViews([component.view], {
       view(node) {
         if ('style' in node && node.style.fontFamily) {
           const family = node.style.fontFamily
-          const asset = font(family, node.style.fontWeight ?? 400)
+          const asset = family.file
+            ? packaged(resolve(root, dirname(node.span.file), family.file), family.file)
+            : font(family, node.style.fontWeight ?? 400)
           if ('message' in asset)
             diagnostics.push({ code: 'invalid-font', span: node.span, message: asset.message })
           else assets.set(family, asset)

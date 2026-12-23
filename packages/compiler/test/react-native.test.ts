@@ -1,48 +1,20 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { cpSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { REACT_NATIVE_TYPES } from '../../../test/support/react-native.js'
-import { hasSwift, typecheck } from '../../../test/support/swift.js'
-import { compile, type Target } from '../src/compile.js'
+import {
+  build,
+  check,
+  file,
+  messages,
+  project,
+  removeProjects,
+  root,
+  type Built,
+} from '../../../test/support/react-native-project.js'
+import { hasSwift } from '../../../test/support/swift.js'
+import { compile } from '../src/compile.js'
 
-const root = fileURLToPath(new URL('../../../', import.meta.url))
-const made: string[] = []
-
-afterEach(() => {
-  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
-})
-
-/** A React Native app, whose packages are only their types. */
-function project(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(root, '.mavis-react-native-'))
-  made.push(dir)
-  const all = {
-    'package.json': JSON.stringify({ name: 'app', dependencies: { 'react-native': '0.88.1' } }),
-    ...REACT_NATIVE_TYPES,
-    ...files,
-  }
-  for (const [path, text] of Object.entries(all)) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true })
-    writeFileSync(join(dir, path), text)
-  }
-  return dir
-}
-
-function build(dir: string, entry: string, target: Target): ReturnType<typeof compile> {
-  return compile({
-    root: dir,
-    files: [join(dir, entry)],
-    target,
-    app: { name: 'Sample', identifier: 'com.example.sample' },
-  })
-}
-
-const file = (result: ReturnType<typeof build>, name: string) =>
-  result.files.find(({ path }) => path.endsWith(`/${name}`))?.contents ?? ''
-
-const messages = (result: ReturnType<typeof build>) =>
-  result.diagnostics.map(({ message }) => message)
+afterEach(removeProjects)
 
 /** A component of one element, with the styles and the statements that it needs. */
 const component = (view: string, { styles = '', body = '', before = '' } = {}) => ({
@@ -72,18 +44,6 @@ const kotlin = (files: Record<string, string>) => {
 }
 const refused = (files: Record<string, string>) =>
   messages(build(project(files), 'App.tsx', 'swiftui'))
-
-function check(dir: string, result: ReturnType<typeof build>): string {
-  const out = join(dir, 'swift')
-  const paths = result.files.flatMap(({ path, contents }) => {
-    if (!path.endsWith('.swift') || path.endsWith('Package.swift')) return []
-    const written = join(out, path)
-    mkdirSync(dirname(written), { recursive: true })
-    writeFileSync(written, contents)
-    return [written]
-  })
-  return typecheck(paths).stderr
-}
 
 describe('a React Native app', () => {
   const expenses = () => {
@@ -263,7 +223,7 @@ const Badge = ({ label }: { label: string }) => <Text>{label}</Text>
 export default React.memo(Badge)
 `,
   }
-  const names = (result: ReturnType<typeof build>, extension: string) =>
+  const names = (result: Built, extension: string) =>
     result.files.flatMap(({ path }) =>
       path.endsWith(extension) ? [path.slice(path.lastIndexOf('/') + 1)] : [],
     )

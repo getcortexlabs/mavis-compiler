@@ -51,6 +51,7 @@ import {
   unwrappedFunction,
   type FunctionNode,
 } from './components.js'
+import { isIconModule } from './native/icons.js'
 import { NATIVE_MODULES } from './native/project.js'
 import { evaluate, initializerOf, unwrapped } from './native/static.js'
 import { createsStyles } from './native/styles.js'
@@ -152,6 +153,7 @@ function componentFunction(
         ROUTER_MODULES.has(from) ||
         NAVIGATION_MODULES.has(from) ||
         NATIVE_MODULES.has(from) ||
+        (native && isIconModule(from)) ||
         (native && /\.(png|jpe?g)$/.test(from)) ||
         c?.isTypeOnly ||
         (!c && sheets.has(from)) ||

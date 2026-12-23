@@ -55,7 +55,14 @@ export function name(value: string): string {
 }
 
 export function quote(value: string): string {
-  return JSON.stringify(value).replaceAll('$', '\\$').replaceAll('\\f', '\\u000c')
+  return JSON.stringify(value)
+    .replaceAll('$', '\\$')
+    .replaceAll('\\f', '\\u000c')
+    .replace(/[\uE000-\uF8FF]|[\uDB80-\uDBFF][\uDC00-\uDFFF]/g, (glyph) =>
+      [...Array(glyph.length).keys()]
+        .map((at) => `\\u${glyph.charCodeAt(at).toString(16).toUpperCase().padStart(4, '0')}`)
+        .join(''),
+    )
 }
 
 export function type(t: ir.Type, ctx: Context): string {

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import type { FontFamily, OutputFile } from '@getcortexlabs/mavis-compiler-ir'
 
 interface Face {
@@ -57,6 +57,25 @@ function face(file: string, bytes: Buffer): Face | undefined {
   return { names, extension, bytes, weight: os && os.length >= 6 ? os.readUInt16BE(4) : 400 }
 }
 
+const asset = (bytes: Buffer, extension: string): OutputFile => ({
+  path: 'mv_' + createHash('sha256').update(bytes).digest('hex') + extension,
+  contents: bytes.toString('base64'),
+  encoding: 'base64',
+})
+
+/** The font of a package, which the frontend that reads the package names by its file. */
+export function fontFile(path: string, written: string): OutputFile | { message: string } {
+  try {
+    const bytes = readFileSync(path)
+    const read = face(basename(path), bytes)
+    return read
+      ? asset(bytes, read.extension)
+      : { message: `${written} is not a TrueType or OpenType font` }
+  } catch (error) {
+    return { message: `Cannot read the font ${written}: ${String(error)}` }
+  }
+}
+
 /** Look up names only inside the font directory. Never turn CSS into a filesystem path. */
 export function bundledFonts(root: string) {
   let faces: Face[] | undefined
@@ -77,11 +96,7 @@ export function bundledFonts(root: string) {
           .sort((a, b) => Math.abs(a.weight - weight) - Math.abs(b.weight - weight))[0]
         if (!found) continue
         const { bytes, extension } = found
-        return (found.asset ??= {
-          path: 'mv_' + createHash('sha256').update(bytes).digest('hex') + extension,
-          contents: bytes.toString('base64'),
-          encoding: 'base64',
-        })
+        return (found.asset ??= asset(bytes, extension))
       }
       return {
         message: `No matching font for ${families.join(', ')}. Add a valid .ttf or .otf file to the app's fonts folder`,

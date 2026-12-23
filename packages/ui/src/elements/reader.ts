@@ -426,7 +426,7 @@ export class ElementReader {
       scaleX: declared.scaleX,
       scaleY: declared.scaleY,
       color: declared.color,
-      fontFamily: declared.fontFamily && { ...declared.fontFamily },
+      fontFamily: declared.fontFamily && { ...declared.fontFamily, ...this.fontFile() },
       fontSize: declared.fontSize,
       fontWeight: declared.fontWeight,
       fixedText: declared.textSizeAdjust === 'none' || undefined,
@@ -513,6 +513,13 @@ export class ElementReader {
    * Capitals or small letters, which a Text or a Button writes its text in: `none` is what any
    * element does.
    */
+  /** The file of a font of a package, which only an element read from another vocabulary names. */
+  private fontFile(): { file?: string } {
+    if (!this.element.written) return {}
+    const file = this.written('fontFile')
+    return file === undefined ? {} : { file }
+  }
+
   private textCase(): 'upper' | 'lower' | undefined {
     const { textTransform } = this.declared
     if (textTransform === 'none' || (textTransform && CASED.has(this.element.tag)))

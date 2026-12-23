@@ -147,7 +147,7 @@ export function typeName(type: Type): string {
 
 export function escaped(text: string): string {
   return text.replace(
-    /[\\"\u0000-\u001f\u007f]/g,
+    /[\\"\u0000-\u001f\u007f\u{E000}-\u{F8FF}\u{F0000}-\u{10FFFF}]/gu,
     (character) =>
       ESCAPES.get(character) ?? `\\u{${character.codePointAt(0)!.toString(16).toUpperCase()}}`,
   )

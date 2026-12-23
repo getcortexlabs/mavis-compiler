@@ -148,7 +148,7 @@ class StyleReader {
     }
   }
 
-  private property(name: string, value: ts.Expression, condition?: ir.Expression): void {
+  property(name: string, value: ts.Expression, condition?: ir.Expression): void {
     const node = unwrapped(value)
     if (ts.isIdentifier(node) && node.text === 'undefined') return
     const span = this.span(value)
@@ -256,13 +256,15 @@ export interface Defaults {
 
 /**
  * The style of an element of React Native as attributes of an element of Mavis Compiler. What an
- * element is unless its style says otherwise is given as `defaults`.
+ * element is unless its style says otherwise is given as `defaults`, and what its other props say
+ * of it that its style may say otherwise, as the `size` of an icon, as `given`.
  */
 export function readStyle(
   styles: readonly (ts.Expression | undefined)[],
   context: Context,
   at: ts.Node,
   defaults: Defaults = {},
+  given: Readonly<Record<string, ts.Expression | undefined>> = {},
 ): Attribute[] {
   const layers: Layer[] = Object.entries(defaults).map(([name, value]) => ({
     name,
@@ -271,6 +273,12 @@ export function readStyle(
   }))
   const refuse = (message: string, span: ir.Span) =>
     void context.diagnostics.push({ code: CODE, message, span })
+  for (const [name, value] of Object.entries(given)) {
+    if (!value) continue
+    const reader = new StyleReader(context, value, undefined)
+    reader.property(name, value)
+    layers.push(...reader.layers)
+  }
   for (const style of styles) {
     if (!style) continue
     const written = unwrapped(style)
