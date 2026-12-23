@@ -152,6 +152,7 @@ export function modifiers(node: ir.Boxed, site: Site, layered: Layered = {}): Mo
     ...(style.scaleX !== undefined || style.scaleY !== undefined
       ? [`.scaleEffect(x: ${style.scaleX ?? 1}, y: ${style.scaleY ?? 1})`]
       : []),
+    ...(style.pose ? [posed(style.pose, site)] : []),
   ]
   const outer = [
     ...animations(node, site),
@@ -172,6 +173,22 @@ export function modifiers(node: ir.Boxed, site: Site, layered: Layered = {}): Mo
     ...described(node, site),
   ]
   return { inner, outer }
+}
+
+/** A view drawn in a pose, which is worked out where it is drawn. */
+function posed(pose: ir.Pose, site: Site): string {
+  const parts = (['opacity', 'x', 'y', 'scaleX', 'scaleY', 'rotation'] as const).flatMap((part) => {
+    const value = pose[part]
+    return value ? [`${part}: ${numeric(value, site)}`] : []
+  })
+  return `.mvPose { MvPose(${parts.join(', ')}) }`
+}
+
+function numeric(value: ir.Expression, site: Site): string {
+  const written = expression(value, site)
+  return ir.present(value.type).kind === 'integer' && value.kind !== 'literal'
+    ? `Double(${written})`
+    : written
 }
 
 const TRAITS: Record<ir.AccessRole, string> = {

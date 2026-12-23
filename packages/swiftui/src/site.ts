@@ -48,6 +48,8 @@ export interface Site {
   within: Holder | undefined
   /** The component whose file is being written, which a `slot` is a slot of. */
   component?: string
+  /** The states of that component that a motion moves, each kept where it can be moved. */
+  moved?: ReadonlySet<string>
   /** Whether each view comes with a preview for Xcode's canvas, as the views of an app do. */
   previews?: boolean
   /** The languages the app is translated to, which the settings of the app offer. */

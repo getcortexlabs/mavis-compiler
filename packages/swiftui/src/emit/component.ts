@@ -5,7 +5,7 @@ import { Writer } from '@getcortexlabs/mavis-compiler-ir'
 import { effect } from './effect.js'
 import { expression } from './expression.js'
 import { model } from './model.js'
-import { statements } from './statement.js'
+import { motionOf, statements } from './statement.js'
 import { support } from './support.js'
 import { generics, initializers, slotParameters, stored } from './slot.js'
 import { endsOpen, pushedParameter, view } from './view.js'
@@ -22,7 +22,8 @@ export function component(node: ir.Component, whole: Whole, pushed = false): str
       .filter((f) => f.async && (f.result || awaited.has(f.name)))
       .map(({ name }) => name),
   )
-  const site = { ...start(whole, node.span, results), component: node.name, awaitable }
+  const moved = ir.movedStates(node)
+  const site = { ...start(whole, node.span, results), component: node.name, awaitable, moved }
   const slots = ir.httpSlots(node)
   const given = slotParameters(node, site)
   if (given.length > 0 && (visibility || ['screen', 'navigation', 'tabs'].includes(node.view.kind)))
@@ -65,6 +66,7 @@ export function component(node: ir.Component, whole: Whole, pushed = false): str
     }
     for (const slot of slots) out.line(`@State private var ${slot} = MvRequest.Owner()`)
     if (startsTimers(node)) out.line('@State private var __mvTimers = MvTimerBag()')
+    if (startsMotions(node)) out.line('@State private var __mvMotions = MvMotions()')
     const seeds = new Set<string>()
     const seeded = node.state.filter((s) => {
       let fromProp = false
@@ -111,6 +113,15 @@ export function component(node: ir.Component, whole: Whole, pushed = false): str
       const seed = state.storageKey
         ? `MavisStorage.read("${escaped(state.storageKey)}", ${state.secure ? 'secure: true, ' : ''}default: ${initial})`
         : initial
+      if (moved.has(state.name)) {
+        const kept = motionOf(state)
+        out.line(`@State private var ${kept} = MvMotion(${seed})`)
+        out.block(`private var ${name}: Double {`, () => {
+          out.line(`get { ${kept}.value }`)
+          out.line(`nonmutating set { ${kept}.value = newValue }`)
+        })
+        continue
+      }
       out.line(
         `@State private var ${name}: ${typeName(state.type)}${seeded.includes(state) ? '' : ' = ' + seed}`,
       )
@@ -284,7 +295,9 @@ function body(
     out.line(`let ${local(capture.name, site)} = ${expression(capture.value, site)}`)
   const root = node.view
   const stored = node.state.filter((s) => s.storageKey)
-  const isWatched = node.watchers.length + node.effects.length + stored.length + slots.size > 0
+  const isWatched =
+    node.watchers.length + node.effects.length + stored.length + slots.size > 0 ||
+    startsMotions(node)
   if (isWatched && (root.kind === 'when' || root.kind === 'each')) {
     out.block('Group {', () => view(root, out, site))
   } else {
@@ -370,6 +383,7 @@ function body(
         out.line('RouterStore.shared.persist()')
       })
     }
+    if (startsMotions(node)) out.line('.mvMotions(__mvMotions)')
     for (const watched of node.watchers) watcher(watched, out, site)
     for (const ran of node.effects) effect(ran, node, out, site)
     if (node.links) {
@@ -390,6 +404,17 @@ function body(
   }
   if (endsOpen(root)) out.indent(modifiers)
   else modifiers()
+}
+
+/** Whether a component starts a motion, which ends when the component leaves the screen. */
+function startsMotions(component: ir.Component): boolean {
+  let found = false
+  ir.visit(component, {
+    statement(node) {
+      if (node.kind === 'motion') found = true
+    },
+  })
+  return found
 }
 
 /** Whether a component starts a timer, which stops when the component leaves the screen. */

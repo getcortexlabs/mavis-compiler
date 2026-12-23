@@ -51,6 +51,7 @@ import {
   unwrappedFunction,
   type FunctionNode,
 } from './components.js'
+import { isAnimation, isMapping, keptValue, refuseUnmade, stopsMotion } from './native/animated.js'
 import { isIconModule } from './native/icons.js'
 import { isSpreadOnShapes, isSvgModule } from './native/svg.js'
 import { NATIVE_MODULES } from './native/project.js'
@@ -219,6 +220,9 @@ function componentFunction(
       )
     )
       continue
+    if (native && ts.isVariableStatement(s))
+      for (const { initializer } of s.declarationList.declarations)
+        refuseUnmade(initializer, context)
     throw refuse(
       context,
       s,
@@ -797,6 +801,9 @@ export function lowerComponent(
               bindings.setters,
               bindings.refs,
               bindings.functions,
+              bindings.moved,
+              bindings.mapped,
+              bindings.composed,
             ] as Map<ts.Symbol, unknown>[]) {
               const value = inner.tables.get(table)?.get(from)
               if (value !== undefined) keep(table, to, value)
@@ -862,6 +869,35 @@ export function lowerComponent(
         throw refuse(c, d, 'unsupported-hook', DESTRUCTURE_HOOK)
       if (bindings.isNative && ts.isIdentifier(d.name) && isSpreadOnShapes(d.name, c.checker))
         continue
+      const moved = bindings.isNative ? keptValue(d, c) : undefined
+      if (moved) {
+        const state: ir.StateReference = {
+          kind: 'state',
+          name: memberName(moved.name),
+          type: { kind: 'double' },
+        }
+        keep(bindings.moved, bindings.symbol(moved.name)!, {
+          state,
+          initial: moved.initial,
+          ref: moved.ref,
+        })
+        values.push({ name: moved.name, value: moved.initial, held: state, ref: true, scope })
+        continue
+      }
+      if (bindings.isNative) refuseUnmade(init, c)
+      if (bindings.isNative && ts.isIdentifier(d.name)) {
+        const declared = scope
+        const named = { node: init, within: <T>(run: () => T) => inScope(declared, run) }
+        const table = isAnimation(init, c)
+          ? bindings.composed
+          : inScope(declared, () => isMapping(init, bindings, c))
+            ? bindings.mapped
+            : undefined
+        if (table) {
+          keep(table, bindings.symbol(d.name)!, named)
+          continue
+        }
+      }
       if (nameRoute(d, bindings)) continue
       const routing = ts.isCallExpression(init) ? imported(init.expression, c.checker) : undefined
       if (routing && NAVIGATION_MODULES.has(routing.from)) {
@@ -1063,13 +1099,16 @@ export function lowerComponent(
           'useEffect needs an explicit dependency array for native rendering',
         )
       const effectType = c.checker.getTypeAtLocation(run).getCallSignatures()[0]?.getReturnType()
-      const cleanup = timerCleanup(run, deps, c)
-      if (effectType && !(effectType.flags & ts.TypeFlags.Void) && !cleanup) {
+      const cleanup = timerCleanup(run, deps, c, bindings)
+      const stopped = cleanup ? undefined : motionCleanup(run, c, bindings)
+      if (effectType && !(effectType.flags & ts.TypeFlags.Void) && !cleanup && !stopped) {
         throw refuse(
           c,
           run,
           'unsupported-effect-cleanup',
-          'An effect cleans up by stopping its timers, in an effect that runs once: [] as its dependencies. Other cleanups are not supported yet.',
+          bindings.isNative
+            ? 'An effect cleans up by stopping its animations, or its timers in an effect that runs once: [] as its dependencies. Other cleanups are not supported yet.'
+            : 'An effect cleans up by stopping its timers, in an effect that runs once: [] as its dependencies. Other cleanups are not supported yet.',
         )
       }
       const reads = dependencies(deps, c, bindings)
@@ -1091,6 +1130,7 @@ export function lowerComponent(
         !run.parameters.length &&
         !run.asteriskToken &&
         !cleanup &&
+        !stopped &&
         endsInChain(run)
       ) {
         const name = `${ir.MOUNTED}${out.functions.length}`
@@ -1110,7 +1150,11 @@ export function lowerComponent(
         !has(run, ts.SyntaxKind.AsyncKeyword) &&
         !run.asteriskToken
       )
-        action = cleanup ? withoutUnreadTimers(lowerStatements(cleanup, c)) : lowerBody(run.body, c)
+        action = cleanup
+          ? withoutUnreadTimers(lowerStatements(cleanup, c))
+          : stopped
+            ? [...lowerBody(stopped.stops, c), ...lowerStatements(stopped.statements, c)]
+            : lowerBody(run.body, c)
       else
         throw refuse(
           c,
@@ -1146,7 +1190,9 @@ function dependencies(node: ts.Expression, c: Context, bindings: ReactBindings):
   if (!ts.isArrayLiteralExpression(node))
     throw refuse(c, node, 'unsupported-dependencies', 'Write dependencies as an inline array')
   return node.elements.flatMap((element) =>
-    bindings.lookup(bindings.setters, element) ? [] : [lowerExpression(element, c)],
+    bindings.lookup(bindings.setters, element) || bindings.isSteady(element, c)
+      ? []
+      : [lowerExpression(element, c)],
   )
 }
 
@@ -1218,12 +1264,42 @@ function timerCleanup(
   run: ts.Expression,
   deps: ts.Expression,
   c: Context,
+  bindings: ReactBindings,
 ): readonly ts.Statement[] | undefined {
   if (!ts.isArrayLiteralExpression(deps) || deps.elements.length > 0) return undefined
   if (!(ts.isArrowFunction(run) || ts.isFunctionExpression(run)) || !ts.isBlock(run.body))
     return undefined
   const statements = run.body.statements
   const last = statements.at(-1)
-  if (!last || !ts.isReturnStatement(last) || !onlyStopsTimers(last.expression, c)) return undefined
+  const stops = (call: ts.CallExpression) => bindings.isNative && stopsMotion(call, bindings, c)
+  if (!last || !ts.isReturnStatement(last) || !onlyStopsTimers(last.expression, c, stops))
+    return undefined
   return statements.slice(0, -1)
+}
+
+/**
+ * The statements of an effect that gives back a function that only stops animations, and what
+ * that function does: an effect that runs again stops them first, and they stop by themselves
+ * when the component leaves the screen.
+ */
+function motionCleanup(
+  run: ts.Expression,
+  c: Context,
+  bindings: ReactBindings,
+): { statements: readonly ts.Statement[]; stops: ts.ConciseBody } | undefined {
+  if (!bindings.isNative) return undefined
+  if (!(ts.isArrowFunction(run) || ts.isFunctionExpression(run)) || !ts.isBlock(run.body))
+    return undefined
+  const statements = run.body.statements
+  const last = statements.at(-1)
+  const given = last && ts.isReturnStatement(last) ? last.expression : undefined
+  if (!given || !(ts.isArrowFunction(given) || ts.isFunctionExpression(given))) return undefined
+  const stops = (call: ts.CallExpression) => stopsMotion(call, bindings, c)
+  const only = (node: ts.Node): boolean => {
+    if (ts.isExpressionStatement(node)) return only(node.expression)
+    if (ts.isBlock(node)) return node.statements.every(only)
+    return ts.isCallExpression(node) && stops(node)
+  }
+  if (given.parameters.length > 0 || !only(given.body)) return undefined
+  return { statements: statements.slice(0, -1), stops: given.body }
 }

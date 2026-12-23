@@ -57,7 +57,12 @@ const SHAPE =
  * that a component starts stops when the component leaves the screen, so there is nothing more
  * to do.
  */
-export function onlyStopsTimers(node: ts.Node | undefined, c: Context): boolean {
+export function onlyStopsTimers(
+  node: ts.Node | undefined,
+  c: Context,
+  /** Whether a call stops something else that stops by itself when the component leaves. */
+  also?: (call: ts.CallExpression) => boolean,
+): boolean {
   if (!node || !(ts.isArrowFunction(node) || ts.isFunctionExpression(node))) return false
   if (node.parameters.length > 0) return false
   const stops = (statement: ts.Node): boolean => {
@@ -70,7 +75,8 @@ export function onlyStopsTimers(node: ts.Node | undefined, c: Context): boolean 
     if (ts.isBlock(statement)) return statement.statements.every(stops)
     return (
       ts.isCallExpression(statement) &&
-      isPlatform(statement.expression, ['clearTimeout', 'clearInterval'], c)
+      (isPlatform(statement.expression, ['clearTimeout', 'clearInterval'], c) ||
+        also?.(statement) === true)
     )
   }
   return stops(node.body)

@@ -1,4 +1,4 @@
-import type { Comparator, Expression, Fetch, Place } from './expression.js'
+import type { Comparator, Expression, Fetch, Place, StateReference } from './expression.js'
 import type { Span } from './span.js'
 import type { Handler, HttpRequest } from './view.js'
 import type { Type } from './type.js'
@@ -28,6 +28,10 @@ export type Statement =
   | StartTimer
   | StopTimer
   | Sleep
+  | Motion
+  | Animate
+  | AtOnce
+  | Still
 
 /**
  * `setTimeout` and `setInterval`: runs `body` once after `delay` milliseconds, or every `delay`
@@ -54,6 +58,97 @@ export interface StopTimer {
 export interface Sleep {
   kind: 'sleep'
   delay: Expression
+  /**
+   * The numbers that the motion it waits in goes on to move: when one of them is stilled while it
+   * waits, the motion ends early. Another motion that takes one of them does not end the wait.
+   */
+  moving?: StateReference[]
+  span: Span
+}
+
+/**
+ * Starts a motion: its body runs apart from what started it, which goes on at once. The body
+ * waits at each `animate`, `atOnce` and `sleep`. A motion ends early, with what is left of its
+ * body not run, when a number it is moving is taken by another motion or stilled, and when its
+ * component leaves the screen.
+ */
+export interface Motion {
+  kind: 'motion'
+  body: Statement[]
+  /**
+   * What runs once the motion has ended, at its end or early, unless its component left the
+   * screen. `finished` names a variable that tells whether it got to its end.
+   */
+  ended?: { finished?: string; body: Statement[] }
+  span: Span
+}
+
+/**
+ * Moves a number that a component holds to another, frame after frame, and waits, in a motion,
+ * until it is there. A number is moved by one motion at a time: the one that moved it ends early.
+ * Moved to the value it has, over a time, it stays as it is for that long.
+ */
+export interface Animate {
+  kind: 'animate'
+  target: StateReference
+  to: Expression
+  curve: Curve
+  span: Span
+}
+
+/**
+ * How a number gets where it goes: over `duration` milliseconds, eased, or as a weight on a
+ * spring would, which starts at `velocity`, in units a second, or at the speed the spring before
+ * it left the number with.
+ */
+export type Curve =
+  | { kind: 'tween'; duration: Expression; easing: Easing }
+  | {
+      kind: 'spring'
+      stiffness: number
+      damping: number
+      mass: number
+      velocity?: number
+      /** Whether it stops where it goes the first time it gets there, without going past it. */
+      clamped?: true
+    }
+
+/**
+ * How far along a number is, from 0 to 1, at each fraction of its time: `in` follows the shape,
+ * `out` follows it backwards, so it starts fast and ends slow, and `inOut` does one and then the
+ * other, each in half the time.
+ */
+export interface Easing {
+  shape: EasingShape
+  side: 'in' | 'out' | 'inOut'
+}
+
+export type EasingShape =
+  | { kind: 'linear' }
+  /** The fraction of time raised to `exponent`: 2 is quadratic and 3 is cubic. */
+  | { kind: 'power'; exponent: number }
+  | { kind: 'sine' }
+  | { kind: 'circle' }
+  | { kind: 'exponential' }
+  /** Goes back by `overshoot` before it goes forward. */
+  | { kind: 'back'; overshoot: number }
+  /** Swings about where it goes, `bounciness` times, as a spring does. */
+  | { kind: 'elastic'; bounciness: number }
+  | { kind: 'bounce' }
+  /** A cubic Bézier curve through (0, 0), (`x1`, `y1`), (`x2`, `y2`) and (1, 1). */
+  | { kind: 'bezier'; x1: number; y1: number; x2: number; y2: number }
+
+/** Runs each of its bodies at the same time, in a motion, and waits until all have ended. When one ends early, all do. */
+export interface AtOnce {
+  kind: 'atOnce'
+  bodies: Statement[][]
+  span: Span
+}
+
+/** Stops what moves these numbers, which stay as they are. The motions that moved them end early. */
+export interface Still {
+  kind: 'still'
+  targets: StateReference[]
   span: Span
 }
 

@@ -35,6 +35,7 @@ import {
   rootWithModals,
   type JsxReader,
 } from './native/elements.js'
+import { animatedTag } from './native/animated.js'
 import { iconElement, isIcon } from './native/icons.js'
 import { svgElement, svgTag } from './native/svg.js'
 import { NATIVE_MODULES } from './native/project.js'
@@ -395,6 +396,8 @@ export function render(
     }
     if (bindings.isNative && isIcon(node.tagName, c.checker))
       return iconElement(node, props, reader())
+    const moved = bindings.isNative ? animatedTag(node.tagName, c.checker) : undefined
+    if (moved) return nativeElement(moved, node, props, kids, reader())
     const local = node.tagName.getText()
     if (imports.has(local)) {
       const shown = imports.get(local)

@@ -1,6 +1,6 @@
 import { intent } from './intent.js'
 import * as ir from '@getcortexlabs/mavis-compiler-ir'
-import { listBuilders } from './kotlin.js'
+import { listBuilders, motionName } from './kotlin.js'
 import { readFileSync } from 'node:fs'
 import {
   changeName,
@@ -179,6 +179,7 @@ function component(
   const stored = c.state.filter((s) => s.storageKey)
   const slots = ir.httpSlots(c)
   const timers = startsTimers(c)
+  const moved = ir.movedStates(c)
   const launches = c.functions.some((f) => f.async) || timers
   const awaitable = ctx.awaitable ?? new Set<string>()
   const launching =
@@ -237,6 +238,16 @@ function component(
       const initial = s.storageKey
         ? `__mvStore.read(${quote(s.storageKey)}, ${codec(s.type, ctx)}${s.secure ? ', secure = true' : ''}) { ${seed} }`
         : seed
+      if (moved.has(s.name)) {
+        const kept = motionName(s.name)
+        out.line(`val ${kept} = MvMotion(${initial})`)
+        out.line(`var ${name(s.name)}: Double`)
+        out.indent(() => {
+          out.line(`get() = ${kept}.value`)
+          out.block('set(value) {', () => out.line(`${kept}.value = value`))
+        })
+        continue
+      }
       out.line(`var ${name(s.name)}: ${type(s.type, ctx)} by mutableStateOf(${initial})`)
     }
     if (c.computed.some((p) => p.dependencies)) {
@@ -500,12 +511,12 @@ function component(
   return out.toString()
 }
 
-/** Whether a component starts a timer, which runs in the scope of the component. */
+/** Whether a component starts a timer or a motion, which run in the scope of the component. */
 function startsTimers(c: ir.Component): boolean {
   let found = false
   ir.visit(c, {
     statement(node) {
-      if (node.kind === 'startTimer') found = true
+      if (node.kind === 'startTimer' || node.kind === 'motion') found = true
     },
   })
   return found
@@ -530,7 +541,8 @@ function capturedIn(body: ir.Statement[], c: ir.Component): Capture[] {
 /**
  * Whether a watcher or an effect can first run as its state holder is made, before anything is
  * drawn, as Vue runs one in `setup`. One that raises an event, sends a request, writes what it
- * reads or reads what is only known as the component renders waits for the first frame instead.
+ * reads, reads what is only known as the component renders or starts a motion waits for the first
+ * frame instead.
  */
 function runsAtCreation(body: ir.Statement[], sources: ir.Expression[], c: ir.Component): boolean {
   if (c.captures?.length) return false
@@ -556,7 +568,7 @@ function requests(body: ir.Statement[], c: ir.Component, entered: Set<string>): 
   }
   ir.visitStatements(body, {
     statement(node) {
-      if (node.kind === 'http') found = true
+      if (node.kind === 'http' || node.kind === 'motion') found = true
       if (node.kind === 'call') enter(node.function)
     },
     expression(node) {
@@ -1181,6 +1193,10 @@ export const compose: ir.Backend = {
     if (helpers.delete('collections'))
       own('util', 'Collections.kt', template('MavisCollections.kt'))
     if (helpers.delete('lists')) own('util', 'Lists.kt', template('MavisLists.kt'))
+    if (helpers.delete('motion')) {
+      helpers.add('log')
+      own('util', 'Motion.kt', template('MavisMotion.kt'))
+    }
     if (helpers.delete('log'))
       own(
         'util',

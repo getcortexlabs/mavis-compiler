@@ -125,7 +125,45 @@ function statement(node: ir.Statement, out: Writer, site: Site): void {
       out.line(`MvTimers.stop(${expression(node.id, site)})`)
       break
     case 'sleep':
-      out.line(`await MvTimers.sleep(${milliseconds(node.delay, site)})`)
+      if (node.moving) {
+        const heeded = node.moving.filter(({ name }) => site.moved?.has(name)).map(motionOf)
+        const heeding = heeded.length ? `, heeding: [${heeded.join(', ')}]` : ''
+        out.line(`try await MvMotion.wait(${milliseconds(node.delay, site)}${heeding})`)
+      } else out.line(`await MvTimers.sleep(${milliseconds(node.delay, site)})`)
+      break
+    case 'motion': {
+      out.line('MvMotion.run(in: __mvMotions) {')
+      out.indent(() => statements(node.body, out, site))
+      const { ended } = node
+      if (!ended) {
+        out.line('}')
+        break
+      }
+      const finished = ended.finished === undefined ? '_' : local(ended.finished, site)
+      out.line(`} ended: { ${finished} in`)
+      out.indent(() => statements(ended.body, out, binding(site, [ended.finished])))
+      out.line('}')
+      break
+    }
+    case 'animate': {
+      const to = expression(node.to, site)
+      out.line(`try await ${motionOf(node.target)}.move(to: ${to}, ${curve(node.curve, site)})`)
+      break
+    }
+    case 'atOnce':
+      out.line('try await MvMotion.atOnce([')
+      out.indent(() => {
+        for (const body of node.bodies) {
+          out.line('{')
+          out.indent(() => statements(body, out, site))
+          out.line('},')
+        }
+      })
+      out.line('])')
+      break
+    case 'still':
+      for (const target of node.targets)
+        if (site.moved?.has(target.name)) out.line(`${motionOf(target)}.still()`)
       break
     case 'throw':
       site.needs.add('error')
@@ -237,6 +275,34 @@ function attempt(node: ir.Attempt, out: Writer, site: Site): void {
 }
 
 /** A number of milliseconds as the timers take it, which is a Double. */
+/** Where a component keeps a state that a motion moves. */
+export function motionOf({ name }: { name: string }): string {
+  return `__mvMotion_${name}`
+}
+
+const SIDES = { in: '.forward', out: '.backward', inOut: '.both' } as const
+
+function curve(node: ir.Curve, site: Site): string {
+  if (node.kind === 'spring') {
+    const { stiffness, damping, mass, velocity = 0, clamped = false } = node
+    return `.spring(stiffness: ${stiffness}, damping: ${damping}, mass: ${mass}, velocity: ${velocity}, clamped: ${clamped})`
+  }
+  const { shape, side } = node.easing
+  const values =
+    shape.kind === 'power'
+      ? [shape.exponent]
+      : shape.kind === 'back'
+        ? [shape.overshoot]
+        : shape.kind === 'elastic'
+          ? [shape.bounciness]
+          : shape.kind === 'bezier'
+            ? [shape.x1, shape.y1, shape.x2, shape.y2]
+            : []
+  const drawn = `.${shape.kind}${values.length ? `(${values.join(', ')})` : ''}`
+  const eased = side === 'in' ? `MvEasing(${drawn})` : `MvEasing(${drawn}, ${SIDES[side]})`
+  return `.tween(${milliseconds(node.duration, site)}, ${eased})`
+}
+
 function milliseconds(delay: ir.Expression, site: Site): string {
   if (delay.type.kind !== 'integer' || delay.kind === 'literal') return expression(delay, site)
   return `Double(${expression(delay, site)})`

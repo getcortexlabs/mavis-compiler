@@ -189,6 +189,19 @@ function modifier(
   const opacity = chosen(s, 'opacity', ctx, (o) => `${o ?? 1}f`)
   if (opacity) m += `.alpha(${opacity})`
   else if (s.opacity !== undefined) m += `.alpha(${s.opacity}f)`
+  if (s.pose) {
+    ctx.helpers.add('motion')
+    const parts = (['opacity', 'x', 'y', 'scaleX', 'scaleY', 'rotation'] as const).flatMap(
+      (part) => {
+        const value = s.pose![part]
+        if (!value) return []
+        const written = expr(value, ctx)
+        const isWhole = ir.present(value.type).kind === 'integer'
+        return [`${part} = ${isWhole ? `(${written}).toDouble()` : written}`]
+      },
+    )
+    m += `.mvPose { MvPose(${parts.join(', ')}) }`
+  }
   const corners = chosen(s, 'cornerRadius', ctx, (r) => dp(r ?? 0))
   const shape = s.corners
     ? `RoundedCornerShape(${s.corners.map(dp).join(', ')})`

@@ -783,8 +783,13 @@ function lowerVariables(node: ts.VariableStatement, context: Context): ir.Statem
   }
   return list.declarations.flatMap(
     (declaration) =>
-      recover(context.diagnostics, () =>
-        declares === ts.NodeFlags.Const && searchHelper(declaration, context)
+      recover(context.diagnostics, () => {
+        const authored =
+          declares === ts.NodeFlags.Const
+            ? context.bindings.declares?.(declaration, context)
+            : undefined
+        if (authored) return authored
+        return declares === ts.NodeFlags.Const && searchHelper(declaration, context)
           ? []
           : declaration.initializer && axiosAwaited(declaration.initializer, context)
             ? [axiosVariable(declaration, context)]
@@ -796,8 +801,8 @@ function lowerVariables(node: ts.VariableStatement, context: Context): ir.Statem
                   ? timerVariable(declaration, context)
                   : isReadResponse(declaration, context)
                     ? []
-                    : [lowerVariable(declaration, context)],
-      ) ?? [],
+                    : [lowerVariable(declaration, context)]
+      }) ?? [],
   )
 }
 

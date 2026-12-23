@@ -105,6 +105,10 @@ export const swiftui: Backend = {
       native.add('MvTimers')
       native.add('MvLog')
     }
+    if (sources.some((source) => /\bMvMotion\b|\.mvPose \{/.test(source.contents))) {
+      native.add('MvMotion')
+      native.add('MvLog')
+    }
     if (sources.some((source) => /\bMvLog\b/.test(source.contents))) native.add('MvLog')
     for (const control of [
       'MvTimePicker',
@@ -187,18 +191,29 @@ export const swiftui: Backend = {
                   ? [helper, 'MvInset']
                   : helper === 'MvCover'
                     ? [helper, 'MvArrival']
-                    : helper === 'MvVector'
+                    : helper === 'MvMotion'
                       ? [
                           helper,
-                          'MvPen',
-                          'MvPaint',
-                          'MvInk',
-                          'MvStop',
-                          'MvVectorFit',
-                          'MvColorText',
-                          'MvPathData',
+                          'MvMotions',
+                          'MvStilled',
+                          'MvCurve',
+                          'MvEasing',
+                          'MvFrames',
+                          'MvPose',
+                          'MvPosed',
                         ]
-                      : [helper]
+                      : helper === 'MvVector'
+                        ? [
+                            helper,
+                            'MvPen',
+                            'MvPaint',
+                            'MvInk',
+                            'MvStop',
+                            'MvVectorFit',
+                            'MvColorText',
+                            'MvPathData',
+                          ]
+                        : [helper]
       for (const c of [
         ...module.components,
         ...module.models,

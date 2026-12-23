@@ -52,6 +52,35 @@ export function repinned(pin: Pin, change: (length: Expression) => Expression): 
   }
 }
 
+/**
+ * How a view is drawn apart from where it is laid, worked out as the app runs: how much of it is
+ * seen, from 0 to 1, how far it is moved, in points, how much larger it is, and how far it is
+ * turned, in degrees, about its middle. It is scaled, then turned, then moved, and what is around
+ * it stays where it is.
+ */
+export interface Pose {
+  opacity?: Expression
+  x?: Expression
+  y?: Expression
+  scaleX?: Expression
+  scaleY?: Expression
+  rotation?: Expression
+}
+
+/** What a pose works out as the app runs. */
+export function posed(pose: Pose | undefined): Expression[] {
+  if (!pose) return []
+  const { opacity, x, y, scaleX, scaleY, rotation } = pose
+  return [opacity, x, y, scaleX, scaleY, rotation].flatMap((value) => value ?? [])
+}
+
+/** A pose with each of what it works out given by `change`. */
+export function reposed(pose: Pose, change: (value: Expression) => Expression): Pose {
+  return Object.fromEntries(
+    Object.entries(pose).map(([name, value]) => [name, value && change(value as Expression)]),
+  )
+}
+
 export interface Style {
   /** A fraction of the available width. */
   maxWidth?: number
@@ -76,6 +105,8 @@ export interface Style {
   opacity?: number
   scaleX?: number
   scaleY?: number
+  /** How it is drawn apart from where it is laid, as the app runs. */
+  pose?: Pose
   /** Lines along its edges, inside them, each side with its own. */
   border?: Border
   /** What it casts on what is behind it. */
