@@ -25,6 +25,9 @@ jobs:
             entry: dart/expenses.dart
           - framework: NativeScript
             entry: nativescript/src/app.ts
+          - framework: React Native
+            entry: react-native/index.js
+            flows: --flow react-native/flows/add-and-open.json
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -48,6 +51,8 @@ jobs:
         run: dart pub get --enforce-lockfile
       - if: matrix.framework == 'NativeScript'
         run: npm ci --ignore-scripts --prefix examples/expenses/nativescript
+      - if: matrix.framework == 'React Native'
+        run: npm ci --ignore-scripts --prefix examples/expenses/react-native
       - name: Let the emulator use KVM
         if: runner.environment == 'github-hosted'
         run: |
@@ -59,6 +64,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ENTRY: ${{ matrix.entry }}
+          FLOWS: ${{ matrix.flows || '--flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json' }}
         with:
           api-level: 34
           arch: x86_64
@@ -66,12 +72,13 @@ jobs:
           profile: pixel_6
           disable-animations: true
           working-directory: examples/expenses
-          script: adb shell settings put global hide_error_dialogs 1 && node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json || { mkdir -p "$RUNNER_TEMP/screen"; adb exec-out screencap -p > "$RUNNER_TEMP/screen/screen.png"; adb shell uiautomator dump /sdcard/screen.xml; adb pull /sdcard/screen.xml "$RUNNER_TEMP/screen/"; adb logcat -d > "$RUNNER_TEMP/screen/logcat.txt"; exit 1; }
+          script: adb shell settings put global hide_error_dialogs 1 && node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run $FLOWS || { mkdir -p "$RUNNER_TEMP/screen"; adb exec-out screencap -p > "$RUNNER_TEMP/screen/screen.png"; adb shell uiautomator dump /sdcard/screen.xml; adb pull /sdcard/screen.xml "$RUNNER_TEMP/screen/"; adb logcat -d > "$RUNNER_TEMP/screen/logcat.txt"; exit 1; }
       - name: Play the flows on the emulator of this Mac
         if: runner.environment == 'self-hosted'
         working-directory: examples/expenses
         env:
           ENTRY: ${{ matrix.entry }}
+          FLOWS: ${{ matrix.flows || '--flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json' }}
           ANDROID_SERIAL: emulator-5580
         run: |
           "$ANDROID_HOME/emulator/emulator" -avd mavis-ui-flows -port 5580 -no-window -no-snapshot -no-audio -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
@@ -80,7 +87,7 @@ jobs:
           until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
           for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$scale" 0; done
           adb shell settings put global hide_error_dialogs 1
-          node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --device "$ANDROID_SERIAL" --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json || { mkdir -p "$RUNNER_TEMP/screen"; adb exec-out screencap -p > "$RUNNER_TEMP/screen/screen.png"; adb shell uiautomator dump /sdcard/screen.xml; adb pull /sdcard/screen.xml "$RUNNER_TEMP/screen/"; adb logcat -d > "$RUNNER_TEMP/screen/logcat.txt"; exit 1; }
+          node ../../packages/compiler/dist/cli.js build "$ENTRY" --target compose --app Expenses --out "$RUNNER_TEMP/android" --run --device "$ANDROID_SERIAL" $FLOWS || { mkdir -p "$RUNNER_TEMP/screen"; adb exec-out screencap -p > "$RUNNER_TEMP/screen/screen.png"; adb shell uiautomator dump /sdcard/screen.xml; adb pull /sdcard/screen.xml "$RUNNER_TEMP/screen/"; adb logcat -d > "$RUNNER_TEMP/screen/logcat.txt"; exit 1; }
       - name: Keep what the emulator showed when a flow failed
         if: failure()
         uses: actions/upload-artifact@v7
@@ -104,6 +111,9 @@ jobs:
             entry: dart/expenses.dart
           - framework: NativeScript
             entry: nativescript/src/app.ts
+          - framework: React Native
+            entry: react-native/index.js
+            flows: --flow react-native/flows/add-and-open.json
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -119,12 +129,15 @@ jobs:
         run: dart pub get --enforce-lockfile
       - if: matrix.framework == 'NativeScript'
         run: npm ci --ignore-scripts --prefix examples/expenses/nativescript
+      - if: matrix.framework == 'React Native'
+        run: npm ci --ignore-scripts --prefix examples/expenses/react-native
       - name: Play the flows on a simulator
         working-directory: examples/expenses
         env:
           ENTRY: ${{ matrix.entry }}
+          FLOWS: ${{ matrix.flows || '--flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json' }}
           SIMULATOR: ${{ runner.environment == 'self-hosted' && 'Mavis UI Flows' || '' }}
-        run: node ../../packages/compiler/dist/cli.js build "$ENTRY" --target swiftui --app Expenses --out "$RUNNER_TEMP/ios" --run ${SIMULATOR:+--device "$SIMULATOR"} --flow flows/add-expense.json --flow flows/pay-from-details.json --flow flows/remove.json
+        run: node ../../packages/compiler/dist/cli.js build "$ENTRY" --target swiftui --app Expenses --out "$RUNNER_TEMP/ios" --run ${SIMULATOR:+--device "$SIMULATOR"} $FLOWS
       - name: Shut the simulator of this Mac
         if: always() && runner.environment == 'self-hosted'
         run: xcrun simctl shutdown 'Mavis UI Flows' || true

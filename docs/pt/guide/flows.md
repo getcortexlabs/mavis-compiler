@@ -57,4 +57,4 @@ No Android, cada fluxo limpa os dados do app e o abre, lê a tela com `uiautomat
 
 ## No CI {#in-ci}
 
-O workflow de fluxos de UI executa os fluxos do exemplo Expenses toda noite, e quando é iniciado à mão, para Vue, React e Dart, em um emulador de Android e em um simulador de iOS.
+O workflow de fluxos de UI executa os fluxos do exemplo Expenses toda noite, e quando é iniciado à mão, para Vue, React, Dart, NativeScript-Vue e React Native, em um emulador de Android e em um simulador de iOS.
