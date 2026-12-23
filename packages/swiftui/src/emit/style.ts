@@ -56,6 +56,11 @@ export function background(paint: ir.Background): string {
   return `SwiftUI.LinearGradient(stops: [${stops.join(', ')}], startPoint: .${start}, endPoint: .${end})`
 }
 
+/** Whether a case of the style leaves the view unseen: it is then out of reach too, as it is of touches. */
+function vanishes(style: ir.Style): boolean {
+  return ir.changes(style, 'opacity').cases.some(({ value }) => value === 0)
+}
+
 /** What is laid over the box of a stack, written as the modifiers that draw it there. */
 export interface Layered {
   /** Behind what the stack holds, over its background. */
@@ -157,7 +162,12 @@ export function modifiers(node: ir.Boxed, site: Site, layered: Layered = {}): Mo
     ...animations(node, site),
     ...(style.maxWidth === undefined ? [] : [`.modifier(MvMaxWidth(fraction: ${style.maxWidth}))`]),
     ...(changes('opacity')
-      ? [`.opacity(${choose('opacity', (o) => String(o ?? 1))})`]
+      ? [
+          `.opacity(${choose('opacity', (o) => String(o ?? 1))})`,
+          ...(vanishes(style)
+            ? [`.accessibilityHidden(${choose('opacity', (o) => String(o ?? 1))} == 0)`]
+            : []),
+        ]
       : style.opacity === undefined
         ? []
         : [`.opacity(${style.opacity})`]),

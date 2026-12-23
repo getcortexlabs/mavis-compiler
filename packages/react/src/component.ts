@@ -56,6 +56,7 @@ import { isSpreadOnShapes, isSvgModule } from './native/svg.js'
 import { NATIVE_MODULES } from './native/project.js'
 import { evaluate, initializerOf, unwrapped } from './native/static.js'
 import { createsStyles } from './native/styles.js'
+import { makesTabs } from './native/tabs.js'
 import { ROUTER_MODULES } from './router.js'
 import { isNavigationType, makesStack, NAVIGATION_MODULES } from './navigation.js'
 
@@ -212,6 +213,7 @@ function componentFunction(
       s.declarationList.declarations.every(
         ({ name, initializer }) =>
           makesStack(initializer, checker) ||
+          makesTabs(initializer, checker) ||
           (initializer && isFunction(unwrappedFunction(initializer))) ||
           (native && ts.isIdentifier(name) && isSettled(name, checker)),
       )
@@ -1135,7 +1137,7 @@ export function lowerComponent(
     out.functions.push(refreshed.declaration)
     out.background = { minutes: refreshed.minutes }
   }
-  const root = render(returned, imports, bindings, c, out.slots)
+  const root = render(returned, imports, bindings, c, out.slots, (state) => out.state.push(state))
   const boxes = [...bindings.boxProps]
   return { declared: out, root, ...(boxes.length > 0 && { boxes }) }
 }

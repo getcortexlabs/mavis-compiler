@@ -10,6 +10,7 @@ export const NAVIGATION_MODULES = new Set([
   '@react-navigation/native',
   '@react-navigation/native-stack',
   '@react-navigation/stack',
+  '@react-navigation/bottom-tabs',
 ])
 
 const MAKERS = new Set(['createNativeStackNavigator', 'createStackNavigator'])

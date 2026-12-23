@@ -34,6 +34,7 @@ import { svgElement, svgTag } from './native/svg.js'
 import { NATIVE_MODULES } from './native/project.js'
 import { unwrapped } from './native/static.js'
 import { readStyle } from './native/styles.js'
+import { tabsElement, tabsOf } from './native/tabs.js'
 
 type Tag = ts.JsxOpeningElement | ts.JsxSelfClosingElement
 const propName = (p: ts.JsxAttribute) => p.name.getText()
@@ -71,6 +72,7 @@ export function render(
   bindings: ReactBindings,
   c: Context,
   slots: ir.SlotDeclaration[] = [],
+  declare?: (state: ir.State) => void,
 ): Node {
   const fail = (node: ts.Node, message: string, code = 'unsupported-jsx'): never => {
     throw refuse(c, node, code, message)
@@ -326,6 +328,46 @@ export function render(
       ts.isPropertyAccessExpression(node.tagName) && node.tagName.name.text === 'Navigator'
         ? stackOf(node.tagName.expression, c.checker)
         : undefined
+    const tabbed =
+      bindings.isNative &&
+      ts.isPropertyAccessExpression(node.tagName) &&
+      node.tagName.name.text === 'Navigator'
+        ? tabsOf(node.tagName.expression, c.checker)
+        : undefined
+    if (tabbed) {
+      const element = ts.isJsxOpeningElement(node) ? node.parent : undefined
+      if (!element || !declare)
+        return fail(
+          node.tagName,
+          'The Navigator of tabs holds its Screens',
+          'unsupported-navigation',
+        )
+      return tabsElement(element, tabbed, {
+        context: c,
+        nodes,
+        shown(component) {
+          const shown = imports.get(component.text)
+          if (!shown)
+            return fail(
+              component,
+              `${component.text} is a component of the app`,
+              'unsupported-navigation',
+            )
+          const at = c.span(component)
+          return {
+            kind: 'instance',
+            shown: { kind: 'instance', component: shown.name, props: [], handlers: [], span: at },
+            attributes: [],
+            span: at,
+          }
+        },
+        state(name, initial, at) {
+          const type = { kind: 'string' as const }
+          declare({ name, type, initial: ir.text(initial), span: at })
+          return { kind: 'state', name, type }
+        },
+      })
+    }
     if (stack) {
       const element = ts.isJsxOpeningElement(node) ? node.parent : undefined
       if (!element)
