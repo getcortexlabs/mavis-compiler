@@ -164,6 +164,8 @@ interface Tab {
   name: string
   component: ts.Identifier
   options: Options
+  /** The route that the function of its own options takes, when they are one. */
+  route?: ts.Symbol
   tag: ts.Node
 }
 
@@ -212,13 +214,14 @@ export function tabsElement(
     let name: string | undefined
     let component: ts.Identifier | undefined
     let options: Options = new Map()
+    let own: ts.Symbol | undefined
     for (const attribute of tag.attributes.properties) {
       const key = ts.isJsxAttribute(attribute) ? attribute.name.getText() : undefined
       const value = ts.isJsxAttribute(attribute) ? attribute.initializer : undefined
       const given = value && ts.isJsxExpression(value) ? value.expression : undefined
       if (key === 'name' && value && ts.isStringLiteral(value)) name = value.text
       else if (key === 'component' && given && ts.isIdentifier(given)) component = given
-      else if (key === 'options' && given) ({ options } = optionsOf(given, context))
+      else if (key === 'options' && given) ({ options, route: own } = optionsOf(given, context))
       else
         throw fail(
           attribute,
@@ -227,7 +230,7 @@ export function tabsElement(
     }
     if (!name || !component)
       throw fail(tag, 'A Screen takes a name and a component, written in place')
-    screens.push({ name, component, options, tag })
+    screens.push({ name, component, options, ...(own && { route: own }), tag })
   }
   const start = screens.find((screen) => screen.name === initial) ?? screens[0]
   if (!start) throw fail(navigator, 'The Navigator of tabs holds at least one Screen')
@@ -301,7 +304,13 @@ export function tabsElement(
     const showsLabel = constant(tab, 'tabBarShowLabel', 'boolean', true)
     const icon = option(tab, 'tabBarIcon')
     const drawn = icon
-      ? iconOf(icon, tab, route, { focused: isOpen(tab), color, size: BAR.icon }, reader)
+      ? iconOf(
+          icon,
+          tab,
+          tab.options.has('tabBarIcon') ? tab.route : route,
+          { focused: isOpen(tab), color, size: BAR.icon },
+          reader,
+        )
       : []
     const badge = option(tab, 'tabBarBadge')
     const held = [

@@ -59,6 +59,48 @@ Cada componente vira uma view própria. Dois com o mesmo nome em arquivos difere
 
 Um componente é importado do arquivo que o declara ou de um `index.ts` que o reexporta. Um hook é uma função ou uma constante, como `function useOrders() {}` ou `const useOrders = () => {}`. Um arquivo passado diretamente ao compilador é conhecido pelo export padrão, pelo único componente que exporta ou pelo que tem o nome do arquivo.
 
+## Props {#props}
+
+Um componente recebe as props desestruturadas no parâmetro, com o tipo de cada uma:
+
+```tsx
+type CardProps = {
+  title: string
+  subtitle?: string
+  size?: number
+  icon?: ReactNode
+  children: ReactNode
+  onPress?: () => void
+  style?: StyleProp<ViewStyle>
+}
+
+function Card({ title, subtitle = 'No details', size = 32, icon, children, onPress, style }: CardProps) {
+  return (
+    <View style={[styles.card, style]}>
+      {icon && <View style={[styles.icon, { width: size, height: size }]}>{icon}</View>}
+      <Pressable onPress={() => onPress?.()}>
+        <Text style={styles.title}>{title}</Text>
+      </Pressable>
+      <Text>{subtitle}</Text>
+      {children}
+    </View>
+  )
+}
+```
+
+```tsx
+<Card title="Tea" icon={<Ionicons name="cafe" size={20} />} style={{ marginTop: 16 }}>
+  <Text>Green</Text>
+</Card>
+```
+
+- `children` e qualquer outra prop do tipo `ReactNode` ou `ReactElement` recebem views, mostradas onde o componente escreve a prop. `{icon ?? <Placeholder />}` mostra outra view quando a prop não é passada, e `{icon && <View>{icon}</View>}` mostra o que está em volta só quando ela é.
+- Uma prop com valor padrão, como `size = 32`, não precisa ser passada.
+- Um callback pode ser opcional. O componente o chama com `onPress?.()` ou o repassa, como em `<Pressable onPress={onPress}>`.
+- `style`, ou uma prop com nome como `containerStyle`, do tipo `StyleProp<ViewStyle>` vai para a view que o componente devolve, como em `style={[styles.card, style]}`. O que ela recebe move e dimensiona o componente: margens, `width`, `height`, `minWidth`, `minHeight`, `flex`, `alignSelf`, `position` com seus lados e `zIndex`, e `opacity`.
+
+Um componente é disposto para o tipo de lugar em que aparece. Um que recebe `width` em um lugar e ocupa a linha inteira em outro é recusado: escreva-o para um dos dois.
+
 ## Elementos {#elements}
 
 | React Native                                              | O que é lido                                                                                                                                                                                             |
@@ -90,6 +132,33 @@ Props que só ajustam o React Native, como `hitSlop`, `activeOpacity`, `initialN
 Os valores podem vir de constantes do mesmo arquivo ou de outro, com aritmética, spreads e `StyleSheet.hairlineWidth`, como em um tema. Cores, opacidade, fonte, cantos, bordas, sombras, padding e margens podem mudar com uma condição.
 
 O layout é o do React Native: coluna por padrão, filhos que ocupam toda a largura dela, `flexDirection`, `justifyContent`, `alignItems`, `alignSelf`, `gap` e `flex: 1`. O lado mais específico vence o mais geral, como `paddingTop` sobre `paddingVertical` sobre `padding`.
+
+### Uma view sobre outra {#position}
+
+`position: 'absolute'` coloca uma view sobre a `View` que a contém, fora do fluxo do que ela contém:
+
+```tsx
+<View style={styles.avatar}>
+  <Image source={photo} style={styles.photo} />
+  <View style={styles.badge}>
+    <Text style={styles.count}>{unread}</Text>
+  </View>
+</View>
+```
+
+```tsx
+const styles = StyleSheet.create({
+  avatar: { width: 56, height: 56 },
+  photo: { width: 56, height: 56, borderRadius: 28 },
+  badge: { position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10 },
+})
+```
+
+`top`, `right`, `bottom`, `left`, `start`, `end` e `inset` dizem a que distância a view fica de cada lado, em pontos ou como porcentagem da caixa, e as margens dela a deslocam mais. Entre dois lados opostos, ela tem o tamanho que eles deixam. Sem nenhum lado em um eixo, ela fica onde ficaria a primeira view da caixa, dentro do padding.
+
+As views colocadas sobre uma caixa são desenhadas na ordem em que são escritas, ou na ordem do `zIndex` quando têm um. Uma que é escrita antes de todo o resto da caixa, ou tem `zIndex` negativo, é desenhada atrás do que a caixa contém. `overflow: 'hidden'` corta o que passa das bordas da caixa. `StyleSheet.absoluteFill` e `absoluteFillObject` são lidos como escritos, também em um spread.
+
+Um componente cuja raiz é colocada sobre uma caixa fica sobre a caixa que o mostra. Os lados são os mesmos em qualquer condição: um que muda com uma condição é recusado.
 
 ## Ícones {#icons}
 
@@ -152,6 +221,59 @@ A pilha nativa do React Navigation é lida como no [guia de React](/pt/guide/rea
 
 São lidos `title`, `headerTitle` como texto, `headerShown`, `headerLargeTitle` e `headerBackVisible`, com valores escritos no lugar. Um parâmetro é um texto não vazio, um número, ou `true` ou `false`, e a tela o lê de `route.params` ou de `useRoute()`, desestruturado ou não.
 
+### Abas {#tabs}
+
+As abas de `@react-navigation/bottom-tabs` são desenhadas como o React Navigation as desenha, com a barra embaixo das telas:
+
+```tsx
+const Tab = createBottomTabNavigator<TabList>()
+
+function Tabs() {
+  const [unread] = useState(3)
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarActiveTintColor: '#2563EB',
+        tabBarIcon: ({ focused, color, size }) => (
+          <Ionicons
+            name={route.name === 'Home' ? (focused ? 'home' : 'home-outline') : 'search'}
+            color={color}
+            size={size}
+          />
+        ),
+      })}
+    >
+      <Tab.Screen name="Home" component={Home} />
+      <Tab.Screen name="Search" component={Search} options={{ tabBarBadge: unread }} />
+    </Tab.Navigator>
+  )
+}
+```
+
+`screenOptions` e as `options` de uma tela são um objeto ou uma função da rota que devolve um. Elas dão `title`, `tabBarLabel`, `tabBarShowLabel`, `tabBarIcon`, `tabBarBadge`, `tabBarActiveTintColor`, `tabBarInactiveTintColor` e, em `tabBarStyle`, `backgroundColor`, `borderTopColor`, `borderTopWidth` e `height`. `tabBarIcon` é uma função que devolve o ícone, e pode escolher o que devolver por `route.name`, com `?:`, `if` ou `switch`. Um selo pode vir do estado do componente.
+
+A tela de uma aba é criada quando a aba é aberta pela primeira vez e fica como foi deixada enquanto outra está aberta. `navigation.navigate('Search')` e `jumpTo('Search')` abrem uma aba a partir de qualquer tela, desde que cada aba tenha um nome que nenhuma outra tela tem. O Navigator das abas pode ser a raiz do app ou uma tela de uma pilha, que então abre as outras telas dela por cima das abas.
+
+As abas ainda não desenham cabeçalho, então `headerShown: false` é necessário e cada tela desenha o seu. Uma pilha dentro de uma aba, uma `tabBar` própria, parâmetros passados a uma aba e as outras opções são recusados.
+
+## Platform {#platform}
+
+Um app é compilado uma vez para cada plataforma, então o que ele pergunta a `Platform` é resolvido na compilação, e só o que a plataforma mostra é lido:
+
+```tsx
+const styles = StyleSheet.create({
+  title: {
+    paddingTop: Platform.OS === 'ios' ? 20 : 16,
+    ...Platform.select({ ios: { fontWeight: '600' }, android: { fontWeight: '700' } }),
+  },
+})
+
+{Platform.OS === 'android' && <Text>Only on Android</Text>}
+```
+
+`Platform.OS` é `'ios'` no app para SwiftUI e `'android'` no app para Compose. `Platform.select` escolhe entre `ios`, `android`, `native` e `default`, e o que ele recebe pode ser valores, estilos ou views. Uma condição sobre a plataforma não deixa rastro no código gerado, seja em views, estilos, funções ou constantes, então o que é escrito para a outra plataforma pode usar o que ainda não é suportado. Os outros membros de `Platform`, como `Version`, são recusados.
+
 ## O que fica diferente {#what-looks-different}
 
 - Um `Pressable` ocupa pelo menos 44 pontos em cada direção, o mínimo confortável para o toque. Um que era menor desloca o que está ao lado.
@@ -160,10 +282,10 @@ São lidos `title`, `headerTitle` como texto, `headerShown`, `headerLargeTitle` 
 
 ## O que ainda não é suportado {#what-is-not-supported-yet}
 
-- `position: 'absolute'`, `flexWrap`, `flex` diferente de 1, direções invertidas, `aspectRatio` e porcentagens além de `100%` e de `maxWidth`.
-- Componentes que recebem `children`, `style` ou um callback opcional, e componentes que recebem uma ref com `forwardRef`.
-- `Animated`, `Modal`, `SectionList`, `RefreshControl`, `ImageBackground`, `Alert`, `Linking`, `Platform`, `Dimensions`, `useWindowDimensions`, `useColorScheme` e refs de elementos.
-- Abas e drawers do React Navigation, opções dadas como função e `navigation.setOptions`.
+- `flexWrap`, `flex` diferente de 1, direções invertidas, `aspectRatio`, porcentagens além de `100%`, de `maxWidth` e dos lados de uma view colocada sobre outra, e `zIndex` ou um lado em uma view que está no fluxo.
+- Componentes que recebem as props restantes com `...rest`, `children` que é texto ou função, um estilo para algo que não é a raiz deles, e componentes que recebem uma ref com `forwardRef`.
+- `Animated`, `Modal`, `SectionList`, `RefreshControl`, `ImageBackground`, `Alert`, `Linking`, `Dimensions`, `useWindowDimensions`, `useColorScheme` e refs de elementos.
+- Drawers e abas superiores do React Navigation, uma pilha dentro de uma aba, o cabeçalho das abas, as opções de uma pilha dadas como função e `navigation.setOptions`.
 - Ícones com `onPress`, `Icon.Button` e conjuntos próprios feitos com `createIconSet`.
 - Em um desenho: `Text`, `Pattern`, `ClipPath`, `Mask`, `Image`, `Use`, `transform`, toques, formas que um componente devolve para o `Svg` de outro, e arquivos `.svg` importados como componentes.
 - Bibliotecas com código nativo, como Reanimated e AsyncStorage. [Código nativo](/pt/guide/native-code) e [armazenamento](/pt/guide/storage) cobrem parte do que elas fazem.
