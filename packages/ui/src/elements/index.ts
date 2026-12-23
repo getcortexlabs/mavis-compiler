@@ -29,8 +29,15 @@ import { switchElement } from './switch.js'
 import { form, progress } from './form.js'
 import { textField } from './text-field.js'
 import { transition } from './transition.js'
+import { DRAWN, vector } from './vector.js'
 
 type Definition = (element: ElementReader) => ir.View | undefined
+
+/** What the elements of another vocabulary are read into, which no template writes. */
+const READ = new Map<string, Definition>([
+  ['flex', flexBox],
+  ['vector', vector],
+])
 
 const definitions = new Map<string, Definition>([
   ['Tabs', tabs],
@@ -132,11 +139,14 @@ export function resolveView(
     return shown
   }
 
-  const definition = node.flexes && node.tag === 'flex' ? flexBox : definitions.get(node.tag)
+  const definition = (node.flexes ? READ.get(node.tag) : undefined) ?? definitions.get(node.tag)
   if (!definition) {
     placing.diagnostics.push({
       code: 'unknown-element',
-      message: `<${node.written ?? node.tag}> is not supported yet`,
+      message:
+        node.written && DRAWN.has(node.tag)
+          ? `<${node.written}> is a part of a drawing: write it in the drawing that shows it`
+          : `<${node.written ?? node.tag}> is not supported yet`,
       span: node.span,
     })
     return undefined

@@ -52,6 +52,7 @@ import {
   type FunctionNode,
 } from './components.js'
 import { isIconModule } from './native/icons.js'
+import { isSpreadOnShapes, isSvgModule } from './native/svg.js'
 import { NATIVE_MODULES } from './native/project.js'
 import { evaluate, initializerOf, unwrapped } from './native/static.js'
 import { createsStyles } from './native/styles.js'
@@ -153,7 +154,7 @@ function componentFunction(
         ROUTER_MODULES.has(from) ||
         NAVIGATION_MODULES.has(from) ||
         NATIVE_MODULES.has(from) ||
-        (native && isIconModule(from)) ||
+        (native && (isIconModule(from) || isSvgModule(from))) ||
         (native && /\.(png|jpe?g)$/.test(from)) ||
         c?.isTypeOnly ||
         (!c && sheets.has(from)) ||
@@ -757,6 +758,8 @@ export function lowerComponent(
         continue
       if (ts.isCallExpression(init) && hookOf(init.expression))
         throw refuse(c, d, 'unsupported-hook', DESTRUCTURE_HOOK)
+      if (bindings.isNative && ts.isIdentifier(d.name) && isSpreadOnShapes(d.name, c.checker))
+        continue
       if (nameRoute(d, bindings)) continue
       const routing = ts.isCallExpression(init) ? imported(init.expression, c.checker) : undefined
       if (routing && NAVIGATION_MODULES.has(routing.from)) {

@@ -31,6 +31,7 @@ export type Boxed = { access?: Access } & (
   | WebPage
   | Video
   | MapView
+  | Vector
 )
 
 /** What VoiceOver and TalkBack read of a view, past what the view says of itself. */
@@ -347,6 +348,129 @@ export interface Image {
   /** The color a symbol is drawn in. The accent color of the app when absent. */
   tint: Color | undefined
   style: Style
+  span: Span
+}
+
+/**
+ * A drawing of shapes, as an SVG is. Its shapes are written in the units of its box, which is laid
+ * in the middle of the size the drawing has and scaled to it.
+ */
+export interface Vector {
+  kind: 'vector'
+  /** The box its shapes are written in. The size it has, in points, when absent. */
+  box?: { x: Expression; y: Expression; width: Expression; height: Expression }
+  /** Whether its box is scaled to be wholly inside its size, to cover it, or stretched to it. */
+  fit: 'meet' | 'slice' | 'stretch'
+  drawing: Drawing[]
+  style: Style
+  span: Span
+}
+
+/** What a drawing is made of, drawn in order, each over the ones before it. */
+export type Drawing = Shape | DrawnGroup | DrawnWhen | DrawnEach
+
+/** A length of a drawing, in the units of its box or as a percentage of its width or height. */
+export interface Measure {
+  value: Expression
+  of?: 'width' | 'height'
+}
+
+export type Shape = Paint & { span: Span } & (
+    | { kind: 'path'; data: Expression }
+    | {
+        kind: 'rect'
+        x: Measure
+        y: Measure
+        width: Measure
+        height: Measure
+        /** How round its corners are, along and down. */
+        rx?: Measure
+        ry?: Measure
+      }
+    | { kind: 'circle'; cx: Measure; cy: Measure; r: Measure }
+    | { kind: 'ellipse'; cx: Measure; cy: Measure; rx: Measure; ry: Measure }
+    | { kind: 'line'; x1: Measure; y1: Measure; x2: Measure; y2: Measure }
+  )
+
+/** How a shape is drawn: what fills it and what goes along its outline. Neither when absent. */
+export interface Paint {
+  fill?: Ink
+  stroke?: Ink
+  /** How wide its outline is, which is 1 when absent. */
+  strokeWidth?: Expression
+  cap?: 'round' | 'square'
+  join?: 'round' | 'bevel'
+  /** The lengths of the strokes and of the gaps of an outline that is dashed. */
+  dash?: number[]
+  /** What it holds is where an odd number of its outlines go around, and not where any does. */
+  evenOdd?: true
+  /** From 0, which is not seen, to 1. */
+  opacity?: Expression
+  fillOpacity?: Expression
+  strokeOpacity?: Expression
+}
+
+/** A color that is known, or one written as text that is read as the app runs, as `#336699`. */
+export type Tint = { kind: 'color'; color: Color } | { kind: 'text'; value: Expression }
+
+/**
+ * What a shape is filled or outlined with: one color, colors that go from one to another, or one
+ * of two as a condition holds, either of which may be nothing.
+ */
+export type Ink = Tint | Gradient | InkChoice
+
+export interface InkChoice {
+  kind: 'either'
+  condition: Expression
+  then?: Ink
+  else?: Ink
+}
+
+/**
+ * Colors that change along a line, or from a center outward. Its points are fractions of the box
+ * of the shape it draws, or of the box of the drawing in the units of that box.
+ */
+export type Gradient = { stops: GradientStop[]; within: 'shape' | 'drawing' } & (
+  | { kind: 'linear'; x1: number; y1: number; x2: number; y2: number }
+  | { kind: 'radial'; cx: number; cy: number; r: number }
+)
+
+export interface GradientStop {
+  /** Where it is along the gradient, from 0 to 1. */
+  offset: number
+  color: Tint
+  opacity?: Expression
+}
+
+/** Shapes that are moved, turned, scaled and made faint as one. */
+export interface DrawnGroup {
+  kind: 'group'
+  opacity?: Expression
+  x?: Expression
+  y?: Expression
+  scale?: Expression
+  /** How far it is turned, in degrees, around `origin`. */
+  rotation?: Expression
+  origin?: { x: Expression; y: Expression }
+  children: Drawing[]
+  span: Span
+}
+
+export interface DrawnWhen {
+  kind: 'when'
+  condition: Expression
+  then: Drawing[]
+  else: Drawing[]
+  span: Span
+}
+
+/** Its shapes once for every element of `items`, which is an array. */
+export interface DrawnEach {
+  kind: 'each'
+  items: Expression
+  item: string
+  index: string | undefined
+  children: Drawing[]
   span: Span
 }
 

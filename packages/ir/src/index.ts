@@ -1,5 +1,7 @@
 export * from './build.js'
+export * from './colors.js'
 export * from './diagnostic.js'
+export * from './drawing.js'
 export * from './expression.js'
 export * from './module.js'
 export * from './names.js'

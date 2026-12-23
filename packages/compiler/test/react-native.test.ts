@@ -444,6 +444,21 @@ describe('the flexbox of React Native', () => {
     expect(ios.match(/alignment: \.leading/g)).toHaveLength(1)
   })
 
+  it('stands a box whose width is worked out as the app runs where one of a fixed width stands', () => {
+    const ios = swift(
+      component(
+        `<View style={styles.page}>
+      <View style={{ width: wide, height: 8 }} />
+    </View>`,
+        { styles: `page: { flex: 1 }`, body: 'const [wide] = useState(120)' },
+      ),
+    )
+    expect(ios).toContain(
+      '.frame(width: CGFloat(max(0, Double(wide))), height: 8, alignment: .top)',
+    )
+    expect(ios).toContain('.frame(maxWidth: .infinity, alignment: .leading)')
+  })
+
   it('refuses what it cannot lay out', () => {
     const view = (style: string) =>
       refused(component(`<View style={styles.box} />`, { styles: `box: { ${style} }` }))

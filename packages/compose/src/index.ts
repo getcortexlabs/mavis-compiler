@@ -700,6 +700,7 @@ export const compose: ir.Backend = {
     let tabs = false
     let advancedFields = false
     let pictures = false,
+      vectors = false,
       sharedImages = false,
       statusBar = false
     let networkImages = false
@@ -742,6 +743,7 @@ export const compose: ir.Backend = {
           )
             advancedFields = true
           if (n.kind === 'web' || n.kind === 'video' || n.kind === 'map') media.add(n.kind)
+          if (n.kind === 'vector') vectors = true
           if (n.kind === 'picture') {
             pictures = true
             if (
@@ -1078,6 +1080,17 @@ export const compose: ir.Backend = {
         template(platform === 'mobile' ? 'MavisImageAndroid.kt' : 'MavisImageDesktop.kt'),
       )
     }
+    if (vectors)
+      own(
+        'designsystem',
+        'Vector.kt',
+        template('MavisVector.kt').replace(
+          '/* named colors */',
+          Object.entries(ir.NAMED_COLORS)
+            .map(([name, hexadecimal]) => `"${name}" to "${hexadecimal}"`)
+            .join(', '),
+        ),
+      )
     const resources = new Map([...(assets?.values() ?? [])].map((asset) => [asset.path, asset]))
     if ([...resources.keys()].some((path) => /\.(ttf|otf)$/i.test(path)))
       own(

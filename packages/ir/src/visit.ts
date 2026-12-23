@@ -3,6 +3,7 @@ import { BACKGROUND, type Component, type Field, type Module, type Store } from 
 import type { Span } from './span.js'
 import type { CountedLoop, Statement } from './statement.js'
 import type { Type } from './type.js'
+import { drawnValues } from './drawing.js'
 import { controlRead } from './view.js'
 import type {
   Access,
@@ -665,6 +666,9 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
         visitViews([node.content], visitor)
         break
       case 'image':
+        break
+      case 'vector':
+        for (const value of drawnValues(node)) read(value)
         break
       case 'text':
         read(node.content)
