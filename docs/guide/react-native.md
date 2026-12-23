@@ -24,7 +24,40 @@ npx @getcortexlabs/mavis-compiler@0.10.0-rc.2 build index.js --target compose --
 
 <<< ../../examples/expenses/react-native/src/ExpenseRow.tsx [ExpenseRow.tsx]
 
-Each file holds one component, exported by name or as the default, on its own or inside `memo`. A component in `Card/index.tsx` is called `Card`. State, memos, effects and custom hooks follow the [React guide](/guide/react), and `useCallback` is read as the function it is given.
+A component is exported by name or as the default, on its own or inside `memo`. A component in `Card/index.tsx` is called `Card`. State, memos, effects and custom hooks follow the [React guide](/guide/react), and `useCallback` is read as the function it is given.
+
+## Files {#files}
+
+A file may declare several components, the functions and the hooks they call, the types they share and constants that are worked out before the app runs:
+
+```tsx [Orders.tsx]
+type Order = { id: string; title: string; total: number }
+
+const formatTotal = (value: number) => `$${value.toFixed(2)}`
+
+function Row({ order }: { order: Order }) {
+  return (
+    <Text>
+      {order.title} {formatTotal(order.total)}
+    </Text>
+  )
+}
+
+export function Orders() {
+  const [orders] = useState<Order[]>([])
+  return (
+    <FlatList
+      data={orders}
+      keyExtractor={(order) => order.id}
+      renderItem={({ item }) => <Row order={item} />}
+    />
+  )
+}
+```
+
+Each component becomes a view of its own. Two of the same name in different files are told apart by their files, as `OrdersRow` and `TasksRow`, and so are their types. A component named as a type of the target, as `Button` is in SwiftUI, is `ButtonView` there.
+
+A component is imported from the file that declares it or through an `index.ts` that exports it again. A hook is a function or a constant, as `function useOrders() {}` or `const useOrders = () => {}`. A file given to the compiler directly is known by its default export, by the only component it exports or by the one named as the file.
 
 ## Elements
 
@@ -80,7 +113,7 @@ The native stack of React Navigation is read as in the [React guide](/guide/reac
 ## What is not supported yet
 
 - `position: 'absolute'`, `flexWrap`, `flex` other than 1, reversed directions, `aspectRatio`, and lengths in percentages other than `100%` and `maxWidth`.
-- More than one component in a file, `index.ts` files that export components again, and components that take `children`, a `style` or an optional callback.
+- Components that take `children`, a `style` or an optional callback, and components given a ref with `forwardRef`.
 - `Animated`, `Modal`, `SectionList`, `RefreshControl`, `ImageBackground`, `Alert`, `Linking`, `Platform`, `Dimensions`, `useWindowDimensions`, `useColorScheme` and refs to elements.
 - Tabs and drawers of React Navigation, options given as a function, and `navigation.setOptions`.
 - Libraries with native code, such as vector icons, SVG, Reanimated and AsyncStorage. [Native code](/guide/native-code) and [storage](/guide/storage) cover part of what they do.

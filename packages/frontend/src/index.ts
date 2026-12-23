@@ -17,10 +17,11 @@ import {
   SharedFunctions,
   Stores,
   recover,
+  type Bindings,
   type ModulePaths,
   type Project,
   type SharedModel,
-  type Typing,
+  type SharedSource,
 } from '@getcortexlabs/mavis-compiler-typescript'
 import ts from 'typescript'
 import {
@@ -53,7 +54,8 @@ export interface Source {
   provides?: ReadonlySet<string>
   needs?: ReadonlySet<string>
   modules?: ReadonlyMap<string, string>
-  imports: { name: string; from: string; span: ir.Span }[]
+  /** The components that it shows: the one a file is known by, or another that the file declares. */
+  imports: { name: string; from: string; span: ir.Span; component?: string }[]
   text: string
   sheet: Sheet
   /** The routes that the component shows, which `router.push({ name })` opens by their names. */
@@ -73,6 +75,10 @@ export interface Source {
 export interface Adapter {
   /** What the component of a file is called, when it is not by the name of the file. */
   named?(path: string): string | undefined
+  /** Whether the types that a file of components declares are for every component of the app. */
+  shares?(path: string): boolean
+  /** What the functions that components share read that is worked out before the app runs. */
+  settles?(project: Project): Bindings['expression']
   name: string
   modulePath(path: string): string
   unreadable: string
@@ -83,17 +89,28 @@ export interface Adapter {
     diagnostics: ir.Diagnostic[],
     paths: ModulePaths,
     theme?: ir.ThemeVariables,
+    /** The component to read, when it is not the one the file is known by. */
+    component?: string,
   ): Source | undefined
 }
 
-/** One file of an app, with what was refused in it. */
-interface Unit {
+/** A component of a file: the one the file is known by, or another that the file declares. */
+interface Wanted {
   path: string
+  component?: string | undefined
+}
+
+const keyOf = ({ path, component }: Wanted) =>
+  component === undefined ? path : `${path}#${component}`
+
+/** One component of an app, with what was refused in it. */
+interface Unit extends Wanted {
+  key: string
   file: AuthoredFile
   name: string | undefined
   source: Source | undefined
-  /** The files of the components that its script imports, by the name it gives each. */
-  imports: Map<string, string>
+  /** The components that its script shows, by the name it gives each. */
+  imports: Map<string, Wanted>
   diagnostics: ir.Diagnostic[]
 }
 
@@ -106,11 +123,11 @@ function readApp(
   theme?: ir.ThemeVariables,
 ): Unit[] {
   const units = new Map<string, Unit>()
-  const pending = files.map((file) => resolve(root, file))
-  for (const path of pending) {
-    if (units.has(path)) continue
-    const unit = readUnit(root, path, adapter, paths, theme)
-    units.set(path, unit)
+  const pending: Wanted[] = files.map((file) => ({ path: resolve(root, file) }))
+  for (const wanted of pending) {
+    if (units.has(keyOf(wanted))) continue
+    const unit = readUnit(root, wanted, adapter, paths, theme)
+    units.set(unit.key, unit)
     pending.push(...unit.imports.values())
   }
   const all = [...units.values()]
@@ -119,7 +136,7 @@ function readApp(
   const parents = new Map<Unit, Unit[]>()
   for (const unit of all)
     for (const child of unit.imports.values()) {
-      const next = units.get(child)
+      const next = units.get(keyOf(child))
       if (next) parents.set(next, [...(parents.get(next) ?? []), unit])
     }
   for (const unit of all)
@@ -162,26 +179,40 @@ function readApp(
   return all
 }
 
+/**
+ * Where a component is, for telling it from another of its name: its file, or a place inside the
+ * file for one that is not the component the file is known by.
+ */
+function placeOf(unit: Unit): string {
+  const { path } = unit.file
+  return unit.component === undefined
+    ? path
+    : `${path.replace(/\.[A-Za-z]+$/, '')}/${unit.component}`
+}
+
 function shownPath(root: string, path: string): string {
   return relative(root, path).split(sep).join('/')
 }
 
 function readUnit(
   root: string,
-  path: string,
+  wanted: Wanted,
   adapter: Adapter,
   paths: ModulePaths,
   theme?: ir.ThemeVariables,
 ): Unit {
+  const { path, component } = wanted
   const file = new AuthoredFile(shownPath(root, path), readFileSync(path, 'utf8'))
   const diagnostics: ir.Diagnostic[] = []
-  const name = recover(diagnostics, () => componentName(file, adapter.named?.(path)))
-  const source = recover(diagnostics, () => adapter.read(file, path, diagnostics, paths, theme))
-  const imports = new Map<string, string>()
+  const name = recover(diagnostics, () => componentName(file, component ?? adapter.named?.(path)))
+  const source = recover(diagnostics, () =>
+    adapter.read(file, path, diagnostics, paths, theme, component),
+  )
+  const imports = new Map<string, Wanted>()
   for (const imported of source?.imports ?? []) {
     const from = paths.resolve(imported.from, path)
     if (from && statSync(from, { throwIfNoEntry: false })?.isFile()) {
-      imports.set(imported.name, from)
+      imports.set(imported.name, { path: from, component: imported.component })
     } else {
       diagnostics.push({
         code: 'missing-component',
@@ -190,7 +221,7 @@ function readUnit(
       })
     }
   }
-  return { path, file, name, source, imports, diagnostics }
+  return { key: keyOf(wanted), path, component, file, name, source, imports, diagnostics }
 }
 
 /**
@@ -199,11 +230,11 @@ function readUnit(
  */
 function refuseHomonyms(units: Unit[]): void {
   const named = units.flatMap((unit) =>
-    unit.name === undefined ? [] : [{ unit, path: unit.file.path, name: unit.name }],
+    unit.name === undefined ? [] : [{ unit, path: placeOf(unit), name: unit.name }],
   )
   const qualified = qualifiedNames(named)
-  for (const { unit, name } of named) {
-    const given = qualified.get(unit.file.path)
+  for (const { unit, path, name } of named) {
+    const given = qualified.get(path)
     if (given !== undefined) {
       unit.name = given
       continue
@@ -217,19 +248,20 @@ function refuseHomonyms(units: Unit[]): void {
   }
 }
 
-function refuseCircles(units: Unit[], byPath: ReadonlyMap<string, Unit>, paths: ModulePaths): void {
+function refuseCircles(units: Unit[], byKey: ReadonlyMap<string, Unit>, paths: ModulePaths): void {
   const settled = new Set<Unit>()
   const visit = (unit: Unit, above: Unit[]): void => {
     if (settled.has(unit)) return
-    for (const path of unit.imports.values()) {
-      const imported = byPath.get(path)
+    for (const wanted of unit.imports.values()) {
+      const imported = byKey.get(keyOf(wanted))
       if (!imported) continue
       if (imported !== unit && !above.includes(imported)) {
         visit(imported, [...above, unit])
         continue
       }
       const written = unit.source?.imports.find(
-        ({ from }) => paths.resolve(from, unit.path) === path,
+        ({ from, component }) =>
+          paths.resolve(from, unit.path) === wanted.path && component === wanted.component,
       )
       unit.diagnostics.push({
         code: 'unsupported-import',
@@ -266,10 +298,13 @@ export interface LoweredApp {
  */
 function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePaths): LoweredApp {
   const readable = (unit: Unit) => unit.source !== undefined && unit.diagnostics.length === 0
-  const modules = units.map((unit) => ({
-    path: adapter.modulePath(unit.path),
-    text: unit.source && readable(unit) ? unit.source.text : adapter.unreadable,
-  }))
+  const texts = new Map<string, string>()
+  for (const unit of units) {
+    const path = adapter.modulePath(unit.path)
+    const text = unit.source && readable(unit) ? unit.source.text : adapter.unreadable
+    if (texts.get(path) !== adapter.unreadable) texts.set(path, text)
+  }
+  const modules = Array.from(texts, ([path, text]) => ({ path, text }))
   const generated = new Map(units.flatMap((u) => [...(u.source?.modules ?? [])]))
   const project = createProject(
     [...modules, ...Array.from(generated, ([path, text]) => ({ path, text }))],
@@ -281,6 +316,7 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   const functions = new SharedFunctions(root, project.program, project.checker, models, natives)
   const stores = new Stores(root, project.program, project.checker, models, natives)
   functions.stores = stores
+  functions.settled = adapter.settles?.(project)
   stores.shared = functions
   stores.nativeScript = units.some((unit) => unit.source?.nativeScript)
   stores.routes = units.flatMap((unit) => unit.source?.routes ?? [])
@@ -289,8 +325,13 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   project.shared = functions
   project.stores = stores
   const written = new Set(modules.map(({ path }) => path))
-  const shared = declareShared(typeFiles(root, project, models, written))
-  const byPath = new Map(units.map((unit) => [unit.path, unit]))
+  const sharing = new Set(
+    units
+      .filter((unit) => adapter.shares?.(unit.path))
+      .map((unit) => adapter.modulePath(unit.path)),
+  )
+  const shared = declareShared(typeFiles(root, project, models, written, sharing))
+  const byKey = new Map(units.map((unit) => [unit.key, unit]))
   const drafted = new Map<Unit, Drafted | undefined>()
   /** Every draft after the ones it shows. */
   const drafts: Drafted[] = []
@@ -300,8 +341,8 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
     drafted.set(unit, undefined)
     const { name, source, diagnostics } = unit
     if (name === undefined || !source || !readable(unit)) return undefined
-    const shows = [...unit.imports].map(([local, path]) => {
-      const shown = byPath.get(path)
+    const shows = [...unit.imports].map(([local, wanted]) => {
+      const shown = byKey.get(keyOf(wanted))
       return [local, shown && draft(shown)] as const
     })
     const views = nativeViews(project, adapter.modulePath(unit.path), natives)
@@ -332,7 +373,7 @@ function lowerApp(root: string, units: Unit[], adapter: Adapter, paths: ModulePa
   }
 
   stores.shownAt = (path) => {
-    const unit = byPath.get(path)
+    const unit = byKey.get(path)
     if (!unit) return undefined
     const shown = drafted.get(unit)
     return shown?.isWhole ? shown.declared : null
@@ -665,19 +706,21 @@ function typeFiles(
   { program, checker }: Project,
   models: Models,
   components: ReadonlySet<string>,
-): [ts.SourceFile, Typing][] {
+  sharing: ReadonlySet<string>,
+): SharedSource[] {
   return program
     .getSourceFiles()
     .filter(
       (source) =>
         !source.isDeclarationFile &&
-        !components.has(source.fileName) &&
+        (!components.has(source.fileName) || sharing.has(source.fileName)) &&
         !program.isSourceFileFromExternalLibrary(source),
     )
-    .map((source) => {
+    .map((source): SharedSource => {
       const file = new AuthoredFile(shownPath(root, source.fileName), source.text)
       const span = (node: ts.Node) => file.span(node.getStart(), node.getEnd())
-      return [source, { checker, models, span }]
+      const typing = { checker, models, span }
+      return sharing.has(source.fileName) ? [source, typing, componentName(file)] : [source, typing]
     })
 }
 

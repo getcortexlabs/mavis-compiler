@@ -1,6 +1,6 @@
 # Escrevendo componentes em React
 
-Uma entrada `.tsx` seleciona o frontend React. Ele checa JSX e hooks com TypeScript e gera SwiftUI para iOS e macOS ou Compose para Android e desktop. Importe os elementos nativos de `@getcortexlabs/mavis-compiler-react/ui` e os hooks de `react`. Cada arquivo exporta uma função de componente síncrona como seu export padrão.
+Uma entrada `.tsx` seleciona o frontend React. Ele checa JSX e hooks com TypeScript e gera SwiftUI para iOS e macOS ou Compose para Android e desktop. Importe os elementos nativos de `@getcortexlabs/mavis-compiler-react/ui` e os hooks de `react`. Um arquivo declara uma função de componente síncrona ou várias, cada uma exibida pelo nome com que é importada. Um arquivo exibido diretamente, como a entrada, é conhecido pelo export padrão, pelo único componente que exporta ou pelo que tem o nome do arquivo.
 
 <<< ../../../fixtures/counter/react/Counter.tsx [Counter.tsx]
 

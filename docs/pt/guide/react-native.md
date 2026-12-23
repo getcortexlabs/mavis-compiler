@@ -24,7 +24,40 @@ O `registerRootComponent(App)` do Expo também funciona, assim como passar o `Ap
 
 <<< ../../../examples/expenses/react-native/src/ExpenseRow.tsx [ExpenseRow.tsx]
 
-Cada arquivo tem um componente, exportado pelo nome ou como default, sozinho ou dentro de `memo`. Um componente em `Card/index.tsx` se chama `Card`. Estado, memos, efeitos e hooks próprios seguem o [guia de React](/pt/guide/react), e `useCallback` é lido como a função que recebe.
+Um componente é exportado pelo nome ou como default, sozinho ou dentro de `memo`. Um componente em `Card/index.tsx` se chama `Card`. Estado, memos, efeitos e hooks próprios seguem o [guia de React](/pt/guide/react), e `useCallback` é lido como a função que recebe.
+
+## Arquivos {#files}
+
+Um arquivo pode declarar vários componentes, as funções e os hooks que eles chamam, os tipos que compartilham e constantes calculadas antes de o app rodar:
+
+```tsx [Orders.tsx]
+type Order = { id: string; title: string; total: number }
+
+const formatTotal = (value: number) => `$${value.toFixed(2)}`
+
+function Row({ order }: { order: Order }) {
+  return (
+    <Text>
+      {order.title} {formatTotal(order.total)}
+    </Text>
+  )
+}
+
+export function Orders() {
+  const [orders] = useState<Order[]>([])
+  return (
+    <FlatList
+      data={orders}
+      keyExtractor={(order) => order.id}
+      renderItem={({ item }) => <Row order={item} />}
+    />
+  )
+}
+```
+
+Cada componente vira uma view própria. Dois com o mesmo nome em arquivos diferentes são diferenciados pelo arquivo, como `OrdersRow` e `TasksRow`, e os tipos deles também. Um componente com o nome de um tipo do alvo, como `Button` no SwiftUI, se chama `ButtonView` ali.
+
+Um componente é importado do arquivo que o declara ou de um `index.ts` que o reexporta. Um hook é uma função ou uma constante, como `function useOrders() {}` ou `const useOrders = () => {}`. Um arquivo passado diretamente ao compilador é conhecido pelo export padrão, pelo único componente que exporta ou pelo que tem o nome do arquivo.
 
 ## Elementos {#elements}
 
@@ -80,7 +113,7 @@ São lidos `title`, `headerTitle` como texto, `headerShown`, `headerLargeTitle` 
 ## O que ainda não é suportado {#what-is-not-supported-yet}
 
 - `position: 'absolute'`, `flexWrap`, `flex` diferente de 1, direções invertidas, `aspectRatio` e porcentagens além de `100%` e de `maxWidth`.
-- Mais de um componente por arquivo, arquivos `index.ts` que reexportam componentes, e componentes que recebem `children`, `style` ou um callback opcional.
+- Componentes que recebem `children`, `style` ou um callback opcional, e componentes que recebem uma ref com `forwardRef`.
 - `Animated`, `Modal`, `SectionList`, `RefreshControl`, `ImageBackground`, `Alert`, `Linking`, `Platform`, `Dimensions`, `useWindowDimensions`, `useColorScheme` e refs de elementos.
 - Abas e drawers do React Navigation, opções dadas como função e `navigation.setOptions`.
 - Bibliotecas com código nativo, como ícones vetoriais, SVG, Reanimated e AsyncStorage. [Código nativo](/pt/guide/native-code) e [armazenamento](/pt/guide/storage) cobrem parte do que elas fazem.

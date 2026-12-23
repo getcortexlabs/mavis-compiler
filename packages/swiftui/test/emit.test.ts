@@ -1109,8 +1109,17 @@ describe('props and events', () => {
   })
 
   it('keeps the names of views and of their closures for themselves', () => {
-    const named = (name: string) => component({ name })
-    expect(refusals(named('Text'))).toEqual(['reserved-name'])
+    const named = swiftui.emit({
+      version: ir.IR_VERSION,
+      models: [],
+      components: [component({ name: 'Text' }), component({ view: show('Text') })],
+    })
+    expect(named.diagnostics).toEqual([])
+    expect(named.files.map(({ path }) => path)).toEqual([
+      'Views/TextView.swift',
+      'Views/Example.swift',
+    ])
+    expect(named.files[1]!.contents).toContain('TextView()')
     expect(refusals(component({ models: [model('Tile', {})] }), tile)).toEqual(['reserved-name'])
     expect(refusals(component({ state: [declare('Tile', integer(0))] }), tile)).toEqual([
       'reserved-name',

@@ -42,13 +42,20 @@ import { ReactBindings, imported, UI, type Tables } from './bindings.js'
 import { render } from './jsx.js'
 import { importsContext, provided, type Provided } from './context.js'
 import { SELECTED, zustandHook, zustandRead } from './zustand.js'
+import {
+  declaredIn,
+  forwardsRef,
+  isComponentName,
+  primaryOf,
+  shapeOf,
+  unwrappedFunction,
+  type FunctionNode,
+} from './components.js'
 import { NATIVE_MODULES } from './native/project.js'
 import { evaluate, initializerOf, unwrapped } from './native/static.js'
 import { createsStyles } from './native/styles.js'
 import { ROUTER_MODULES } from './router.js'
 import { isNavigationType, makesStack, NAVIGATION_MODULES } from './navigation.js'
-
-type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression
 
 /** The names and the values of the parameters of one call of a hook. */
 interface HookScope {
@@ -97,58 +104,39 @@ function isSettled(name: ts.Identifier, checker: ts.TypeChecker): boolean {
   return isPicture || createsStyles(node, checker) || evaluate(node, checker) !== undefined
 }
 
+/** Which component of a file to read, and what the file holds besides it. */
+export interface Chosen {
+  /** The component to read, when it is not the one the file is known by. */
+  component: string | undefined
+  /** Every component that the file names, whichever of its components shows it. */
+  known: ReadonlySet<string>
+  /** Whether the types of the file are for every component, as those of a file of several are. */
+  shares: boolean
+}
+
 function componentFunction(
   source: ts.SourceFile,
-  imports: Imported,
+  chosen: Chosen,
   sheets: ReadonlySet<string>,
   context: Context,
   native: boolean,
 ): FunctionNode {
-  let fn: FunctionNode | undefined
-  let defining: ts.Statement | undefined
   const { checker } = context
-  const named: { fn: FunctionNode; owner: ts.Statement }[] = []
-  const declarations = new Map<string, { fn: FunctionNode; owner: ts.Statement }>()
+  const { known } = chosen
+  const shape = shapeOf(source)
+  const name = chosen.component ?? primaryOf(shape, source.fileName)
+  const declared = name === undefined ? undefined : declaredIn(shape, name)
+  const fn = declared?.fn
   for (const s of source.statements) {
-    if (ts.isFunctionDeclaration(s)) {
-      if (has(s, ts.SyntaxKind.DefaultKeyword)) {
-        fn = s
-        defining = s
-      }
-      if (s.name) declarations.set(s.name.text, { fn: s, owner: s })
-      if (s.name && has(s, ts.SyntaxKind.ExportKeyword)) named.push({ fn: s, owner: s })
-    } else if (
-      ts.isVariableStatement(s) &&
-      s.declarationList.declarations.length === 1 &&
-      s.declarationList.flags & ts.NodeFlags.Const
-    ) {
-      const d = s.declarationList.declarations[0]!
-      const given = d.initializer && wrapped(d.initializer, 'memo', checker)
-      if (ts.isIdentifier(d.name) && isFunction(given)) {
-        declarations.set(d.name.text, { fn: given, owner: s })
-        if (s.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword))
-          named.push({ fn: given, owner: s })
-      }
-    }
-  }
-  const exported = source.statements.find(ts.isExportAssignment)
-  if (exported && !exported.isExportEquals) {
-    const value = wrapped(exported.expression, 'memo', checker)
-    if (isFunction(value)) {
-      fn = value
-      defining = exported
-    } else if (ts.isIdentifier(value)) {
-      const d = declarations.get(value.text)
-      fn = d?.fn
-      defining = d?.owner
-    }
-  }
-  if (!fn && !exported && named.length === 1) {
-    fn = named[0]!.fn
-    defining = named[0]!.owner
-  }
-  for (const s of source.statements) {
-    if (s === defining || s === exported || isTypeDeclaration(s) || ts.isEmptyStatement(s)) continue
+    if (
+      s === declared?.owner ||
+      isTypeDeclaration(s) ||
+      ts.isEmptyStatement(s) ||
+      ts.isFunctionDeclaration(s) ||
+      ts.isExportAssignment(s) ||
+      ts.isExportDeclaration(s)
+    )
+      continue
     if (ts.isImportDeclaration(s) && ts.isStringLiteral(s.moduleSpecifier)) {
       const from = s.moduleSpecifier.text,
         c = s.importClause
@@ -167,37 +155,61 @@ function componentFunction(
         (native && /\.(png|jpe?g)$/.test(from)) ||
         c?.isTypeOnly ||
         (!c && sheets.has(from)) ||
-        (c?.name && imports.has(c.name.text))
+        (c?.name && known.has(c.name.text))
       )
         continue
-      if (
-        c?.namedBindings &&
-        ts.isNamedImports(c.namedBindings) &&
-        !c.name &&
-        c.namedBindings.elements.every((e) => {
-          const sym = context.checker.getSymbolAtLocation(e.name)
-          return (
-            e.isTypeOnly ||
-            imports.has(e.name.text) ||
-            (native && isSettled(e.name, checker)) ||
-            (sym && !(context.checker.getAliasedSymbol(sym).flags & ts.SymbolFlags.Value)) ||
-            context.natives?.of(e.name) !== undefined ||
-            context.shared?.of(e.name) !== undefined ||
-            context.shared?.composable(e.name) !== undefined ||
-            importsContext(e.name, context.checker) ||
-            makesRouter(e.name, context.checker) ||
-            zustandHook(e.name, context.checker) !== undefined ||
-            importsAxios(e.name, context.checker)
-          )
-        })
-      )
-        continue
+      const isRead = (e: ts.ImportSpecifier) => {
+        const sym = context.checker.getSymbolAtLocation(e.name)
+        return (
+          e.isTypeOnly ||
+          known.has(e.name.text) ||
+          (native && isSettled(e.name, checker)) ||
+          (sym && !(context.checker.getAliasedSymbol(sym).flags & ts.SymbolFlags.Value)) ||
+          context.natives?.of(e.name) !== undefined ||
+          context.shared?.of(e.name) !== undefined ||
+          context.shared?.hook(e.name) !== undefined ||
+          importsContext(e.name, context.checker) ||
+          makesRouter(e.name, context.checker) ||
+          zustandHook(e.name, context.checker) !== undefined ||
+          importsAxios(e.name, context.checker)
+        )
+      }
+      const named =
+        c?.namedBindings && ts.isNamedImports(c.namedBindings) ? c.namedBindings.elements : []
+      if (c && !c.name && named.length > 0 && named.every(isRead)) continue
+      const module = checker.getSymbolAtLocation(s.moduleSpecifier)?.declarations?.[0]
+      const isPackage = !module || /[\\/]node_modules[\\/]/.test(module.getSourceFile().fileName)
+      if (isPackage)
+        throw refuse(
+          context,
+          s.moduleSpecifier,
+          'unsupported-import',
+          `${from} is a package that Mavis Compiler does not read yet`,
+        )
+      const unread: ts.Node[] = [
+        ...(c?.name ? [c.name] : []),
+        ...(c?.namedBindings && ts.isNamespaceImport(c.namedBindings) ? [c.namedBindings] : []),
+        ...named.filter((e) => !isRead(e)).map((e) => e.name),
+      ]
+      const last = unread.pop() ?? s
+      const unreadable = (node: ts.Node) =>
+        refuse(
+          context,
+          node,
+          'unsupported-import',
+          node === s
+            ? `${from} is imported for what it does as it loads, which is not supported yet`
+            : `${ts.isNamespaceImport(node) ? node.name.text : node.getText()} of ${from} is not a component, a hook, a function or a constant that is worked out before the app runs`,
+        )
+      for (const node of unread) context.diagnostics.push(unreadable(node).diagnostic)
+      throw unreadable(last)
     }
     if (
       ts.isVariableStatement(s) &&
       s.declarationList.declarations.every(
         ({ name, initializer }) =>
           makesStack(initializer, checker) ||
+          (initializer && isFunction(unwrappedFunction(initializer))) ||
           (native && ts.isIdentifier(name) && isSettled(name, checker)),
       )
     )
@@ -206,9 +218,19 @@ function componentFunction(
       context,
       s,
       'unsupported-declaration',
-      'A TSX file contains one exported function component, its imports and type declarations',
+      'At its top, a TSX file declares function components, the functions and the hooks they call, types, and constants that are worked out before the app runs',
     )
   }
+  const exported = [...new Set(shape.exports.values())].filter(
+    (each) => isComponentName(each) && shape.functions.has(each),
+  )
+  if (!fn && exported.length > 1)
+    throw refuse(
+      context,
+      source,
+      'unsupported-component',
+      `This file exports ${exported.join(', ')} and none is named as the file: export the one to show as the default`,
+    )
   if (
     !fn ||
     !fn.body ||
@@ -221,6 +243,20 @@ function componentFunction(
       source,
       'unsupported-component',
       'Export one synchronous React function component from the file',
+    )
+  const made = declared && ts.isVariableStatement(declared.owner) ? declared.owner : undefined
+  const wrapper = made?.declarationList.declarations.find(
+    ({ initializer }) => initializer && unwrappedFunction(initializer) === fn,
+  )?.initializer
+  const given =
+    wrapper ??
+    (declared && ts.isExportAssignment(declared.owner) ? declared.owner.expression : undefined)
+  if (given && forwardsRef(given))
+    throw refuse(
+      context,
+      given,
+      'unsupported-component',
+      'A component that is given a ref with forwardRef is not supported yet',
     )
   return fn
 }
@@ -434,8 +470,9 @@ export function lowerComponent(
   sheets: ReadonlySet<string>,
   bindings: ReactBindings,
   c: Context,
+  chosen: Chosen,
 ): Draft {
-  const fn = componentFunction(source, imports, sheets, c, bindings.isNative),
+  const fn = componentFunction(source, chosen, sheets, c, bindings.isNative),
     body = fn.body!
   const out: Omit<ir.Component, 'view'> = {
     name,
@@ -463,7 +500,8 @@ export function lowerComponent(
   const own: PendingModel[] = []
   const param = fn.parameters[0]
   const propsType = param && c.checker.getTypeAtLocation(param)
-  for (const s of [...source.statements, ...defs].filter(isTypeDeclaration)) {
+  const outside = chosen.shares ? [] : source.statements
+  for (const s of [...outside, ...defs].filter(isTypeDeclaration)) {
     if (propsType && c.checker.getTypeAtLocation(s.name) === propsType) continue
     const model = declareType(s, c)
     if (model) own.push(model)
@@ -558,6 +596,12 @@ export function lowerComponent(
     keep(bindings.functions, bindings.symbol(id)!, sig)
   }
 
+  /** A hook of the app that is written out where it is called, which one that reads a context is not. */
+  const hookOf = (callee: ts.Expression) =>
+    ts.isIdentifier(callee) && importsContext(callee, c.checker)
+      ? undefined
+      : c.shared?.hook(callee)
+
   /**
    * `const { count, increment } = useCounter(5)` or `const [on, toggle] = useToggle()`: what the
    * hook declares becomes the component's own, under the names the component gives it, and what it
@@ -568,7 +612,7 @@ export function lowerComponent(
     call: ts.CallExpression,
     outer: { scope?: HookScope; rename?: (identifier: ts.Identifier) => string },
   ): boolean {
-    const hook = c.shared?.composable(call.expression)
+    const hook = hookOf(call.expression)
     if (!hook?.body) return false
     const body = hook.body.statements
     const last = body.at(-1)
@@ -592,7 +636,7 @@ export function lowerComponent(
         if (!ts.isIdentifier(element)) throw refuse(c, element, 'unsupported-hook', HOOK)
         given.set(String(position), element)
       })
-    else throw refuse(c, last ?? hook, 'unsupported-hook', HOOK)
+    else throw refuse(c, last ?? hook.node, 'unsupported-hook', HOOK)
     const names = new Map<string, string>()
     const pairs: { binding: ts.Identifier; local: ts.Identifier }[] = []
     pattern.elements.forEach((element, position) => {
@@ -610,7 +654,7 @@ export function lowerComponent(
       names.set(local.text, outer.rename ? outer.rename(element.name) : element.name.text)
       pairs.push({ binding: element.name, local })
     })
-    const prefix = hook.name!.text.slice(3)
+    const prefix = hook.name.slice(3)
     const own = (identifier: ts.Identifier) =>
       names.get(identifier.text) ??
       prefix.charAt(0).toLowerCase() +
@@ -709,7 +753,7 @@ export function lowerComponent(
         expandHook(d.name, init, item)
       )
         continue
-      if (ts.isCallExpression(init) && c.shared?.composable(init.expression))
+      if (ts.isCallExpression(init) && hookOf(init.expression))
         throw refuse(c, d, 'unsupported-hook', DESTRUCTURE_HOOK)
       if (nameRoute(d, bindings)) continue
       const routing = ts.isCallExpression(init) ? imported(init.expression, c.checker) : undefined

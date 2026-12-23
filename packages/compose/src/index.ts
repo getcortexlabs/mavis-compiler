@@ -690,7 +690,9 @@ export { kotlinPackage }
 
 export const compose: ir.Backend = {
   name: 'compose',
-  emit(module, { app, platform = 'mobile', assets, natives, translations } = {}) {
+  emit(authored, given = {}) {
+    const [module, options] = ir.withFreeNames(authored, given, libraryTypes)
+    const { app, platform = 'mobile', assets, natives, translations } = options
     const storage = ir.serializationPlan(module)
     const writtenFields = app ? ir.writtenModelFields(module) : undefined
     const diagnostics: ir.Diagnostic[] = [...storage.diagnostics]

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import {
+  withFreeNames,
   holdsObjects,
   visitViews,
   byPosition,
@@ -23,7 +24,7 @@ import {
   Writer,
   type Translations,
 } from '@getcortexlabs/mavis-compiler-ir'
-import { escaped } from './swift.js'
+import { escaped, USED_TYPES } from './swift.js'
 import { nativeFiles } from './emit/native.js'
 import { storageSource } from './emit/storage.js'
 import { packaged } from './emit/app.js'
@@ -38,7 +39,9 @@ import type { Whole } from './site.js'
 
 export const swiftui: Backend = {
   name: 'swiftui',
-  emit(module, { platform = 'mobile', app, assets, natives, translations } = {}) {
+  emit(authored, given = {}) {
+    const [module, options] = withFreeNames(authored, given, USED_TYPES)
+    const { platform = 'mobile', app, assets, natives, translations } = options
     const storage = serializationPlan(module)
     const diagnostics: Diagnostic[] = [...storage.diagnostics]
     if (storage.enabled) {
