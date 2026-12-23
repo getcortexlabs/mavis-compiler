@@ -106,12 +106,15 @@ function constant(ctx: Context, kind: string, code: string): string {
   return named
 }
 
+/** What holds views, which may fill it in turn. */
+const HOLDERS: ReadonlySet<ir.View['kind']> = new Set(['stack', 'layers', 'scroll', 'pressable'])
+
 /**
  * Whether a view looks different stretched across a row than standing in its middle, where the
  * row puts it anyway: a container, or what has something drawn behind it, as SwiftUI has it.
  */
 function shows(node: ir.View): boolean {
-  if (node.kind === 'stack' || node.kind === 'layers' || node.kind === 'scroll') return true
+  if (HOLDERS.has(node.kind)) return true
   return 'style' in node && ir.paintsBehind(node.style)
 }
 
@@ -983,6 +986,18 @@ export function view(
       break
     case 'vector':
       vector(node, m, out, ctx)
+      break
+    case 'cover':
+      out.line(
+        `MvCover(${read(node.open)}, clear = ${node.clear}, arrives = ${quote(node.arrives)}, dismiss = mvDismiss@{`,
+      )
+      out.indent(() => statements(node.dismiss, out, ctx, 'mvDismiss'))
+      out.block('}) {', () =>
+        out.block(
+          'Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {',
+          () => children(node.children, 'column'),
+        ),
+      )
       break
     case 'deck':
       out.block(

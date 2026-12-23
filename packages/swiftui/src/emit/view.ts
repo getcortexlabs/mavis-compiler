@@ -476,6 +476,20 @@ export function view(node: ir.View, out: Writer, parent: Site, barVisibility?: s
       modified([...inner, ...outer], false)
       break
     }
+    case 'cover': {
+      const told = [
+        `open: ${expression(node.open, site)}`,
+        ...(node.clear ? ['clear: true'] : []),
+        ...(node.arrives === 'none' ? [] : [`arrives: .${node.arrives}`]),
+      ]
+      out.block(`MvCover(${told.join(', ')}) {`, () => {
+        out.block('VStack(spacing: 0) {', () =>
+          views(node.children, { ...site, within: 'vertical' }),
+        )
+        out.line('.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)')
+      })
+      break
+    }
     case 'deck':
       out.block(`MvDeck(shown: ${expression(node.shown, site)}) {`, () => {
         for (const item of node.items) {

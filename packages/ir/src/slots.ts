@@ -122,6 +122,8 @@ export function heldViews(node: View): View[] {
     case 'tabs':
     case 'deck':
       return node.items.map((item) => item.content)
+    case 'cover':
+      return node.children
     default:
       return []
   }

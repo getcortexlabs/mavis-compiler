@@ -351,6 +351,7 @@ export function bodies(component: Component): Statement[][] {
   visitViews([component.view], {
     view(node) {
       if (node.kind === 'button' || node.kind === 'pressable') found.push(node.action)
+      if (node.kind === 'cover') found.push(node.dismiss)
       if (node.kind === 'list' && node.endReached) found.push(node.endReached)
       if (node.kind === 'menu') found.push(node.actions.body)
       if (node.kind === 'listItem') {
@@ -605,6 +606,11 @@ export function visitViews(nodes: View[], visitor: Visitor): void {
           node.items.map((item) => item.content),
           visitor,
         )
+        break
+      case 'cover':
+        read(node.open)
+        visitStatements(node.dismiss, visitor)
+        visitViews(node.children, visitor)
         break
       case 'picker':
         binding(node.selection)

@@ -210,10 +210,15 @@ function described(node: ir.Boxed, site: Site): string[] {
 /**
  * Whether a view is as large as the room it is given along an axis. In a row, what has nothing
  * drawn behind it looks the same stretched as it does in the middle, where the row puts it anyway.
+ * What holds views is as large as told, since they may fill it in turn.
  */
 function fills(node: ir.Boxed, axis: ir.Axis, within: Holder | undefined): boolean {
   if (node.style[EXTENT[axis]] !== 'fill') return false
-  const holds = node.kind === 'stack' || node.kind === 'layers' || node.kind === 'scroll'
+  const holds =
+    node.kind === 'stack' ||
+    node.kind === 'layers' ||
+    node.kind === 'scroll' ||
+    node.kind === 'pressable'
   const shows = holds || ir.paintsBehind(node.style)
   return shows || within !== 'horizontal' || axis !== 'vertical'
 }
@@ -258,6 +263,8 @@ function placed(node: ir.View, site: Site): [ir.Boxed, Holder | undefined][] {
     case 'tabs':
     case 'deck':
       return all(node.items.map((t) => t.content))
+    case 'cover':
+      return []
     case 'navigation':
       return all([node.root])
     case 'screen':

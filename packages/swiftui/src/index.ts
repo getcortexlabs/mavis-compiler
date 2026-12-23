@@ -165,6 +165,7 @@ export const swiftui: Backend = {
           if (node.kind === 'vector') native.add('MvVector')
           if (node.kind === 'stack' && (node.under || node.over)) native.add('MvPinned')
           if (node.kind === 'deck') native.add('MvDeck')
+          if (node.kind === 'cover') native.add('MvCover')
           if (node.kind === 'scroll' && node.pageScroll) native.add('MvPageScroll')
           if (node.kind === 'input' && node.maxLength) native.add('MvLimitedText')
           if (node.kind === 'datePicker' && !node.time) native.add('MvCivilDatePicker')
@@ -184,18 +185,20 @@ export const swiftui: Backend = {
                 ? [helper, 'MvPictureCache', 'MvDecodedPicture']
                 : helper === 'MvPinned'
                   ? [helper, 'MvInset']
-                  : helper === 'MvVector'
-                    ? [
-                        helper,
-                        'MvPen',
-                        'MvPaint',
-                        'MvInk',
-                        'MvStop',
-                        'MvVectorFit',
-                        'MvColorText',
-                        'MvPathData',
-                      ]
-                    : [helper]
+                  : helper === 'MvCover'
+                    ? [helper, 'MvArrival']
+                    : helper === 'MvVector'
+                      ? [
+                          helper,
+                          'MvPen',
+                          'MvPaint',
+                          'MvInk',
+                          'MvStop',
+                          'MvVectorFit',
+                          'MvColorText',
+                          'MvPathData',
+                        ]
+                      : [helper]
       for (const c of [
         ...module.components,
         ...module.models,

@@ -4,7 +4,7 @@ import type { Statement } from './statement.js'
 import type { Background, Color, Edges, Placement, Style } from './style.js'
 
 export type View =
-  Boxed | Screen | Navigation | Tabs | Deck | Instance | Slot | When | Each | ListItem
+  Boxed | Screen | Navigation | Tabs | Deck | Cover | Instance | Slot | When | Each | ListItem
 
 /**
  * A view that takes up room of its own, with a `style` that says how, and what VoiceOver and
@@ -181,6 +181,24 @@ export interface Deck {
   /** The `id` of the one that is shown, as text. */
   shown: Expression
   items: { id: string; content: View }[]
+  span: Span
+}
+
+/**
+ * What is shown over the whole screen while it is open, over the bars of the app too, as a modal
+ * of React Native is. It takes no room where it is written, and what it holds is laid as a
+ * column that has the screen. Nothing closes it but the app.
+ */
+export interface Cover {
+  kind: 'cover'
+  open: Expression
+  /** Whether what is under it shows where it draws nothing. It is drawn on white otherwise. */
+  clear: boolean
+  /** How it comes and goes: at once, up from the bottom of the screen, or by fading. */
+  arrives: 'none' | 'slide' | 'fade'
+  /** What runs when the system asks to close it, as Back does on Android. */
+  dismiss: Statement[]
+  children: View[]
   span: Span
 }
 

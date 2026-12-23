@@ -83,12 +83,17 @@ const AROUND = { between: 'start', around: 'center', evenly: 'center' } as const
 
 type RootOf = (component: string) => Node | undefined
 
+/** What is shown over the whole screen is written in a box and takes no room in it. */
+const isCover = (node: Node) =>
+  node.kind === 'element' && node.flexes === true && node.tag === 'cover'
+
 /**
  * Whether a node is laid over the box that holds it: an element that says so, or a component
  * whose root does, whatever holds.
  */
 function isPinned(node: Node, rootOf: RootOf, seen: readonly string[] = []): boolean {
-  if (node.kind === 'element') return node.attributes.some(({ name }) => name === 'pinned')
+  if (node.kind === 'element')
+    return isCover(node) || node.attributes.some(({ name }) => name === 'pinned')
   if (node.kind === 'when') {
     const shown = [...node.then, ...node.else]
     return shown.length > 0 && shown.every((each) => isPinned(each, rootOf, seen))
@@ -108,6 +113,7 @@ function orderOf(node: Node, rootOf: RootOf): number {
     const root = rootOf(node.shown.component)
     return root?.kind === 'element' ? orderOf(root, rootOf) : 0
   }
+  if (isCover(node)) return Number.MAX_SAFE_INTEGER
   const told = node.kind === 'element' && node.attributes.find(({ name }) => name === 'zIndex')
   return told && told.value.kind === 'literal' ? Number(told.value.value) || 0 : 0
 }

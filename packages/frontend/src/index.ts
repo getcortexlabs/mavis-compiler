@@ -594,9 +594,12 @@ export function placeComponents<T extends LayoutDraft>(
       each.root.kind === 'element' &&
       each.root.written &&
       each.root.attributes.some((a) => a.name === 'width' && a.value.type.kind === 'optional')
+    const covers =
+      each.root.kind === 'element' && each.root.flexes === true && each.root.tag === 'cover'
     for (const other of others) {
       if (
         first &&
+        !covers &&
         !sameRoom(first.room, other.room) &&
         !(
           sized &&
@@ -611,7 +614,11 @@ export function placeComponents<T extends LayoutDraft>(
       each.root,
       placing(
         each,
-        sized && others.length ? { width: 'room', height: 'content' } : (first?.room ?? SCREEN),
+        covers
+          ? SCREEN
+          : sized && others.length
+            ? { width: 'room', height: 'content' }
+            : (first?.room ?? SCREEN),
         true,
       ),
     )
