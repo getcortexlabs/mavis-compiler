@@ -129,6 +129,31 @@ A component is laid out for the kind of place it is shown in. One that is given 
 
 Props that only tune React Native, such as `hitSlop`, `activeOpacity`, `initialNumToRender`, `keyboardShouldPersistTaps`, the colors of a `Switch` and the size of an `ActivityIndicator`, are accepted and have no effect, as are the styles `flexShrink`, `borderCurve`, `includeFontPadding` and `textAlignVertical`. Any other prop or style is refused with its file and line.
 
+### Modal {#modal}
+
+A `Modal` is shown over the whole screen while `visible` holds, over the tabs and the bars of the app too, and takes no room where it is written. With no `visible` it is open for as long as it is written, as one that a condition shows.
+
+```tsx
+<Modal visible={asking} transparent animationType="fade" onRequestClose={() => setAsking(false)}>
+  <View style={styles.backdrop}>
+    <View style={styles.dialog}>
+      <Text>Remove this expense?</Text>
+      <Pressable onPress={remove}>
+        <Text>Remove</Text>
+      </Pressable>
+    </View>
+  </View>
+</Modal>
+```
+
+- `transparent` lets what is under the Modal show where it draws nothing. Without it the Modal is drawn on white.
+- `animationType` is `none`, `slide` or `fade`. It is written out, as `transparent` is.
+- `onRequestClose` runs when Back is pressed on Android. Nothing closes a Modal but the app: set `visible` to false.
+- Its children are laid as a column that fills the screen, and one with `position: 'absolute'` is laid over it.
+- A Modal may be the root of a component, and may be written beside the `View` that a component returns, in a fragment.
+
+It becomes a `fullScreenCover` in SwiftUI and a `Dialog` as large as the screen in Compose, and both make room for the keyboard. `statusBarTranslucent`, `hardwareAccelerated` and `supportedOrientations` are accepted and have no effect. A `presentationStyle` other than `fullScreen` and `overFullScreen`, `onShow` and `onDismiss` are refused.
+
 ## Styles
 
 `style` takes an object, a style of `StyleSheet.create`, or an array of them, each there always or while a condition holds:
@@ -292,12 +317,14 @@ const styles = StyleSheet.create({
 - A `Pressable` takes at least 44 points each way, the least that is easy to touch. One that was smaller moves what is next to it.
 - `Button`, `Switch` and `ActivityIndicator` are the ones of the platform.
 - The background of a view at the edge of the screen goes under the system bars on iOS.
+- A `Modal` covers the status bar on iOS. On Android it is drawn between the bars of the system, which stay as the app has them.
+- A `Modal` that a condition removes goes at once, whatever its `animationType`. Give it `visible` for it to leave as it came.
 
 ## What is not supported yet
 
 - `flexWrap`, `flex` other than 1, reversed directions, `aspectRatio`, lengths in percentages other than `100%`, `maxWidth` and the sides of a view laid over another, and `zIndex` or a side on a view that is in the flow.
 - Components that take the props that are left over with `...rest`, `children` that is text or a function, a style for anything but their root, and components given a ref with `forwardRef`.
-- `Animated`, `Modal`, `SectionList`, `RefreshControl`, `ImageBackground`, `Alert`, `Linking`, `Dimensions`, `useWindowDimensions`, `useColorScheme` and refs to elements.
+- `Animated`, `SectionList`, `RefreshControl`, `ImageBackground`, `Alert`, `Linking`, `Dimensions`, `useWindowDimensions`, `useColorScheme` and refs to elements.
 - Drawers and top tabs of React Navigation, a stack inside a tab, the header of tabs, the options of a stack given as a function, and `navigation.setOptions`.
 - Icons that take `onPress`, `Icon.Button`, and sets of your own made with `createIconSet`.
 - In a drawing: `Text`, `Pattern`, `ClipPath`, `Mask`, `Image`, `Use`, `transform`, touches, shapes that a component returns for the `Svg` of another, and `.svg` files imported as components.
