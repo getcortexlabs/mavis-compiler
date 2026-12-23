@@ -5,7 +5,7 @@ description: 'O que compila hoje, área por área, e o que é recusado.'
 
 # Status e limites
 
-Vue, React e Dart compilam para SwiftUI no iOS e no macOS e para Compose no Android e no desktop, e os apps escritos com NativeScript-Vue também, assim como, na próxima versão, os de [React Native](/pt/guide/react-native). O [guia de Dart](/pt/guide/dart) descreve o subconjunto de Dart com suporte, e [Compilando um app NativeScript](/pt/guide/nativescript) os elementos do NativeScript que são lidos. A tabela abaixo usa a sintaxe do Vue. O [guia de React](/pt/guide/react) cobre JSX, hooks, inputs controlados e os limites específicos do React.
+Vue, React e Dart compilam para SwiftUI no iOS e no macOS e para Compose no Android e no desktop, e os apps escritos com NativeScript-Vue também, assim como, na versão candidata, os de [React Native](/pt/guide/react-native). O [guia de Dart](/pt/guide/dart) descreve o subconjunto de Dart com suporte, e [Compilando um app NativeScript](/pt/guide/nativescript) os elementos do NativeScript que são lidos. A tabela abaixo usa a sintaxe do Vue. O [guia de React](/pt/guide/react) cobre JSX, hooks, inputs controlados e os limites específicos do React.
 
 | Área                         | Suporte                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -69,18 +69,20 @@ Vue, React e Dart compilam para SwiftUI no iOS e no macOS e para Compose no Andr
 | Glass                        | `Glass` e `GlassGroup` com um material nativo da Apple e um fallback translúcido no Compose                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Estilos                      | `<style scoped>` com regras para classes e tags, [umas dentro das outras e juntas](/pt/guide/layout-and-style#selectors), e as mesmas propriedades como atributos: tamanho, alinhamento, margem, padding, cores, cantos, fonte, [bordas, sombras e texto](/pt/guide/layout-and-style#borders-shadows-and-text); [classes e valores que mudam com uma condição](/pt/guide/layout-and-style#styles-that-change)                                                                                   |
 
-## Versão candidata 0.10.0-rc.1 {#rc}
+## Versão candidata 0.10.0-rc.2 {#rc}
+
+Um [app React Native](/pt/guide/react-native) compila a partir do seu `index.js`: views, `StyleSheet`, flexbox, `FlatList` e a pilha nativa do React Navigation. O suporte é inicial, e a maioria dos apps publicados precisa de mudanças para compilar por inteiro.
 
 O [roteador nativo](/pt/guide/nativescript#vue-router-ns) aceita formulários modais empilhados, guards de entrada simples e atualizações de refs após a navegação. O preparo de índices locais roda em segundo plano e o visualizador lê as gravações de diagnóstico v2.
 
-Para experimentar a RC sem alterar as dependências do app, execute na raiz do projeto NativeScript-Vue com as dependências já instaladas. Ajuste a entrada e o nome do app.
+Para experimentar a RC sem alterar as dependências do app, execute na raiz do projeto NativeScript-Vue com as dependências já instaladas. Ajuste a entrada e o nome do app. Em um app React Native, a entrada é o `index.js`.
 
 ```sh
-npx --yes @getcortexlabs/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target swiftui --out out/rc/ios
-npx --yes @getcortexlabs/mavis-compiler@0.10.0-rc.1 build src/app.ts --app Tasks --target compose --out out/rc/android
+npx --yes @getcortexlabs/mavis-compiler@0.10.0-rc.2 build src/app.ts --app Tasks --target swiftui --out out/rc/ios
+npx --yes @getcortexlabs/mavis-compiler@0.10.0-rc.2 build src/app.ts --app Tasks --target compose --out out/rc/android
 ```
 
-O canal `next` do npm acompanha as versões de teste. A versão estável em `latest` continua sendo a `0.9.0`. Se você consome o IR diretamente, regenere os arquivos com a versão 31 e use a mesma RC em todos os pacotes Mavis.
+O canal `next` do npm acompanha as versões de teste. A versão estável em `latest` continua sendo a `0.9.0`. Se você consome o IR diretamente, regenere os arquivos com a versão 32 e use a mesma RC em todos os pacotes Mavis.
 
 ## Novidades da versão 0.9.0 {#release}
 

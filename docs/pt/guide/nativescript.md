@@ -1,6 +1,6 @@
 # Compilando um app NativeScript
 
-> Os formulários modais empilhados, os novos guards, o preparo concorrente de índices e as gravações v2 exigem a [versão candidata 0.10.0-rc.1](/pt/guide/status#rc). A versão estável é a 0.9.0.
+> Os formulários modais empilhados, os novos guards, o preparo concorrente de índices e as gravações v2 exigem a [versão candidata 0.10.0-rc.2](/pt/guide/status#rc). A versão estável é a 0.9.0.
 
 O Mavis Compiler compila um app escrito com [NativeScript-Vue](https://nativescript-vue.org) em SwiftUI para iOS e macOS e em Compose para Android e desktop, sem reescrevê-lo. O app gerado usa a UI da plataforma diretamente e não tem runtime de JavaScript.
 

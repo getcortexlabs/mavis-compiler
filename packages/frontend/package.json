@@ -1,6 +1,6 @@
 {
   "name": "@getcortexlabs/mavis-compiler-frontend",
-  "version": "0.10.0-rc.1",
+  "version": "0.10.0-rc.2",
   "description": "Component discovery, layout and type checking shared by Mavis Compiler source frontends.",
   "type": "module",
   "exports": {
@@ -19,10 +19,10 @@
     "prepack": "tsc -b"
   },
   "dependencies": {
-    "@getcortexlabs/mavis-compiler-ir": "0.10.0-rc.1",
-    "@getcortexlabs/mavis-compiler-typescript": "0.10.0-rc.1",
+    "@getcortexlabs/mavis-compiler-ir": "0.10.0-rc.2",
+    "@getcortexlabs/mavis-compiler-typescript": "0.10.0-rc.2",
     "typescript": "~6.0.3",
-    "@getcortexlabs/mavis-compiler-ui": "0.10.0-rc.1"
+    "@getcortexlabs/mavis-compiler-ui": "0.10.0-rc.2"
   },
   "repository": {
     "type": "git",
