@@ -74,7 +74,15 @@ type CardProps = {
   style?: StyleProp<ViewStyle>
 }
 
-function Card({ title, subtitle = 'No details', size = 32, icon, children, onPress, style }: CardProps) {
+function Card({
+  title,
+  subtitle = 'No details',
+  size = 32,
+  icon,
+  children,
+  onPress,
+  style,
+}: CardProps) {
   return (
     <View style={[styles.card, style]}>
       {icon && <View style={[styles.icon, { width: size, height: size }]}>{icon}</View>}
@@ -268,8 +276,13 @@ const styles = StyleSheet.create({
     ...Platform.select({ ios: { fontWeight: '600' }, android: { fontWeight: '700' } }),
   },
 })
+```
 
-{Platform.OS === 'android' && <Text>Only on Android</Text>}
+```tsx
+<View style={styles.screen}>
+  {Platform.OS === 'android' && <Text>Only on Android</Text>}
+  {Platform.select({ ios: <Text>Made for iOS</Text>, default: <Text>Made for the others</Text> })}
+</View>
 ```
 
 `Platform.OS` é `'ios'` no app para SwiftUI e `'android'` no app para Compose. `Platform.select` escolhe entre `ios`, `android`, `native` e `default`, e o que ele recebe pode ser valores, estilos ou views. Uma condição sobre a plataforma não deixa rastro no código gerado, seja em views, estilos, funções ou constantes, então o que é escrito para a outra plataforma pode usar o que ainda não é suportado. Os outros membros de `Platform`, como `Version`, são recusados.
