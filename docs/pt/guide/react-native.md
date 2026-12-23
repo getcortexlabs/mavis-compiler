@@ -193,6 +193,68 @@ As views colocadas sobre uma caixa são desenhadas na ordem em que são escritas
 
 Um componente cuja raiz é colocada sobre uma caixa fica sobre a caixa que o mostra. Os lados são os mesmos em qualquer condição: um que muda com uma condição é recusado.
 
+## Animated {#animated}
+
+Um `Animated.Value` é um número do componente que o app gerado move quadro a quadro, com o timing, os easings e as molas do React Native. `Animated.View`, `Animated.Text`, `Animated.Image`, `Animated.ScrollView` e `Animated.FlatList` são os elementos que eles envolvem, e o estilo deles diz o que o número move:
+
+```tsx
+function Toast({ shown }: { shown: boolean }) {
+  const fade = useRef(new Animated.Value(0)).current
+
+  useEffect(() => {
+    Animated.timing(fade, { toValue: shown ? 1 : 0, duration: 200, useNativeDriver: true }).start()
+  }, [shown, fade])
+
+  const rise = fade.interpolate({ inputRange: [0, 1], outputRange: [16, 0] })
+  return (
+    <Animated.View style={[styles.toast, { opacity: fade, transform: [{ translateY: rise }] }]}>
+      <Text>Saved</Text>
+    </Animated.View>
+  )
+}
+```
+
+Um valor é guardado como `useRef(new Animated.Value(0)).current`, como `useRef(new Animated.Value(0))` lido com `.current`, como o primeiro de `useState(new Animated.Value(0))`, como `useMemo(() => new Animated.Value(0), [])` ou como `useAnimatedValue(0)`. Ele começa em um número conhecido na compilação, e um hook próprio pode guardá-lo e devolvê-lo.
+
+| Animated                                   | O que é lido                                                                                                                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Animated.timing`                          | `toValue`, `duration`, `delay` e `easing`                                                                                                              |
+| `Animated.spring`                          | `toValue`, `tension` e `friction`, `bounciness` e `speed`, ou `stiffness`, `damping` e `mass`, com `velocity`, `overshootClamping` e `delay`           |
+| `Easing`                                   | `linear`, `ease`, `quad`, `cubic`, `poly`, `sin`, `circle`, `exp`, `elastic`, `back`, `bounce` e `bezier`, sozinhos ou dentro de `in`, `out` e `inOut` |
+| `sequence`, `parallel`, `stagger`, `delay` | As animações que eles recebem são escritas uma a uma em um array                                                                                       |
+| `Animated.loop`                            | `iterations` e `resetBeforeIteration`                                                                                                                  |
+| `start`, `stop`, `reset`                   | `start` recebe uma função que roda quando a animação termina, e `finished` diz a ela se a animação chegou ao fim                                       |
+| `setValue`, `stopAnimation`                | E `resetAnimation`, que devolve o número para onde ele começou                                                                                         |
+| `interpolate`                              | `inputRange` e um `outputRange` de números ou de ângulos, como `'45deg'` e `'1rad'`, com `extrapolate`, `extrapolateLeft` e `extrapolateRight`         |
+| `add`, `subtract`, `multiply`, `divide`    | E `modulo`, calculados onde um estilo os lê                                                                                                            |
+
+Uma animação é escrita onde é iniciada, ou recebe um nome em uma `const` e é iniciada depois. Um efeito que inicia uma animação pode devolver uma função que a para:
+
+```tsx
+useEffect(() => {
+  const pulse = Animated.loop(
+    Animated.sequence([
+      Animated.timing(scale, { toValue: 1.2, duration: 600, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 1, duration: 600, useNativeDriver: true }),
+    ]),
+  )
+  pulse.start()
+  return () => pulse.stop()
+}, [scale])
+```
+
+Em um estilo, um número que é movido pode ser a `opacity`, uma parte do `transform` ou um comprimento como `width` e `height`. Um `transform` aceita `translateX`, `translateY`, `rotate`, `scale`, `scaleX` e `scaleY`, com ou sem `Animated`. A view é escalada, depois girada em torno do seu centro, depois deslocada, que é o que `[{ translateY }, { rotate }, { scale }]` diz: um deslocamento escrito depois de um giro, e um giro escrito depois de `scaleX` ou `scaleY`, são recusados.
+
+A opacidade e o `transform` são desenhados sem refazer o layout da view, qualquer que seja o `useNativeDriver`. Um comprimento refaz o layout da view a cada quadro, como no React Native.
+
+O que não é igual:
+
+- Uma animação termina quando o componente dela sai da tela, e o que `start` recebeu não roda nesse caso.
+- O `stop()` de uma animação composta para todos os números que ela move, inclusive os que ela ainda não tinha alcançado.
+- `useNativeDriver` e `isInteraction` são aceitos e não têm efeito.
+
+`Animated.event`, `Animated.ValueXY`, `Animated.decay`, `Animated.diffClamp`, `createAnimatedComponent`, listeners e offsets são recusados. Também são recusados um `interpolate` que devolve cores ou porcentagens ou recebe um `easing`, um `toValue` que é outro `Animated.Value`, `Easing.step0`, `Easing.step1` e uma função de easing própria, os limites de repouso de uma mola, `stopTogether: false` e giros em profundidade como `rotateX` e `skewX`. Uma lista de valores, um valor passado a outro componente como prop e um valor lido fora de um estilo também são recusados: guarde cada valor no componente cujas views ele move.
+
 ## Ícones {#icons}
 
 Os ícones de `react-native-vector-icons`, dos pacotes `@react-native-vector-icons/*` e de `@expo/vector-icons` são desenhados como o React Native os desenha: cada um é um caractere da fonte do seu conjunto. O compilador lê os nomes e a fonte do pacote instalado, e o app leva só as fontes dos conjuntos que usa.
@@ -324,10 +386,11 @@ const styles = StyleSheet.create({
 
 - `flexWrap`, `flex` diferente de 1, direções invertidas, `aspectRatio`, porcentagens além de `100%`, de `maxWidth` e dos lados de uma view colocada sobre outra, e `zIndex` ou um lado em uma view que está no fluxo.
 - Componentes que recebem as props restantes com `...rest`, `children` que é texto ou função, um estilo para algo que não é a raiz deles, e componentes que recebem uma ref com `forwardRef`.
-- `Animated`, `SectionList`, `RefreshControl`, `ImageBackground`, `Alert`, `Linking`, `Dimensions`, `useWindowDimensions`, `useColorScheme` e refs de elementos.
+- `SectionList`, `RefreshControl`, `ImageBackground`, `Alert`, `Linking`, `Dimensions`, `useWindowDimensions`, `useColorScheme` e refs de elementos.
 - Drawers e abas superiores do React Navigation, uma pilha dentro de uma aba, o cabeçalho das abas, as opções de uma pilha dadas como função e `navigation.setOptions`.
 - Ícones com `onPress`, `Icon.Button` e conjuntos próprios feitos com `createIconSet`.
 - Em um desenho: `Text`, `Pattern`, `ClipPath`, `Mask`, `Image`, `Use`, `transform`, toques, formas que um componente devolve para o `Svg` de outro, e arquivos `.svg` importados como componentes.
+- `LayoutAnimation`, `PanResponder`, `onPressIn` e `onPressOut`, e as partes de `Animated` que [a seção dele](#animated) lista.
 - Bibliotecas com código nativo, como Reanimated e AsyncStorage. [Código nativo](/pt/guide/native-code) e [armazenamento](/pt/guide/storage) cobrem parte do que elas fazem.
 
 Cada um desses casos é recusado com arquivo e linha, e um build com erros não grava nada. Por isso, a maioria dos apps publicados precisa de mudanças para compilar por inteiro: comece por uma tela e veja o que o compilador diz dela.
