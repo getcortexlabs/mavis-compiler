@@ -162,7 +162,7 @@ describe('the tabs of React Navigation in a React Native app', () => {
     )
   })
 
-  it.runIf(hasSwift)('generates Swift that the compiler takes', { timeout: 60_000 }, () => {
+  it.runIf(hasSwift)('generates Swift that the compiler takes', { timeout: 120_000 }, () => {
     const { dir, swift } = both(`    <Tab.Navigator
       screenOptions={{ headerShown: false, tabBarIcon: ({ color, size }) => <Dot color={color} size={size} /> }}
     >
@@ -171,6 +171,9 @@ describe('the tabs of React Navigation in a React Native app', () => {
     </Tab.Navigator>`)
     expect(messages(swift)).toEqual([])
     expect(check(dir, swift)).toBe('')
+    const mac = build(dir, 'src/App.tsx', 'swiftui', 'desktop')
+    expect(messages(mac)).toEqual([])
+    expect(check(dir, mac, 'desktop')).toBe('')
   })
 
   it('settles what an icon asks of the name of its route where it is written', () => {
