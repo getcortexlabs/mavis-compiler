@@ -5,6 +5,7 @@ import {
   lowerExpression,
   soleResult,
   type Context,
+  lowerCondition,
 } from '@getcortexlabs/mavis-compiler-typescript'
 import type { Attribute, Element, Event, Node } from '@getcortexlabs/mavis-compiler-ui'
 import { dirname, relative, resolve, sep } from 'node:path'
@@ -60,6 +61,8 @@ const TUNING: Readonly<Record<string, ReadonlySet<string>>> = Object.fromEntries
     TextInput: 'underlineColorAndroid selectionColor cursorColor clearButtonMode textContentType',
     Switch: 'trackColor thumbColor ios_backgroundColor',
     ActivityIndicator: 'size color hidesWhenStopped',
+    Modal:
+      'statusBarTranslucent navigationBarTranslucent hardwareAccelerated supportedOrientations',
     Image: 'fadeDuration resizeMethod progressiveRenderingEnabled',
     ScrollView:
       'keyboardShouldPersistTaps keyboardDismissMode bounces overScrollMode decelerationRate removeClippedSubviews contentInsetAdjustmentBehavior automaticallyAdjustKeyboardInsets nestedScrollEnabled',
@@ -138,6 +141,30 @@ export class Props {
         span: this.jsx.context.span(attribute),
       })
   }
+}
+
+const COVER = 'cover'
+
+/** Whether a node is a Modal, or shows nothing but Modals. */
+export function covers(node: Node): boolean {
+  if (node.kind === 'element') return node.flexes === true && node.tag === COVER
+  if (node.kind === 'when') {
+    const shown = [...node.then, ...node.else]
+    return shown.length > 0 && shown.every(covers)
+  }
+  return node.kind === 'each' && node.children.length > 0 && node.children.every(covers)
+}
+
+/**
+ * The one root of a component that returns a View with Modals beside it: a Modal is shown over
+ * the screen wherever it is written, so the View holds them. Undefined for anything else.
+ */
+export function rootWithModals(roots: readonly Node[]): Node | undefined {
+  const others = roots.filter((each) => !covers(each))
+  const [root] = others
+  if (others.length !== 1 || others.length === roots.length) return undefined
+  if (root?.kind !== 'element' || !root.flexes || root.tag !== 'flex') return undefined
+  return { ...root, children: [...root.children, ...roots.filter(covers)] }
 }
 
 export function nativeElement(
@@ -242,6 +269,36 @@ export function nativeElement(
       element('Toggle', [...style(), ...props.attribute('disabled'), ...access(props, jsx)], {
         model,
       }),
+    ])
+  }
+
+  if (name === 'Modal') {
+    const visible = props.expression('visible')
+    const shows = props.literal('presentationStyle')
+    if (shows !== undefined && shows !== 'fullScreen' && shows !== 'overFullScreen')
+      jsx.fail(
+        node,
+        `presentationStyle="${shows}" is not supported yet: a Modal is shown over the whole screen`,
+        'unsupported-value',
+      )
+    const arrives = props.literal('animationType') ?? 'none'
+    if (arrives !== 'none' && arrives !== 'slide' && arrives !== 'fade')
+      jsx.fail(node, 'animationType takes none, slide or fade', 'unsupported-value')
+    const attribute = (as: string, value: ir.Expression): Attribute => ({ name: as, value, span })
+    const told = (as: string, value: string | boolean) => attribute(as, ir.text(String(value)))
+    const held = element('flex', [told('grows', true), told('whole', 'width height')], {
+      children: jsx.children(kids),
+    })
+    return finished([
+      element(
+        COVER,
+        [
+          ...(visible ? [attribute('open', lowerCondition(visible, c))] : []),
+          told('clear', props.literal('transparent') === true),
+          told('arrives', arrives),
+        ],
+        { children: [held], events: props.event('onRequestClose', 'dismiss') },
+      ),
     ])
   }
 

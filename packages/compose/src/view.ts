@@ -987,6 +987,18 @@ export function view(
     case 'vector':
       vector(node, m, out, ctx)
       break
+    case 'cover':
+      out.line(
+        `MvCover(${read(node.open)}, clear = ${node.clear}, arrives = ${quote(node.arrives)}, dismiss = mvDismiss@{`,
+      )
+      out.indent(() => statements(node.dismiss, out, ctx, 'mvDismiss'))
+      out.block('}) {', () =>
+        out.block(
+          'Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {',
+          () => children(node.children, 'column'),
+        ),
+      )
+      break
     case 'deck':
       out.block(
         `MvDeck(${read(node.shown)}, ${m}.fillMaxSize(), listOf(${node.items.map((item) => quote(item.id)).join(', ')})) { mvShown ->`,

@@ -641,6 +641,13 @@ class Narrowing {
           shown: this.retype(node.shown),
           items: node.items.map((item) => ({ ...item, content: this.view(item.content) })),
         }
+      case 'cover':
+        return {
+          ...node,
+          open: this.retype(node.open),
+          dismiss: this.statements(node.dismiss),
+          children: this.views(node.children),
+        }
       case 'datePicker':
         return { ...node, value: this.control(node.value), label: this.retype(node.label) }
       case 'slider':

@@ -33,6 +33,8 @@ export function layout(view: View): unknown {
       return [view.kind, view.items.map((t) => [t.id, literal(t.title), layout(t.content)])]
     case 'deck':
       return [view.kind, view.items.map((item) => [item.id, layout(item.content)])]
+    case 'cover':
+      return [view.kind, view.clear, view.arrives, view.children.map(layout)]
     case 'navigation':
       return [
         view.kind,

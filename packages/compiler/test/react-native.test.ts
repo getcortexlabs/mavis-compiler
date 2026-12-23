@@ -19,7 +19,7 @@ afterEach(removeProjects)
 /** A component of one element, with the styles and the statements that it needs. */
 const component = (view: string, { styles = '', body = '', before = '' } = {}) => ({
   'App.tsx': `import { useCallback, useState } from 'react'
-import { ActivityIndicator, Button, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Button, FlatList, Image, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native'
 ${before}
 export function App() {
   ${body}
@@ -600,8 +600,8 @@ describe('the elements of React Native', () => {
   })
 
   it('refuses the elements, the props and the rows it does not know', () => {
-    expect(refused(component(`<Modal visible />`))).toEqual([
-      '<Modal> of React Native is not supported yet',
+    expect(refused(component(`<RefreshControl refreshing />`))).toEqual([
+      '<RefreshControl> of React Native is not supported yet',
     ])
     expect(
       refused(component(`<Pressable onLongPress={() => {}}><Text>A</Text></Pressable>`)),

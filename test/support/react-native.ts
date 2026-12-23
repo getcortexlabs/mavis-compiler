@@ -69,7 +69,19 @@ export type ImageSourcePropType = number | { uri: string }
 export declare function View(props: ViewProps): ReactElement
 export declare function SafeAreaView(props: ViewProps): ReactElement
 export declare function KeyboardAvoidingView(props: ViewProps & { behavior?: string }): ReactElement
-export declare function Modal(props: ViewProps & { visible?: boolean }): ReactElement
+interface ModalProps {
+  children?: ReactNode
+  visible?: boolean
+  transparent?: boolean
+  animationType?: 'none' | 'slide' | 'fade'
+  presentationStyle?: 'fullScreen' | 'pageSheet' | 'formSheet' | 'overFullScreen'
+  statusBarTranslucent?: boolean
+  onRequestClose?: () => void
+  onShow?: () => void
+  onDismiss?: () => void
+}
+export declare function Modal(props: ModalProps): ReactElement
+export declare function RefreshControl(props: { refreshing: boolean; onRefresh?: () => void }): ReactElement
 export declare function Text(props: TextProps): ReactElement
 export declare function Pressable(props: PressableProps): ReactElement
 export declare function TouchableOpacity(props: PressableProps): ReactElement

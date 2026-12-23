@@ -31,6 +31,7 @@ import { textField } from './text-field.js'
 import { transition } from './transition.js'
 import { DRAWN, vector } from './vector.js'
 import { deck } from './deck.js'
+import { cover } from './cover.js'
 
 type Definition = (element: ElementReader) => ir.View | undefined
 
@@ -39,6 +40,7 @@ const READ = new Map<string, Definition>([
   ['flex', flexBox],
   ['box', boxAround],
   ['deck', deck],
+  ['cover', cover],
   ['vector', vector],
 ])
 

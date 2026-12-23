@@ -28,7 +28,13 @@ import { ROUTER_MODULES } from './router.js'
 import { NAVIGATION_MODULES, stackOf, stackRoutes } from './navigation.js'
 import { isProvider } from './context.js'
 import { UI, imported, type ReactBindings } from './bindings.js'
-import { nativeElement, returned, type JsxReader } from './native/elements.js'
+import {
+  covers,
+  nativeElement,
+  returned,
+  rootWithModals,
+  type JsxReader,
+} from './native/elements.js'
 import { iconElement, isIcon } from './native/icons.js'
 import { svgElement, svgTag } from './native/svg.js'
 import { NATIVE_MODULES } from './native/project.js'
@@ -658,6 +664,13 @@ export function render(
     return isEntries ? node.arguments[0] : undefined
   }
   const roots = nodes(expression)
-  if (roots.length !== 1) return fail(expression, 'A component must return one root view')
-  return roots[0]!
+  if (roots.length === 1) return roots[0]!
+  const held = rootWithModals(roots)
+  if (held) return held
+  return fail(
+    expression,
+    roots.some(covers)
+      ? 'A component returns one root view: a Modal can be written beside it when it is a View'
+      : 'A component must return one root view',
+  )
 }
