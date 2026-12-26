@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { type DefaultTheme, defineConfig } from 'vitepress'
+import { existsSync, readFileSync } from 'node:fs'
+import { type DefaultTheme, type HeadConfig, defineConfig } from 'vitepress'
 import { withStatus } from './navigation-status'
 import { portuguese } from './pt'
 
@@ -164,18 +164,79 @@ const releases: DefaultTheme.NavItemWithChildren = {
   ],
 }
 
+const site = 'https://mavis-compiler.getcortexlabs.com'
+const languages = [
+  { dir: '', hreflang: 'en' },
+  { dir: 'pt', hreflang: 'pt-BR' },
+]
+
+function address(dir: string, source: string) {
+  const path = `${dir ? `${dir}/` : ''}${source}`
+    .replace(/(^|\/)index\.md$/, '$1')
+    .replace(/\.md$/, '')
+  return `${site}/${path}`
+}
+
+function addressHead(relativePath: string): HeadConfig[] {
+  const language =
+    languages.find(({ dir }) => dir && relativePath.startsWith(`${dir}/`)) ?? languages[0]
+  const source = language.dir ? relativePath.slice(language.dir.length + 1) : relativePath
+  const url = address(language.dir, source)
+  const versions = languages.filter(({ dir }) =>
+    existsSync(new URL(`../${dir ? `${dir}/` : ''}${source}`, import.meta.url)),
+  )
+  const head: HeadConfig[] = [['link', { rel: 'canonical', href: url }]]
+  for (const { dir, hreflang } of versions) {
+    head.push(['link', { rel: 'alternate', hreflang, href: address(dir, source) }])
+  }
+  if (versions.includes(languages[0])) {
+    head.push(['link', { rel: 'alternate', hreflang: 'x-default', href: address('', source) }])
+  }
+  head.push(['meta', { property: 'og:url', content: url }])
+  return head
+}
+
+const analytics = 'G-F51F0TLE62'
+
+const googleTag = `window.dataLayer = window.dataLayer || [];
+function gtag() { dataLayer.push(arguments); }
+gtag("js", new Date());
+gtag("set", "allow_ad_personalization_signals", false);
+gtag("config", "${analytics}");
+(() => {
+  const fromAd = /[?&](gclid|gbraid|wbraid|utm_[a-z]+)=/.test(location.search) || /(?:^|;\\s*)_gcl_(aw|gb|gs)=/.test(document.cookie);
+  const triggers = ["pointerdown", "pointermove", "keydown", "touchstart", "scroll", "wheel"];
+  const load = () => {
+    triggers.forEach((type) => removeEventListener(type, load, true));
+    if (document.querySelector("script[data-gtag]")) return;
+    const tag = document.createElement("script");
+    tag.async = true;
+    tag.dataset.gtag = "";
+    tag.src = "https://www.googletagmanager.com/gtag/js?id=${analytics}";
+    document.head.append(tag);
+  };
+  if (fromAd) load();
+  else triggers.forEach((type) => addEventListener(type, load, { capture: true, passive: true }));
+})();`
+
 export default defineConfig({
   title: 'Mavis Compiler',
   description,
   cleanUrls: true,
   lastUpdated: true,
+  sitemap: { hostname: site },
   head: [
     ['link', { rel: 'icon', type: 'image/png', sizes: '64x64', href: '/favicon.png' }],
     ['link', { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }],
     ['meta', { name: 'theme-color', content: '#f2c55c' }],
     ['meta', { property: 'og:title', content: 'Mavis Compiler' }],
     ['meta', { property: 'og:description', content: description }],
+    ['script', {}, googleTag],
   ],
+  transformHead({ pageData }) {
+    if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex, follow' }]]
+    return addressHead(pageData.relativePath)
+  },
   locales: {
     root: { label: 'English', lang: 'en' },
     pt: portuguese({ sidebar, releases, repository, examples, notGuide }),
